@@ -2,15 +2,17 @@
 /**
  * Kokoro-82M text-to-speech in a worker, so synthesis never stalls the radar.
  *
- * With a WebGPU adapter that has 16-bit shaders it runs the fp16 model on the GPU (about 160 MB, roughly 4× faster
- * than real time); otherwise the 8-bit model on the CPU (about 90 MB, about real time with cross-origin isolation).
+ * With WebGPU it runs the full-precision model on the GPU (about 330 MB, roughly 4× faster than real time); otherwise
+ * the 8-bit model on the CPU (about 90 MB, a little slower than real time even with cross-origin isolation).
+ * The fp16 model was tried and dropped: it is as fast on the GPU but audibly buzzy (energy moves out of the voice band).
  * The files come from Hugging Face once and are then served from the browser cache.
  */
+import { env } from '@huggingface/transformers';
 import { KokoroTTS } from 'kokoro-js';
 import { phrases } from './phrases';
 
 export type Backend = { device: 'wasm' | 'webgpu'; dtype: 'q8' | 'fp16' | 'fp32' };
-export type WorkerIn = { type: 'load'; backend?: Backend } | { type: 'speak'; id: number; text: string; voice: string; speed: number };
+export type WorkerIn = { type: 'load'; backend?: Backend; threads?: number } | { type: 'speak'; id: number; text: string; voice: string; speed: number };
 export type WorkerOut =
   | { type: 'progress'; loaded: number; total: number }
   | { type: 'ready'; backend: Backend }
@@ -21,7 +23,7 @@ export type WorkerOut =
 
 const MODEL = 'onnx-community/Kokoro-82M-v1.0-ONNX';
 const CPU: Backend = { device: 'wasm', dtype: 'q8' };
-const GPU: Backend = { device: 'webgpu', dtype: 'fp16' };
+const GPU: Backend = { device: 'webgpu', dtype: 'fp32' };
 const post = (m: WorkerOut, transfer: Transferable[] = []) => (self as DedicatedWorkerGlobalScope).postMessage(m, transfer);
 
 // Report anything that escapes, so the page can fall back to browser voices and say why.
@@ -35,8 +37,7 @@ const files = new Map<string, { loaded: number; total: number }>();
 async function pickBackend(): Promise<Backend> {
   try {
     const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<{ features: Set<string> } | null> } }).gpu;
-    const adapter = await gpu?.requestAdapter();
-    if (adapter?.features.has('shader-f16')) return GPU;
+    if (await gpu?.requestAdapter()) return GPU;
   } catch {
     // No usable GPU: CPU it is.
   }
@@ -84,7 +85,7 @@ function load(forced?: Backend) {
 }
 
 /**
- * One phrase. The fp16 model occasionally returns NaNs for a particular text and speed;
+ * One phrase. Reduced-precision runs can return NaNs for a particular text and speed;
  * a slightly different speed avoids it, so retry twice before giving up.
  */
 async function synth(text: string, voice: string, speed: number): Promise<{ samples: Float32Array; rate: number } | null> {
@@ -102,6 +103,10 @@ let chain: Promise<void> = Promise.resolve();
 self.onmessage = (e: MessageEvent<WorkerIn>) => {
   const m = e.data;
   if (m.type === 'load') {
+    const wasm = env.backends.onnx.wasm!;
+    // Four threads measured faster than seven on an 8-core Mac (more only adds overhead), and leave a core for the page.
+    // WASM threads only work when the page is cross-origin isolated.
+    wasm.numThreads = m.threads ?? Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
     void load(m.backend);
     return;
   }
@@ -122,13 +127,13 @@ self.onmessage = (e: MessageEvent<WorkerIn>) => {
   });
 };
 
-/** Cuts leading and trailing silence (Kokoro pads each piece), keeping 40 ms so words are not clipped. */
+/** Cuts leading and trailing silence (Kokoro pads each piece), keeping 30 ms so words are not clipped. */
 function trimSilence(a: Float32Array, rate: number): Float32Array {
   const thr = 0.01;
   let s = 0;
   let e = a.length - 1;
   while (s < e && Math.abs(a[s]) < thr) s++;
   while (e > s && Math.abs(a[e]) < thr) e--;
-  const pad = Math.round(rate * 0.04);
+  const pad = Math.round(rate * 0.03);
   return a.slice(Math.max(0, s - pad), Math.min(a.length, e + pad));
 }

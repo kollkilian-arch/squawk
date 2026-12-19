@@ -94,42 +94,67 @@ export class NeuralVoices {
     }
   }
 
-  /** VHF radio sound: 300–3000 Hz band, light clipping, a squelch burst before and after the call. Phrases of one call play back to back. */
+  /** The radio: one shared chain so consecutive phrases sound like one transmitter. */
+  private radio: AudioNode | null = null;
+
+  /**
+   * VHF radio sound without the robot: 250–3600 Hz band, a slight presence lift for intelligibility, gentle
+   * compression instead of clipping, and a soft squelch at both ends of the call. Phrases of one call play back to back.
+   */
+  private chain(): AudioNode {
+    if (this.radio) return this.radio;
+    const ctx = this.ctx!;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 250;
+    const presence = ctx.createBiquadFilter();
+    presence.type = 'peaking';
+    presence.frequency.value = 2000;
+    presence.Q.value = 0.8;
+    presence.gain.value = 3;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 3600;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -20;
+    comp.knee.value = 12;
+    comp.ratio.value = 3;
+    comp.attack.value = 0.005;
+    comp.release.value = 0.12;
+    const out = ctx.createGain();
+    out.gain.value = 1.1;
+    hp.connect(presence).connect(lp).connect(comp).connect(out).connect(ctx.destination);
+    this.radio = hp;
+    return hp;
+  }
+
   private play(samples: Float32Array, rate: number, first: boolean, last: boolean) {
     this.unlock();
     const ctx = this.ctx!;
+    // Even loudness from phrase to phrase and voice to voice.
+    let peak = 0;
+    for (const v of samples) peak = Math.max(peak, Math.abs(v));
+    const g = peak > 0 ? Math.min(3, 0.7 / peak) : 1;
+    for (let i = 0; i < samples.length; i++) samples[i] *= g;
     const buf = ctx.createBuffer(1, samples.length, rate);
     buf.copyToChannel(samples as Float32Array<ArrayBuffer>, 0);
+    const radio = this.chain();
 
-    const out = ctx.createGain();
-    out.gain.value = 0.9;
-    out.connect(ctx.destination);
-    const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass';
-    hp.frequency.value = 320;
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 2900;
-    const clip = ctx.createWaveShaper();
-    clip.curve = softClip(2.2);
-    clip.connect(hp).connect(lp).connect(out);
-
-    const squelch = 0.09;
     let at: number;
     if (first) {
-      const start = Math.max(ctx.currentTime + 0.05, this.playingUntil + 0.25);
-      this.noise(start, squelch, 0.05, lp);
-      at = start + squelch;
+      const start = Math.max(ctx.currentTime + 0.05, this.playingUntil + 0.2);
+      this.noise(start, 0.06, 0.025, radio);
+      at = start + 0.05;
     } else at = Math.max(ctx.currentTime + 0.02, this.playingUntil);
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    src.connect(clip);
+    src.connect(radio);
     src.start(at);
     const end = at + buf.duration;
     if (last) {
-      this.noise(end, squelch * 1.6, 0.07, lp);
-      this.playingUntil = end + squelch * 1.6;
-    } else this.playingUntil = end + 0.06;
+      this.noise(end, 0.09, 0.035, radio);
+      this.playingUntil = end + 0.09;
+    } else this.playingUntil = end + 0.02;
     this.sources.add(src);
     src.onended = () => this.sources.delete(src);
   }
@@ -145,13 +170,4 @@ export class NeuralVoices {
     src.connect(into);
     src.start(at);
   }
-}
-
-function softClip(k: number): Float32Array<ArrayBuffer> {
-  const c = new Float32Array(1024);
-  for (let i = 0; i < c.length; i++) {
-    const x = (i / (c.length - 1)) * 2 - 1;
-    c[i] = Math.tanh(k * x) / Math.tanh(k);
-  }
-  return c;
 }

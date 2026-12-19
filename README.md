@@ -37,10 +37,10 @@ aviationweather.gov does not allow browser requests from other sites, so the MET
 
 ## Pilot voices
 
-By default the pilots speak with **Kokoro-82M**, an open neural text-to-speech model (Apache-2.0) run in the browser by [kokoro-js](https://github.com/hexgrad/kokoro) in a web worker (`src/ui/comms/kokoro.worker.ts`). Each call goes through a VHF radio effect (300–2900 Hz band, light clipping, squelch at both ends).
+By default the pilots speak with **Kokoro-82M**, an open neural text-to-speech model (Apache-2.0) run in the browser by [kokoro-js](https://github.com/hexgrad/kokoro) in a web worker (`src/ui/comms/kokoro.worker.ts`). Pilots speak at 1.3–1.45× the model's default pace. Each call goes through a light VHF radio effect: 250–3600 Hz band, a small presence lift, gentle compression (no clipping), per-phrase loudness levelling and a soft squelch at both ends.
 
-- **GPU:** with WebGPU and 16-bit shaders it runs the fp16 model (about 160 MB), roughly four times faster than real time. The fp16 model sometimes returns invalid audio for one particular text and speed, so each phrase is checked and retried at a slightly different speed.
-- **CPU:** otherwise the 8-bit model (about 90 MB), close to real time. It needs cross-origin isolation for multi-threading, hence the `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy: credentialless` headers in `firebase.json` and `vite.config.ts`.
+- **GPU:** with WebGPU it runs the full-precision model (about 330 MB), two to four times faster than real time. The fp16 model (160 MB) is as fast but measurably buzzier, so it is not used. Each phrase is still checked for invalid samples and retried at a slightly different speed.
+- **CPU:** otherwise the 8-bit model (about 90 MB), which sounds like the full model but runs a little slower than real time, so calls start 2–3 s late and can pause between phrases. It uses four threads (more measured slower). It needs cross-origin isolation for multi-threading, hence the `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy: credentialless` headers in `firebase.json` and `vite.config.ts`.
 - Calls are synthesised phrase by phrase, so the first phrase plays while the rest is generated. Calls that would start more than 8 s late are dropped.
 - The model is downloaded once from Hugging Face and the ONNX runtime from jsDelivr, then both come from the browser cache. Until the model is ready, and if it fails, the browser's own voices take over, preferring neural or online ones (Edge: Microsoft Natural, Chrome: Google, Safari: Premium/Enhanced).
 - The landing page offers neural, browser or no voices (`voice=` in the game URL). Touch devices and data saver default to browser voices.

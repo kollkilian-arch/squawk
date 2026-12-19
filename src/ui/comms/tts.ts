@@ -63,7 +63,8 @@ export class PilotVoices {
       let h = 0;
       for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
       const voice = PILOT_VOICES[h % PILOT_VOICES.length];
-      this.neural.speak(text, voice, 1.08 + ((h >> 4) % 12) / 100, () => this.speakBrowser(key, text, isController));
+      // Pilots read back briskly: 1.3–1.45× Kokoro's default pace (above about 1.5 it starts to slur).
+      this.neural.speak(text, voice, 1.3 + ((h >> 4) % 16) / 100, () => this.speakBrowser(key, text, isController));
       return;
     }
     this.speakBrowser(key, text, isController);
@@ -84,7 +85,7 @@ export class PilotVoices {
     // Neural voices sound wrong when their pitch is bent, so only basic voices get the wider variation.
     const spread = v && voiceScore(v) >= 50 ? 0.12 : 0.4;
     u.pitch = isController ? 1 : 1 - spread / 2 + (((h >> 8) % 100) / 100) * spread;
-    u.rate = isController ? 1.15 : 1.05 + ((h >> 4) % 20) / 100;
+    u.rate = isController ? 1.2 : 1.2 + ((h >> 4) % 20) / 100;
     u.volume = 0.9;
     speechSynthesis.speak(u);
   }
