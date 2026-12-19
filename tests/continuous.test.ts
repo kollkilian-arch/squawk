@@ -180,4 +180,64 @@ describe('Apron boundaries', () => {
     until(w, ac, () => ac.local?.phase === 'DONE');
     if (kind === 'arr') expect(ac.pos).toBe(ac.local!.standPos);
   });
+
+  function departureToHold(w: World, callsign: string, stand?: string) {
+    const ac = w.traffic.placeDeparture(
+      { callsign, flightId: callsign.slice(3), tele: 'Lufthansa', type: 'A320', sid: w.traffic.sidFor('EDDH')!, dest: 'EDDH', rfl: 350 },
+      0,
+      [],
+      1013,
+    )!;
+    w.local!.enter(ac);
+    until(w, ac, () => ac.onFrequency);
+    command(w, ac, 'CLR');
+    until(w, ac, () => ac.local?.phase === 'CLEARED');
+    transfer(w, ac, 'APR');
+    command(w, ac, 'PUSH');
+    until(w, ac, () => ac.local?.phase === 'READY');
+    void stand;
+    return ac;
+  }
+
+  it('clears a second aircraft onto a route that is in use and holds it behind the first', () => {
+    const w = makeWorld({ station: 'ALL', config: '26' });
+    const first = departureToHold(w, 'DLH111');
+    const second = departureToHold(w, 'DLH222');
+    // Both stands feed the same apron entry. The second flight is cleared while the first is still on that lane.
+    command(w, second, 'ENTRY');
+    for (let i = 0; i < 20; i++) w.step();
+    command(w, first, 'ENTRY');
+    let waited = 0;
+    let closest = Infinity;
+    for (let i = 0; i < 900; i++) {
+      w.step();
+      if (first.local!.yielding) waited++;
+      if (first.gs && second.gs) closest = Math.min(closest, dist(first.pos, second.pos));
+    }
+    expect(first.local!.phase === 'ENTRY' || first.local!.phase === 'TAXI').toBe(true);
+    expect(second.local!.phase).toBe('ENTRY');
+    expect(waited).toBeGreaterThan(0);
+    expect(closest).toBeGreaterThan(0.03);
+  });
+
+  it('lets Ground call Tower on the way to the holding point and arrives already with Tower', () => {
+    const w = makeWorld({ station: 'ALL', config: '26' });
+    const ac = departureToHold(w, 'DLH333');
+    command(w, ac, 'ENTRY');
+    until(w, ac, () => localActions(ac).some(([cmd]) => cmd === 'GRD'));
+    transfer(w, ac, 'GRD');
+    command(w, ac, 'TAXI');
+    expect(localActions(ac).some(([cmd]) => cmd === 'TWR')).toBe(false);
+    until(w, ac, () => localActions(ac).some(([cmd]) => cmd === 'TWR'));
+    expect(ac.local!.phase).toBe('TAXI');
+    expect(ac.local!.route.length).toBeGreaterThan(0);
+    command(w, ac, 'TWR');
+    for (let i = 0; i < 15 && ac.local!.pending; i++) w.step();
+    expect(unitOf(ac)).toBe('TWR');
+    expect(ac.local!.phase).toBe('TAXI');
+    for (let i = 0; i < 1500 && ac.local!.phase === 'TAXI'; i++) w.step();
+    expect(ac.local!.phase).toBe('SHORT');
+    until(w, ac, () => ac.onFrequency, 60);
+    expect(localActions(ac).map(([cmd]) => cmd)).toContain('TO');
+  });
 });

@@ -82,6 +82,10 @@ export interface LocalFlight {
   entry?: string;
   remaining?: Vec[];
   intersection: string;
+  /** Time of the last movement clearance. Resolves who gives way when two flights meet. */
+  since?: number;
+  /** Waiting for traffic ahead. */
+  yielding?: boolean;
 }
 
 // A frequency change can be issued with the clearance which leads to it.
@@ -123,7 +127,38 @@ export function localActions(ac: Aircraft): [string, string][] {
         ['HOLD', 'Hold position'],
       ];
   }
+  // Ground may hand a departure to Tower on the last stretch to the holding point, before it stops.
+  if (f.phase === 'TAXI' && ac.kind === 'dep' && f.owner === 'GRD' && !f.remaining && !f.nextContact && routeLength(ac) < HANDOFF_RANGE)
+    return [
+      ['TWR', 'Contact Tower'],
+      ['HOLD', 'Hold position'],
+    ];
   return Object.entries(actions[f.phase]).filter(([key]) => key !== 'ENTRY' || f.entry);
+}
+
+/** Taxi distance to the holding point within which Ground can call Tower. */
+const HANDOFF_RANGE = 0.4;
+/** Spacing at which a taxiing aircraft stops behind the one ahead, and where it moves off again. */
+const FOLLOW_STOP = 0.07;
+const FOLLOW_GO = 0.09;
+/** An aircraft this close to the centre line ahead is in the way. */
+const FOLLOW_WIDTH = 0.02;
+
+function routeLength(ac: Aircraft) {
+  let length = 0;
+  let from = ac.pos;
+  for (const p of ac.local!.route) {
+    length += dist(from, p);
+    from = p;
+  }
+  return length;
+}
+
+/** True if the two routes share nodes in opposite order: the flights would meet head on. */
+function opposed(mine: Vec[], theirs: Vec[]) {
+  const index = new Map(theirs.map((p, i) => [p, i]));
+  const shared = mine.filter((p) => index.has(p)).map((p) => index.get(p)!);
+  return shared.length > 1 && shared[0] > shared.at(-1)!;
 }
 
 function nearBoundary(ac: Aircraft) {
@@ -294,7 +329,9 @@ export class Aerodrome {
     const unit = frequency(ac, this.w);
     const f = ac.local!;
     const msg =
-      f.phase === 'ENTRY' || f.phase === 'TAXI'
+      f.phase === 'TAXI' && f.owner === 'TWR'
+        ? `approaching holding point at ${f.intersection}, runway ${r.id}, ready for departure`
+        : f.phase === 'ENTRY' || f.phase === 'TAXI'
         ? `${f.phase === 'ENTRY' ? 'at' : 'approaching'} entry ${f.entry}, request taxi to ${ac.kind === 'dep' ? 'runway ' + r.id : 'stand ' + f.stand}`
         : f.phase === 'MISSED'
           ? 'going around'
@@ -358,22 +395,9 @@ export class Aerodrome {
           if (other === ac || !other.local || other.done) continue;
           const reserved = this.reservation(other, other.local.pending);
           if (!reserved.some((p) => nodes.has(p))) continue;
-          // Allow a departure to follow an established queue to the same holding point.
-          if (
-            this.w.controllers &&
-            cmd === 'TAXI' &&
-            ac.kind === 'dep' &&
-            other.kind === 'dep' &&
-            f.owner === 'GRD' &&
-            other.local.owner !== 'APR' &&
-            other.expectedRunway === ac.expectedRunway &&
-            other.local.intersection === f.intersection &&
-            !other.local.pending &&
-            ['TAXI', 'SHORT', 'HOLDING'].includes(other.local.phase) &&
-            route.includes(reserved[1] ?? reserved[0]) &&
-            dist(ac.pos, other.pos) > 0.12
-          )
-            continue;
+          // Traffic on the same path in the same direction is simply followed and the aircraft waits
+          // behind it. Only a head-on conflict, or a pushback into a busy lane, cannot be cleared.
+          if (cmd !== 'PUSH' && !opposed(route, reserved)) continue;
           return fail('Route occupied by ' + other.callsign);
         }
       }
@@ -390,7 +414,7 @@ export class Aerodrome {
       const phase = f.phase;
       this.w.localTransmission(ac, instruction, () => {
         // An approaching flight can reach the limit during its readback.
-        if (phase === f.phase || (phase === 'TAXI' && f.phase === 'ENTRY' && cmd !== 'HOLD')) {
+        if (phase === f.phase || (phase === 'TAXI' && (f.phase === 'ENTRY' || (f.phase === 'HOLDING' && cmd === 'TWR')) && cmd !== 'HOLD')) {
           this.apply(ac, cmd);
           if (follow) {
             if (follow.when) f.nextContact = follow.to;
@@ -502,6 +526,7 @@ export class Aerodrome {
         f.phase = 'CLEARED';
         break;
       case 'PUSH':
+        f.since = this.w.time;
         f.phase = 'PUSHING';
         f.route = [...standFor(ac, r).push];
         break;
@@ -510,6 +535,7 @@ export class Aerodrome {
         ac.gs = 0;
         break;
       case 'ENTRY': {
+        f.since = this.w.time;
         const full = groundPath(ac, r);
         f.route = this.reservation(ac, 'ENTRY');
         f.remaining = full.slice(f.route.length);
@@ -517,6 +543,7 @@ export class Aerodrome {
         break;
       }
       case 'TAXI':
+        f.since = this.w.time;
         if (f.phase !== 'STOPPED') {
           f.route = f.phase === 'TAXI' && f.remaining ? [...f.route, ...f.remaining] : [...groundPath(ac, r)];
           f.remaining = undefined;
@@ -543,15 +570,61 @@ export class Aerodrome {
         if (cmd === 'DEP' || cmd === 'APP') return this.transfer(ac, cmd);
         if (cmd === 'APR' && ac.kind === 'dep') f.phase = 'STAND';
         if (cmd === 'GRD' && ac.kind === 'arr') f.phase = 'INBOUND';
-        if (cmd === 'TWR') f.phase = 'SHORT';
+        // Called while still taxiing: the aircraft keeps rolling and is then already with Tower at the hold.
+        if (cmd === 'TWR' && f.phase !== 'TAXI') f.phase = 'SHORT';
         if (cmd === 'GRD' || cmd === 'TWR' || cmd === 'APR') this.transfer(ac, cmd);
     }
   }
 
+  /**
+   * True while another aircraft stands on the path ahead. Followers wait behind it. Where two flights
+   * would each wait for the other (a merge or crossing) the one cleared earlier goes first.
+   */
+  private blocked(ac: Aircraft) {
+    const f = ac.local!;
+    if (!['TAXI', 'PUSHING', 'DONE'].includes(f.phase)) return false;
+    const range = f.yielding ? FOLLOW_GO : FOLLOW_STOP;
+    return this.w.aircraft.some((b) => {
+      if (b === ac || !b.local || b.done || airborne(b) || b.local.phase === 'QUEUED') return false;
+      if (!this.ahead(ac, b.pos, range)) return false;
+      const moving = ['TAXI', 'PUSHING', 'DONE'].includes(b.local.phase) && b.local.route.length > 0;
+      if (!moving || !this.ahead(b, ac.pos, range)) return true;
+      const mine = f.since ?? 0;
+      const theirs = b.local.since ?? 0;
+      return mine > theirs || (mine === theirs && ac.id > b.id);
+    });
+  }
+
+  /** Is `target` on the centre line within `range` ahead of this aircraft? */
+  private ahead(ac: Aircraft, target: Vec, range: number) {
+    const path = [ac.pos];
+    let length = 0;
+    for (const p of ac.local!.route) {
+      length += dist(path.at(-1)!, p);
+      path.push(p);
+      if (length > range) break;
+    }
+    let travelled = 0;
+    for (let i = 1; i < path.length; i++) {
+      const a = path[i - 1];
+      const c = path[i];
+      const segment = dist(a, c);
+      if (!segment) continue;
+      const t = Math.max(0, Math.min(1, ((target.x - a.x) * (c.x - a.x) + (target.y - a.y) * (c.y - a.y)) / segment ** 2));
+      const along = travelled + t * segment;
+      const off = Math.hypot(target.x - (a.x + t * (c.x - a.x)), target.y - (a.y + t * (c.y - a.y)));
+      if (off < FOLLOW_WIDTH && along > 0.004 && along < range) return true;
+      travelled += segment;
+    }
+    return false;
+  }
+
   private finish(ac: Aircraft, destination: string) {
     const w = this.w;
+    // A flight handed over while still taxiing finishes its taxi before it is removed.
+    const rolling = ac.local!.phase === 'TAXI' && ac.local!.route.length > 0;
     ac.local!.phase = 'DONE';
-    ac.local!.route = [];
+    if (!rolling) ac.local!.route = [];
     ac.control = 'transferred';
     ac.transferredAt = w.time;
     ac.onFrequency = false;
@@ -562,9 +635,10 @@ export class Aerodrome {
       const parked = ac.kind === 'arr' && destination.startsWith('parked');
       w.emitEvent(parked ? 'parked' : 'handoff', ac, `${ac.callsign} · ${destination}`);
     }
-    w.schedule(6, () => {
-      ac.done = 'left';
-    });
+    if (!rolling)
+      w.schedule(6, () => {
+        ac.done = 'left';
+      });
   }
 
   private missed(ac: Aircraft, instructed = false) {
@@ -638,23 +712,12 @@ export class Aerodrome {
         w.emitEvent('left', ac, ac.callsign + ' left without transfer');
       }
     } else if (f.route.length && f.phase !== 'STOPPED') {
-      if (
-        w.controllers &&
-        ac.kind === 'dep' &&
-        f.phase === 'TAXI' &&
-        f.owner === 'GRD' &&
-        this.others(ac).some((b) => {
-          const lead = b.local!;
-          if (b.kind !== 'dep' || lead.intersection !== f.intersection || dist(ac.pos, b.pos) > 0.075) return false;
-          if (lead.phase === 'SHORT' || lead.phase === 'HOLDING' || lead.phase === 'ENTERING') return true;
-          return (
-            (lead.phase === 'TAXI' || lead.phase === 'STOPPED') && lead.route.length < f.route.length && f.route.includes(lead.route[0])
-          );
-        })
-      ) {
+      if (this.blocked(ac)) {
+        f.yielding = true;
         ac.gs = 0;
         return;
       }
+      f.yielding = false;
       if (f.phase === 'ROLLOUT') {
         // Decelerate to rapid-exit speed by the selected turnoff.
         const turn = layout(r, ac.type).rollout[0];
@@ -688,7 +751,12 @@ export class Aerodrome {
         f.phase = 'READY';
       } else if (f.phase === 'ROLLOUT') f.phase = 'VACATED';
       else if (f.remaining) f.phase = 'ENTRY';
-      else if (ac.kind === 'dep') f.phase = 'HOLDING';
+      else if (f.phase === 'DONE') {
+        w.schedule(6, () => {
+          ac.done = 'left';
+        });
+        return;
+      } else if (ac.kind === 'dep') f.phase = f.owner === 'TWR' ? 'SHORT' : 'HOLDING';
       else return this.finish(ac, 'parked at stand ' + f.stand);
       if (this.changeFrequency(ac) || !ac.onFrequency) return; // The next check-in reports the new position.
       const report =

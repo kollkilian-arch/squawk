@@ -39,11 +39,13 @@
       <section id="scope-wrap">
         <canvas id="scope"></canvas>
         <div class="scope-info" id="hud-wx" hidden><span class="k" id="hud-wx-k">METAR</span> <span id="hud-metar"></span></div>
+        <canvas id="minimap" class="minimap" hidden title="Radar overview. Click a target to select it, or the map to open the radar."></canvas>
         <div class="scope-tools">
           <span id="view-controls" hidden>
-            <button id="view-surface">SURFACE</button>
-            <button id="view-tower">TOWER</button>
-            <button id="view-radar">RADAR</button>
+            <button id="view-surface" title="Surface view (1)"><kbd>1</kbd> SURFACE</button>
+            <button id="view-tower" title="Tower view (2)"><kbd>2</kbd> TOWER</button>
+            <button id="view-radar" title="Radar view (3)"><kbd>3</kbd> RADAR</button>
+            <button id="btn-mini" class="on" title="Radar overview in the corner of the Surface and Tower views">MINI MAP</button>
           </span>
           <button id="btn-tts" class="on" title="Pilot voices">VOICE</button>
           <button id="btn-vec" title="Speed vector length">VEC 1</button>
@@ -86,17 +88,19 @@
           <p><b>Taxi and transfer</b> Say the mapped taxiways in order. For example, “Taxi to entry November four via Whiskey two, Delta one. At entry November four contact Munich Ground one two one decimal niner eight zero.” Use the entry and channel for your flight. The pilot reads back both instructions and switches at the entry.</p>
           <p>Compatible pairs include <code>CLR APR</code>, <code>ENTRY GRD</code>, <code>TAXI TWR</code>, <code>TO DEP</code>, <code>LAND GRD</code> and <code>ENTRY APR</code>. For example, “Runway two six right, cleared to land. When vacated contact Munich Ground.”</p>
 
+          
           <p>Right-click a flight or strip for available actions. Select a flight or prefix one command with its callsign. Wait for the pilot’s readback before the next instruction.</p>
           <div id="linked-help" hidden>
+            <p><b>Views</b> With an empty command line, <code>1</code> opens Surface, <code>2</code> Tower and <code>3</code> Radar. Selecting a flight only changes the view when the flight is not shown in the current one, and Surface shows every flight. The mini map in the corner shows the radar picture. Click a target there to select it, or the map itself to open the radar. Type a callsign with its airline letters (<code>DLH4AB</code>) so that its first digit is not taken as a view key.</p>
             <p><b>Combined Apron / Ground / Tower</b> You work all three stations. AI covers Delivery, Approach and Departure. Select a flight to see its station and a suggested transmission. Radar 2 keeps Surface and Tower open together.</p>
             <p><b>Continuous operations</b> In single-position mode AI works all other frequencies. Your strip bay shows your traffic and recent transfers. In All stations mode you control each flight throughout its journey. Each strip shows the controlling position. Select a flight to follow it across views. Wait for the next check-in after each transfer. Radar 2 opens the other view. At the apron boundary, issue <code>TAXI</code> after check-in while still rolling to continue without stopping. Otherwise the aircraft holds at the entry.</p>
-            <p><b>Outbound</b> Issue <code>CLR</code>, then <code>APR</code>. Approve <code>PUSH</code> and clear to <code>ENTRY</code>. Transfer to <code>GRD</code> near the boundary and use <code>TAXI</code> to continue. At the holding point issue <code>TWR</code>, then <code>TO</code>. Transfer to <code>DEP</code> after liftoff. Climb and hand to <code>CTR</code>.</p>
+            <p><b>Outbound</b> Issue <code>CLR</code>, then <code>APR</code>. Approve <code>PUSH</code> and clear to <code>ENTRY</code>. Transfer to <code>GRD</code> near the boundary and use <code>TAXI</code> to continue. Issue <code>TWR</code> on the last stretch to the holding point (or at the hold), then <code>TO</code>. Transfer to <code>DEP</code> after liftoff. Climb and hand to <code>CTR</code>.</p>
             <p><b>Inbound</b> Vector to the ILS, then <code>TWR</code> once established. Issue <code>LAND</code> before 1 NM. After vacating, use <code>GRD</code>, then <code>ENTRY</code>. Transfer to <code>APR</code> near the entry and <code>TAXI</code> to the stand. After a go-around, transfer to <code>APP</code>.</p>
           </div>
           <div id="practice-help">
           <p><b>APR</b> Approve <code>PUSH</code>, then <code>ENTRY</code> for departures and transfer to <code>GRD</code>. Taxi inbound flights from their entry to the stand with <code>TAXI</code>.</p>
           <p><b>DEL</b> Issue <code>CLR</code> for the filed destination, SID, runway, initial level and squawk, then transfer to <code>GRD</code>.</p>
-          <p><b>GRD</b> Approve <code>PUSH</code>, then <code>TAXI</code> to the holding point. Transfer to <code>TWR</code> when holding short. Give arrivals <code>TAXI</code> to their assigned stand. Use <code>HOLD</code> to stop and <code>TAXI</code> to resume. Select a flight to preview its route. Use <code>ENTRY</code> instead of a full taxi clearance to stop at the apron boundary, then <code>TAXI</code> to continue. Strips show the apron entry and runway intersection. Aircraft with overlapping routes must wait until the shared section is clear.</p>
+          <p><b>GRD</b> Approve <code>PUSH</code>, then <code>TAXI</code> to the holding point. Transfer to <code>TWR</code> on the last stretch to the holding point, before the aircraft stops, or once it is holding short. Give arrivals <code>TAXI</code> to their assigned stand. Use <code>HOLD</code> to stop and <code>TAXI</code> to resume. Select a flight to preview its route. Use <code>ENTRY</code> instead of a full taxi clearance to stop at the apron boundary, then <code>TAXI</code> to continue. Strips show the apron entry and runway intersection. Aircraft may be cleared along a route that another one is using. They wait behind it, and only a head-on route is refused.</p>
           <p><b>TWR</b> Use <code>LUAW</code> to line up and wait or <code>TO</code> to clear for takeoff. Transfer airborne traffic to <code>DEP</code>. Give <code>LAND</code> before 1 NM final, then <code>GRD</code> once vacated. Use <code>GA</code> for a go-around and transfer to <code>APP</code>.</p>
           </div>
           <p>Yellow labels are incoming flights. Click to accept, drag to move a label and scroll to zoom. Zoom in for stand numbers and taxiway names. North and south share one controller. Surface data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL 1.0).</p>

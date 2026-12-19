@@ -64,7 +64,7 @@ The simulator accepts a subset of [European radiotelephony phraseology](https://
 
 Compatible local pairs also work as typed commands. Use `CLR APR`, `ENTRY GRD`, `TAXI TWR`, `TO DEP` outbound and `LAND GRD`, `ENTRY APR` inbound. The pilot reads back both instructions and changes frequency at the clearance limit, after liftoff or after vacating as appropriate. For an immediate transfer near an apron entry, issue the contact instruction separately.
 
-Speech uses the [browser SpeechRecognition API](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) on localhost or HTTPS. Browser support varies and the browser may send audio to its recognition service. Only recognized phrases are sent, with the same validation as typed commands. Check the radio log for the interpreted command or rejection. Keyboard and menu controls work without a microphone.
+Speech uses the [browser SpeechRecognition API](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) on localhost or HTTPS. Browser support varies and the browser may send audio to its recognition service. Callsigns are matched by sound, so "Air France fifteen hundred" reaches Airfrans 1500 and "for alpha bravo" is read as 4AB, but the flight number must match exactly and a different number is never guessed. The recognizer's alternative transcripts are tried in order, and filler such as "Munich Tower", wind, "please" or "good day" is ignored. Only recognized phrases are sent, with the same validation as typed commands; a rejected transmission says why. Check the radio log for the interpreted command or rejection. Keyboard and menu controls work without a microphone.
 
 ## Single-position practice
 
@@ -98,6 +98,7 @@ Run `node scripts/import-eddm-surface.mjs` to refresh from the OSM map API, or p
 ## Playing with the mouse
 
 - **Click** an aircraft or its strip to select it. Its SID or STAR transition is drawn bright, with the fix names.
+- **Views** (combined modes): `1` Surface, `2` Tower, `3` Radar with an empty command line. A mini map of the radar sits in the corner of Surface and Tower. Selecting a flight only switches view when it is not visible in the current one.
 - **Right-click** an aircraft or strip for the quick-action menu: accept, level, heading, speed, direct to, hold, cleared ILS, contact Tower or Center, go around.
 - **Shift-drag** a ruler. Started on an aircraft, it shows the wind-corrected heading to fly to the end point (a fix, an aircraft or anywhere) and the time to go, and the aircraft's menu then offers "Heading … (ruler)". Rulers stay on the map and follow the aircraft. Shift-click one to remove it; Shift-right-click removes all.
 - **Hover a heading or direct-to** in a menu to see the predicted path, from the same flight model as the simulation (turn rate, wind, speed), with a dot every minute.

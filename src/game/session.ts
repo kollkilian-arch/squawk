@@ -1,4 +1,4 @@
-import { PushToTalk, spokenCommand } from '../ui/comms/speech';
+import { PushToTalk, hear } from '../ui/comms/speech';
 import type { Position } from '../sim/controllers';
 import { displayUnit, frequency, localActions, nextContact, sector, type LocalStation } from '../sim/aerodrome';
 import type { Metar } from '../sim/metar';
@@ -6,13 +6,14 @@ import { lowVisibility } from '../sim/metar';
 import type { PlanClearance } from '../sim/predict';
 import type { Aircraft } from '../sim/types';
 import { World } from '../sim/world';
-import { RadarScope, type LabelField, type ScopeOptions } from '../ui/radar/scope';
+import { RadarScope, visibleIn, type LabelField, type ScopeOptions } from '../ui/radar/scope';
 import { StripBay } from '../ui/strips/bay';
 import { CommsLog } from '../ui/comms/log';
 import { PilotVoices, type VoiceMode } from '../ui/comms/tts';
 import { ContextMenu } from '../ui/menu';
 import { aircraftMenu, fieldMenu, menuTitle } from '../ui/quick-actions';
 
+const VIEW_KEYS: Record<string, RadarScope['view']> = { '1': 'surface', '2': 'tower', '3': 'radar' };
 const SWEEP_S = 4; // radar rotation period
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -61,6 +62,8 @@ export class Session {
   private lines: CommandLine[] = [];
   private popups = new Map<Pane, Window>();
   private radarWindows = new Set<Window>();
+  private mini?: RadarScope;
+  private miniOn = true;
 
   constructor(opts: SessionOptions) {
     this.voices = new PilotVoices(opts.voice ?? 'browser');
@@ -119,6 +122,7 @@ export class Session {
       $('view-controls').hidden = !local.linked;
       if (local.linked) {
         for (const view of ['surface', 'tower', 'radar'] as const) $('view-' + view).onclick = () => this.showView(view);
+        this.bindMiniMap();
         const p = opts.position;
         this.showView(!p ? main.view : p.includes('APP') || p === 'DEP' ? 'radar' : p === 'TWR' ? 'tower' : 'surface');
         this.follow(undefined);
@@ -135,6 +139,7 @@ export class Session {
     setInterval(() => this.tick(), 100);
     const frame = (t: number) => {
       main.draw(t, this.progress());
+      if (this.mini && !$('minimap').hidden) this.mini.draw(t, this.progress());
       $('hud-utc').textContent = this.world.utcString();
       requestAnimationFrame(frame);
     };
@@ -166,7 +171,43 @@ export class Session {
     const main = this.scopes[0];
     if (main.view !== view) main.setMode(view);
     for (const mode of ['surface', 'tower', 'radar']) $('view-' + mode).classList.toggle('on', view === mode);
+    this.updateMiniMap();
     for (const id of ['vec', 'star', 'sid', 'air', 'mva', 'rings']) $('btn-' + id).hidden = view !== 'radar';
+  }
+
+  /** The flight is on screen in the current view: following it must not take the view away from the controller. */
+  private shows(ac: Aircraft) {
+    const view = this.scopes[0].view;
+    return visibleIn(view, ac) && (view === 'radar' || !!ac.local);
+  }
+
+  /** The radar overview in the corner of the Surface and Tower views. */
+  private bindMiniMap() {
+    const canvas = $<HTMLCanvasElement>('minimap');
+    const mini = new RadarScope(canvas, this.world, { interactive: false, mini: true });
+    mini.selectedId = this.selectedId;
+    mini.sweep();
+    this.mini = mini;
+    this.scopes.push(mini);
+    canvas.addEventListener('click', (e) => {
+      const id = mini.pick(e);
+      if (id) this.select(id);
+      else this.showView('radar');
+      $('cmd').focus();
+    });
+    $('btn-mini').onclick = () => {
+      this.miniOn = !this.miniOn;
+      this.updateMiniMap();
+    };
+    this.updateMiniMap();
+  }
+
+  private updateMiniMap() {
+    if (!this.mini) return;
+    const show = this.miniOn && this.scopes[0].view !== 'radar';
+    $('btn-mini').classList.toggle('on', this.miniOn);
+    $('minimap').hidden = !show;
+    if (show) this.mini.sweep();
   }
 
   private lastUnit = '';
@@ -192,7 +233,8 @@ export class Session {
       const own = ac && this.world.staffed(ac) && ac.control !== 'transferred';
       if (role === 'APR/GRD/TWR') {
         const unit = own ? displayUnit(ac) : '';
-        if (unit && this.scopes.length === 1 && (selected || this.lastUnit !== unit)) this.showView(unit === 'TWR' ? 'tower' : 'surface');
+        if (unit && this.radarWindows.size === 0 && (selected || this.lastUnit !== unit) && !this.shows(ac!))
+          this.showView(unit === 'TWR' ? 'tower' : 'surface');
         this.lastUnit = unit;
         $('hud-station').textContent = 'EDDM ' + (unit || role);
       } else $('hud-station').textContent = 'EDDM ' + role;
@@ -200,7 +242,7 @@ export class Session {
       return;
     }
     const unit = ac ? displayUnit(ac) : '';
-    if (ac && (selected || this.lastUnit !== unit)) {
+    if (ac && (selected || this.lastUnit !== unit) && !this.shows(ac)) {
       this.showView(!ac.local ? 'radar' : unit === 'TWR' ? 'tower' : 'surface');
     }
     this.lastUnit = unit;
@@ -379,21 +421,27 @@ export class Session {
             line.err.textContent = message;
             $('ptt').classList.toggle('on', this.ptt.active);
           },
-          (text) => {
+          (text, alternatives) => {
             $('ptt').classList.remove('on');
-            const cmd = spokenCommand(text, this.world.aircraft, selected, this.world);
+            const { cmd, text: heard, reason } = hear([text, ...alternatives], this.world.aircraft, selected, this.world);
             if (!cmd) {
-              line.err.textContent = 'Not sent · ' + text;
-              this.log.info('Not sent · ' + text);
+              const message = 'Not sent · “' + text + '” · ' + reason;
+              line.err.textContent = message;
+              this.log.info(message);
               return;
             }
             if (this.send(cmd, win.document)) {
               line.history.unshift(cmd);
               line.idx = -1;
-              this.log.info('Heard “' + text + '” → ' + cmd);
-            } else this.log.error('Not sent · ' + text + ' · ' + line.err.textContent);
+              this.log.info('Heard “' + heard + '” → ' + cmd);
+            } else this.log.error('Not sent · ' + heard + ' · ' + line.err.textContent);
           },
         );
+      } else if (VIEW_KEYS[e.key] && this.world.local?.linked && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && $('help').hidden) {
+        const line = this.lineFor(win.document) ?? this.lines[0];
+        if (line.input.value || this.menu.isOpen) return;
+        e.preventDefault();
+        this.showView(VIEW_KEYS[e.key]);
       } else if (e.key === 'F1') {
         e.preventDefault();
         this.toggleHelp();

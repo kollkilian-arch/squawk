@@ -25,6 +25,13 @@ interface Plot {
   alerts: Alerts;
 }
 
+/** Does this view show the aircraft? Surface shows everything, Tower the airborne and its own ground traffic, Radar the airborne. */
+export function visibleIn(view: 'surface' | 'tower' | 'radar', ac: Aircraft) {
+  if (view === 'radar') return airborne(ac);
+  if (view === 'tower') return airborne(ac) || ac.local?.owner === 'TWR';
+  return true;
+}
+
 /** Which part of a label was clicked: opens that field's menu directly. */
 export type LabelField = 'callsign' | 'level' | 'speed' | 'lateral';
 
@@ -97,6 +104,8 @@ export class RadarScope {
   private drag: null | { mode: 'pan' | 'label' | 'ruler'; id?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean } = null;
   private dpr = 1;
   private fitted = false;
+  /** A small overview: targets only, no labels, no interaction of its own. */
+  private mini = false;
   selectedId: string | null = null;
   opts: ScopeOptions = { vectorMinutes: 1, showMva: false, showRings: true, showSids: true, showStars: true, showAirspace: true };
   onSelect: (id: string | null) => void = () => {};
@@ -122,13 +131,17 @@ export class RadarScope {
   constructor(
     canvas: HTMLCanvasElement,
     private world: World,
-    { interactive = true }: { interactive?: boolean } = {},
+    { interactive = true, mini = false }: { interactive?: boolean; mini?: boolean } = {},
   ) {
     this.canvas = canvas;
+    this.mini = mini;
     this.win = canvas.ownerDocument.defaultView ?? window;
     this.ctx = canvas.getContext('2d')!;
     new (this.win as Window & typeof globalThis).ResizeObserver(() => this.resize()).observe(canvas);
-    if(world.local) this.setMode(world.local.station==='TWR'?'tower':world.local.linked&&!world.traffic.depInterval?'radar':'surface');
+    if(mini) {
+      this.setMode('radar');
+      this.setView({ x: 0, y: 0 }, 64);
+    } else if(world.local) this.setMode(world.local.station==='TWR'?'tower':world.local.linked&&!world.traffic.depInterval?'radar':'surface');
     this.resize();
     if (!interactive) return;
     canvas.addEventListener('pointerdown', (e) => this.pointerDown(e));
@@ -204,8 +217,7 @@ export class RadarScope {
     for (const ac of w.aircraft) {
       if(ac.done || ac.local?.phase==='QUEUED' || ac.local?.phase==='DONE') continue;
       if(w.local?.linked) {
-        if(this.view==='radar' && !airborne(ac))continue;
-        if(this.view==='tower' && !airborne(ac) && ac.local?.owner!=='TWR')continue;
+        if(!visibleIn(this.view, ac))continue;
       } else if (ac.local && !ac.onFrequency) continue;
       seen.add(ac.id);
       const hist = this.history.get(ac.id) ?? [];
@@ -315,6 +327,25 @@ export class RadarScope {
     }
 
     if (this.opts.showAirspace) this.drawAirspaces(ctx, poly);
+
+    if (this.mini) {
+      ctx.strokeStyle = C.centerline;
+      ctx.lineWidth = 1;
+      for (const id of this.world.arrivalRunways) {
+        const r = as.runways.get(id)!;
+        const c = (r.course * Math.PI) / 180;
+        poly([r.thr, { x: r.thr.x - Math.sin(c) * 20, y: r.thr.y - Math.cos(c) * 20 }], false);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = C.runway;
+      ctx.lineWidth = 2;
+      for (const [a, b] of as.runwayPairs) {
+        poly([a.thr, b.thr], false);
+        ctx.stroke();
+      }
+      this.mapDirty = false;
+      return;
+    }
 
     // Extended centrelines for arrival runways, ticks every NM, larger every 5 NM.
     for (const id of this.world.arrivalRunways) {
@@ -572,6 +603,7 @@ export class RadarScope {
     ctx.textBaseline = 'top';
     const flash = Math.floor(realTimeMs / 500) % 2 === 0;
     this.labelRects = [];
+    if (this.mini) return this.drawMini(ctx, flash);
     if (this.view==='radar') this.drawSelectedRoute(ctx);
     else {
       const ac = this.world.get(this.selectedId);
@@ -688,6 +720,46 @@ export class RadarScope {
     this.drawPreview(ctx);
     for (const r of this.rulers) this.drawRuler(ctx, r);
     if (this.draft) this.drawRuler(ctx, this.draft);
+  }
+
+  private drawMini(ctx: CanvasRenderingContext2D, flash: boolean) {
+    for (const p of this.plots.values()) {
+      const s = this.toScreen(this.displayPosition(p));
+      let col = p.control === 'assumed' ? C.assumed : p.control === 'transferred' ? C.transferred : C.incoming;
+      if (p.control === 'incoming' && p.onFrequency && !flash) col = '#8a7430';
+      if (p.alerts.msaw) col = C.msaw;
+      if (p.alerts.stca || p.alerts.los || p.alerts.wake) col = C.stca;
+      ctx.fillStyle = col;
+      ctx.fillRect(s.x - 2, s.y - 2, 4, 4);
+      if (p.id !== this.selectedId) continue;
+      ctx.strokeStyle = C.select;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 7, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = '11px ui-monospace, Menlo, monospace';
+      ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = C.select;
+      ctx.fillText(p.callsign, Math.min(s.x + 10, this.w - ctx.measureText(p.callsign).width - 4), Math.max(12, s.y - 6));
+    }
+  }
+
+  /** The aircraft under a click or pointer, if any (generous radius, for the small overview). */
+  pick(e: MouseEvent): string | null {
+    const r = this.canvas.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    let best: string | null = null;
+    let nearest = 12;
+    for (const p of this.plots.values()) {
+      const s = this.toScreen(this.displayPosition(p));
+      const d = Math.hypot(s.x - x, s.y - y);
+      if (d < nearest) {
+        nearest = d;
+        best = p.id;
+      }
+    }
+    return best;
   }
 
   private labelLines(p: Plot): string[] {

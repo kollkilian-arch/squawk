@@ -4,6 +4,7 @@ import { frequency, nextContact, taxiVia, localActions } from '../../sim/aerodro
 import { handoffStation } from '../../sim/pilot';
 import type { World } from '../../sim/world';
 import type { Aircraft } from '../../sim/types';
+import { scan } from './callsign';
 
 const codes = new Map([...'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => [spellChars(c), c]));
 for (const [word, c] of Object.entries({
@@ -17,6 +18,10 @@ for (const [word, c] of Object.entries({
   wun: '1',
   ait: '8',
   fower: '4',
+  whisky: 'W',
+  foxtrott: 'F',
+  juliett: 'J',
+  niner: '9',
 }))
   codes.set(word, c);
 const small =
@@ -230,34 +235,34 @@ function radar(s: string, w?: World) {
   return cmd;
 }
 
-function address(words: string, traffic: Aircraft[], selected: string | null) {
-  const tokens = words.split(' ');
-  const matches = traffic.flatMap((ac) => {
-    const names = [ac.callsign, compact(normalize(ac.tele)) + ac.flightId];
-    for (let i = 1; i < tokens.length && i <= 12; i++) {
-      const call = compact(tokens.slice(0, i).join(' '));
-      if (names.includes(call))
-        return [
-          {
-            ac,
-            rest: tokens
-              .slice(i)
-              .join(' ')
-              .replace(/^(?:heavy|super) /, ''),
-          },
-        ];
-    }
-    return [];
-  });
-  if (matches.length > 1) return;
-  return matches[0] ?? { ac: traffic.find((a) => a.id === selected), rest: words };
+// Courtesy words and controller identification that carry no instruction.
+const STATION = 'ground|tower|apron|departure|approach|arrival|radar|center|centre';
+const WIND =
+  /\b(?:surface )?wind (?:calm|(?:variable|\d{3})(?: degrees)?(?: at)? \d{1,3}(?: gusting \d{1,3})? (?:knots|kt))\b/g;
+const COURTESY =
+  /\b(?:please|roger|wilco|thank you|thanks|goodbye|good bye|bye|good (?:day|morning|afternoon|evening)|hello|hi)\b/g;
+const INSTRUCTION_START =
+  'cleared|runway|line|hold|taxi|push|pushback|turn|climb|descend|maintain|fly|direct|heading|speed|reduce|increase|resume|proceed|go|ils|continue';
+
+const tidy = (s: string) => s.replace(WIND, ' ').replace(COURTESY, ' ').replace(/\s+/g, ' ').trim();
+
+function identification(s: string) {
+  return s
+    .replace(new RegExp(`^munich(?: (?:${STATION}))? ?`), '')
+    .replace(new RegExp(`^(?:${STATION}) (?=(?:${INSTRUCTION_START})\\b)`), '')
+    .replace(/^(?:heavy|super) /, '');
 }
 
-/** Parse the entire transmission before sending any part to the simulator. */
-export function spokenCommand(text: string, traffic: Aircraft[], selected: string | null, w?: World) {
-  const addressed = address(normalize(text), traffic, selected);
-  if (!addressed?.ac) return;
-  const { ac, rest } = addressed;
+export interface Heard {
+  /** Simulator command, when the transmission was understood. */
+  cmd?: string;
+  /** The transcript that was interpreted. */
+  text: string;
+  /** Why nothing was sent. */
+  reason?: string;
+}
+
+function instruction(ac: Aircraft, rest: string, w?: World) {
   const radio = rest.match(/^(?:(.+?) (?:and |then )?)?contact (.+)$/);
   let body = radio ? (radio[1] ?? '') : rest;
   const condition = body.match(/ (?:and )?(when airborne|when vacated|after vacating|at the holding point|at entry [A-Za-z] ?\d)$/);
@@ -279,8 +284,47 @@ export function spokenCommand(text: string, traffic: Aircraft[], selected: strin
   return [ac.callsign, primary, to].filter(Boolean).join(' ');
 }
 
+function interpret(text: string, traffic: Aircraft[], selected: string | null, w?: World): Heard {
+  const words = tidy(normalize(text));
+  const { found, ambiguous, airlineOnly } = scan(words.split(' ').filter(Boolean), traffic, normalize);
+  if (ambiguous) return { text, reason: 'Callsign is ambiguous · ' + ambiguous.map((a) => a.callsign).join(' or ') };
+  const ac = found?.ac ?? traffic.find((a) => a.id === selected);
+  if (!ac) {
+    return {
+      text,
+      reason: airlineOnly.length
+        ? 'Flight number not recognised · active: ' + airlineOnly.map((a) => a.callsign).join(', ')
+        : 'No flight addressed · say its callsign or select it first',
+    };
+  }
+  const cmd = instruction(ac, identification(found ? found.rest.join(' ') : words), w);
+  if (cmd) return { text, cmd };
+  const wrong = !found && airlineOnly.length ? 'Flight number not recognised · active: ' + airlineOnly.map((a) => a.callsign).join(', ') : '';
+  return { text, reason: wrong || 'Not understood for ' + ac.callsign + ' · check phraseology, runway and frequency' };
+}
+
+/**
+ * Interpret one transmission, trying the recogniser's alternative transcripts in order.
+ * The parse is all-or-nothing: nothing is sent unless the whole transmission is understood.
+ */
+export function hear(texts: string[], traffic: Aircraft[], selected: string | null, w?: World): Heard {
+  const first = interpret(texts[0] ?? '', traffic, selected, w);
+  if (first.cmd) return first;
+  for (const text of texts.slice(1)) {
+    const next = interpret(text, traffic, selected, w);
+    if (next.cmd) return next;
+  }
+  return first;
+}
+
+/** Parse the entire transmission before sending any part to the simulator. */
+export function spokenCommand(text: string, traffic: Aircraft[], selected: string | null, w?: World) {
+  return hear([text], traffic, selected, w).cmd;
+}
+
 interface Recognizer {
   lang: string;
+  maxAlternatives: number;
   continuous: boolean;
   interimResults: boolean;
   onresult: (event: { results: SpeechRecognitionResultList }) => void;
@@ -291,6 +335,19 @@ interface Recognizer {
   abort(): void;
 }
 type Factory = new () => Recognizer;
+
+/** Other readings of the same transmission: one segment swapped for its next-best hypothesis. */
+function rankedAlternatives(finals: SpeechRecognitionResult[], best: string) {
+  const heard = finals.map((r) => r[0].transcript.trim());
+  const out = new Set<string>();
+  finals.forEach((r, i) => {
+    for (let k = 1; k < Math.min(r.length ?? 1, 5); k++) {
+      const text = heard.map((t, j) => (j === i ? r[k].transcript.trim() : t)).join(' ').trim();
+      if (text && text !== best) out.add(text);
+    }
+  });
+  return [...out].slice(0, 12);
+}
 
 export class PushToTalk {
   private cancelCurrent?: () => void;
@@ -305,7 +362,7 @@ export class PushToTalk {
     this.releaseCurrent?.();
   }
 
-  start(status: (s: string) => void, complete: (text: string) => void) {
+  start(status: (s: string) => void, complete: (text: string, alternatives: string[]) => void) {
     if (this.active) return;
     const browser = window as Window & { SpeechRecognition?: Factory; webkitSpeechRecognition?: Factory };
     const Speech = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
@@ -318,6 +375,7 @@ export class PushToTalk {
     let released = false,
       ended = false,
       final = '',
+      alternatives: string[] = [],
       timer = 0;
     const reset = () => {
       window.clearTimeout(timer);
@@ -328,7 +386,7 @@ export class PushToTalk {
       if (!released || !ended) return;
       reset();
       if (incomplete) status('Incomplete transmission. Try again.');
-      else if (final) complete(final);
+      else if (final) complete(final, alternatives);
       else status('No speech recognized. Try again.');
     };
     this.cancelCurrent = () => {
@@ -351,16 +409,18 @@ export class PushToTalk {
       mic.stop();
     };
     mic.lang = 'en-US';
+    mic.maxAlternatives = 5;
     mic.continuous = true;
     mic.interimResults = true;
     mic.onresult = (e) => {
       const results = Array.from(e.results);
       incomplete = results.some((r) => !r.isFinal && r[0].transcript.trim());
-      final = results
-        .filter((r) => r.isFinal)
+      const finals = results.filter((r) => r.isFinal);
+      final = finals
         .map((r) => r[0].transcript)
         .join(' ')
         .trim();
+      alternatives = rankedAlternatives(finals, final);
       status(results.map((r) => r[0].transcript).join(' '));
     };
     mic.onerror = (e) => {
