@@ -1,6 +1,6 @@
 import { drawSurface } from './surface';
-import { layout } from '../../sim/surface';
-import { airborne, groundPath, displayUnit } from '../../sim/aerodrome';
+import { surface } from '../../sim/surface';
+import { airborne, clearedRoute, displayUnit } from '../../sim/aerodrome';
 import { flFromAlt, procLabel, trueToMag } from '../../sim/airspace';
 import { dist, type Vec } from '../../sim/geo';
 import { mmss, planToPoint, predictPath, roundMag, type PlanClearance } from '../../sim/predict';
@@ -113,6 +113,8 @@ export class RadarScope {
   onSelect: (id: string | null) => void = () => {};
   /** Right-click on a target or label (field = the label line under the cursor). */
   onContext: (id: string, field: LabelField | null, e: MouseEvent) => void = () => {};
+  /** A click on a taxiway (Surface and Tower views). Return true if it was used, for example to extend a taxi route. */
+  onTaxiway: (name: string, e: PointerEvent) => boolean = () => false;
   /** Left-click on the level, speed or clearance line of a selected label. */
   onField: (id: string, field: LabelField, e: MouseEvent) => void = () => {};
   /** The window this scope lives in (the main window or a pop-out). */
@@ -610,7 +612,8 @@ export class RadarScope {
     else {
       const ac = this.world.get(this.selectedId);
       if (ac?.local) {
-        const path = groundPath(ac, this.world.airspace.runways.get(ac.expectedRunway)!);
+        // Only the route the pilot has been cleared along. Nothing is drawn for a flight with no clearance.
+        const path = clearedRoute(ac);
         if (path.length) {
           ctx.save();
           ctx.beginPath();
@@ -624,16 +627,9 @@ export class RadarScope {
           ctx.strokeStyle = '#59e4c3';
           ctx.stroke();
           ctx.restore();
-          const map = layout(this.world.airspace.runways.get(ac.expectedRunway)!, ac.type);
-          const stand = map.stands.find((s) => s.name === ac.local!.stand);
-          if (stand) {
-            let route = ac.kind === 'dep' ? [stand.name, ...stand.outbound] : [...stand.inbound, stand.name];
-            const boundary = route.indexOf(ac.local.entry ?? '');
-            if (boundary >= 0) {
-              if (ac.local.remaining && ac.local.phase !== 'ENTRY') route = route.slice(0, boundary + 1);
-              else if (ac.local.phase === 'ENTRY') route = route.slice(boundary);
-            }
-            const text = ac.callsign + '   ' + route.join(' › ');
+          const via = ac.local.via?.length ? ac.local.via.join(' › ') : '';
+          if (via) {
+            const text = ac.callsign + '   ' + via + (ac.local.holdAt ? ' › ' + ac.local.holdAt.toLowerCase() : '');
             ctx.fillStyle = '#0c1824f2';
             ctx.fillRect(6, this.h - 43, ctx.measureText(text).width + 8, 20);
             ctx.fillStyle = '#59e4c3';
@@ -882,8 +878,31 @@ export class RadarScope {
         this.onSelect(d.id);
       }
     } else if (e.button !== 2) {
+      const way = this.view !== 'radar' ? this.taxiwayAt({ x: d.sx, y: d.sy }) : null;
+      if (way && this.onTaxiway(way, e)) return;
       this.onSelect(null);
     }
+  }
+
+  /** The named taxiway under a screen point, as it is written in a route ("W2", "M ORANGE"). */
+  private taxiwayAt(p: Vec): string | null {
+    let best: string | null = null;
+    let nearest = 8;
+    for (const t of surface.taxiways) {
+      if (!t.name) continue;
+      for (let i = 1; i < t.path.length; i++) {
+        const a = this.toScreen(t.path[i - 1]);
+        const b = this.toScreen(t.path[i]);
+        const len2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+        const k = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len2)) : 0;
+        const d = Math.hypot(p.x - (a.x + k * (b.x - a.x)), p.y - (a.y + k * (b.y - a.y)));
+        if (d < nearest) {
+          nearest = d;
+          best = (t.name + (t.colour ? ' ' + t.colour : '')).toUpperCase();
+        }
+      }
+    }
+    return best;
   }
 
   /** Cycles the label position around the target. */

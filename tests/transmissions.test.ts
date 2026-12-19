@@ -10,10 +10,12 @@ function wait(w: World, ready: () => boolean) {
   for (let i = 0; i < 2300 && !ready(); i++) w.step();
   expect(ready(), w.aircraft.map((a) => [a.callsign, unitOf(a), a.local?.phase]).join(' ')).toBe(true);
 }
-function send(w: World, a: Aircraft, words: string, cmd: string) {
+function send(w: World, a: Aircraft, words: string, cmd: string | RegExp) {
   const line = spokenCommand(a.tele + ' ' + spellChars(a.flightId) + ', ' + words, w.aircraft, null, w);
-  expect(line, words).toBe(a.callsign + ' ' + cmd);
-  expect(w.issue(line!, null)).toMatchObject({ ok: true });
+  if (typeof cmd === 'string') expect(line, words).toBe(a.callsign + ' ' + cmd);
+  else expect(line, words).toMatch(cmd);
+  const result = w.issue(line!, null);
+  expect(result, line + ' → ' + result.error).toMatchObject({ ok: true });
 }
 
 it('reads back and applies a multi-clause radar vector from a single transmission', () => {
@@ -90,7 +92,7 @@ it.each(['26', '08'])('works Apron, Ground and Tower in one departure on %s', (c
     w,
     a,
     entry + ', at entry ' + spellChars(f.entry!) + ', contact Munich ground ' + spokenFrequency(frequency(a, w, 'GRD').freq),
-    'ENTRY GRD',
+    /^\w+ ENTRY TO ENTRY \w+ VIA [A-Z0-9 ]+ GRD$/,
   );
   wait(w, () => f.phase === 'TAXI');
   expect(unitOf(a)).toBe('APR');
@@ -104,8 +106,9 @@ it.each(['26', '08'])('works Apron, Ground and Tower in one departure on %s', (c
   expect(
     spokenCommand('taxi to ' + dest + ' via ' + route + ' hold short of runway ' + spokenRunway(r.opposite), w.aircraft, a.id, w),
   ).toBeUndefined();
-  expect(spokenCommand('taxi via ' + route + ' hold short of runway ' + rw, w.aircraft, a.id, w)).toBe(a.callsign + ' TAXI');
-  send(w, a, 'taxi to ' + dest + ' via ' + route + ', hold short of runway ' + rw + ', contact Munich tower ' + r.tower.freq, 'TAXI TWR');
+  // Any route the pilot can fly is a valid clearance, not just the standard one.
+  expect(spokenCommand('taxi via ' + route + ' hold short of runway ' + rw, w.aircraft, a.id, w)).toMatch(/^\w+ TAXI VIA [A-Z0-9 ]+ HOLD SHORT OF RUNWAY/);
+  send(w, a, 'taxi to ' + dest + ' via ' + route + ', hold short of runway ' + rw + ', contact Munich tower ' + r.tower.freq, /^\w+ TAXI TO HOLDING POINT [A-Z0-9 ]+ RUNWAY \w+ VIA [A-Z0-9 ]+ HOLD SHORT OF RUNWAY \w+ TWR$/);
   wait(w, () => f.phase === 'TAXI');
   expect(unitOf(a)).toBe('GRD');
   wait(w, () => unitOf(a) === 'TWR' && a.onFrequency);
@@ -133,9 +136,9 @@ it('transfers to Ground only after runway vacation and taxis to the assigned sta
   wait(w, () => f.phase === 'ROLLOUT');
   expect(unitOf(a)).toBe('TWR');
   wait(w, () => unitOf(a) === 'GRD' && a.onFrequency);
-  send(w, a, w.local!.instruction(a, 'ENTRY').spoken + ' then contact apron ' + frequency(a, w, 'APR').freq, 'ENTRY APR');
+  send(w, a, w.local!.instruction(a, 'ENTRY').spoken + ' then contact apron ' + frequency(a, w, 'APR').freq, /^\w+ ENTRY TO ENTRY \w+ VIA [A-Z0-9 ]+ APR$/);
   wait(w, () => unitOf(a) === 'APR' && a.onFrequency);
-  send(w, a, w.local!.instruction(a, 'TAXI').spoken, 'TAXI');
+  send(w, a, w.local!.instruction(a, 'TAXI').spoken, /^\w+ TAXI TO STAND \w+ VIA [A-Z0-9 ]+$/);
   wait(w, () => f.phase === 'DONE');
   expect(a.pos).toBe(f.standPos);
 });

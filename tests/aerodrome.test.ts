@@ -98,7 +98,7 @@ describe('Munich local stations', () => {
     expect(w.score.points).toBe(-150);
   });
 
-  it('Tower reserves the runway during readback and transfers after liftoff', () => {
+  it('Tower clears takeoff and transfers after liftoff while an arrival has its own clearance', () => {
     const { w, ac } = flight('TWR', 'dep');
     const arrival = flight('TWR', 'arr').ac;
     arrival.expectedRunway = ac.expectedRunway;
@@ -106,15 +106,48 @@ describe('Munich local stations', () => {
     while (!arrival.onFrequency && w.time < 40) w.step();
     expect(arrival.onFrequency).toBe(true);
     expect(w.issue('LUAW', ac.id).ok).toBe(true);
-    expect(w.issue('LAND', arrival.id).ok).toBe(false);
+    // Clearances are not checked against traffic. The consequences come later.
+    expect(w.issue('LAND', arrival.id).ok).toBe(true);
     wait(w, ac, 'LINED');
     expect(w.issue('DEP', ac.id).ok).toBe(false);
     issue(w, ac, 'TO');
     wait(w, ac, 'AIRBORNE');
     issue(w, ac, 'DEP');
     expect(w.score.departed).toBe(1);
-    issue(w, arrival, 'LAND');
-    issue(w, arrival, 'GA');
+    expect(w.score.collisions).toBe(0);
+  });
+
+  it('sends an arrival around when the runway is occupied on short final, whatever the clearance', () => {
+    const { w, ac } = flight('TWR', 'dep');
+    const arrival = flight('TWR', 'arr').ac;
+    arrival.expectedRunway = ac.expectedRunway;
+    w.local!.enter(arrival);
+    while (!arrival.onFrequency && w.time < 40) w.step();
+    expect(w.issue('LAND', arrival.id).ok).toBe(true);
+    expect(w.issue('LUAW', ac.id).ok).toBe(true);
+    const said: string[] = [];
+    w.onTransmission((t) => said.push(t.text));
+    for (let i = 0; i < 400 && arrival.local?.phase !== 'MISSED'; i++) w.step();
     expect(arrival.local?.phase).toBe('MISSED');
+    expect(said.join(' ')).toMatch(/going around.*runway occupied/);
+    expect(w.score.goArounds).toBe(1);
+    expect(w.score.collisions).toBe(0);
+  });
+
+  it('a collision on the runway is scored and removes both aircraft', () => {
+    const { w, ac } = flight('TWR', 'dep');
+    const other = flight('TWR', 'dep').ac;
+    other.expectedRunway = ac.expectedRunway;
+    w.local!.enter(other);
+    ac.local!.phase = 'ROLL';
+    other.local!.phase = 'ROLLOUT';
+    other.pos = { ...ac.pos };
+    ac.gs = 80;
+    other.gs = 60;
+    w.step();
+    expect(w.score.collisions).toBe(1);
+    expect(w.score.points).toBeLessThanOrEqual(-1000);
+    expect(ac.local?.phase).toBe('DONE');
+    expect(other.local?.phase).toBe('DONE');
   });
 });

@@ -1,10 +1,11 @@
 import { spellChars } from '../../sim/phraseology';
 import { parseCommand } from '../../sim/commands';
-import { frequency, nextContact, taxiVia, localActions } from '../../sim/aerodrome';
+import { frequency, nextContact, localActions } from '../../sim/aerodrome';
 import { handoffStation } from '../../sim/pilot';
 import type { World } from '../../sim/world';
 import type { Aircraft } from '../../sim/types';
 import { scan } from './callsign';
+import { segmentTaxiways, squash } from '../../sim/routing';
 
 const codes = new Map([...'0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => [spellChars(c), c]));
 for (const [word, c] of Object.entries({
@@ -120,53 +121,66 @@ function contact(text: string, ac: Aircraft, w: World | undefined, primary: stri
   return to;
 }
 
-// Require an exact route in travel order, including any named coloured lanes.
-// Use the same clearance segment as the pilot's readback and movement model.
+/**
+ * A spoken taxi clearance as the words the simulator plans a route from: "TO HOLDING POINT RUNWAY 26R VIA W2 D2".
+ * Empty for a bare "taxi to the holding point" (standard routing), undefined if a word is not understood.
+ */
+export function taxiWords(s: string): string[] | undefined {
+  let rest = s.replace(/^(?:continue |resume )?taxi\b ?/, '');
+  let hold: string[] = [];
+  const h = rest.match(/(?:^| )(?:and )?hold short(?: of)? (.+)$/);
+  if (h) {
+    rest = rest.slice(0, h.index);
+    const rw = h[1].match(/^runway (\d{1,2}) (left|right|center)$/);
+    const names = rw ? [] : segmentTaxiways(h[1].split(' '));
+    if (!rw && !names?.length) return;
+    hold = ['HOLD', 'SHORT', 'OF', ...(rw ? ['RUNWAY', runway(rw[1], rw[2])] : names!)];
+  }
+  const parts = rest.split(/(?:^| )via(?= |$)/);
+  if (parts.length > 2) return;
+  const [head, tail] = parts;
+  const via = tail === undefined ? undefined : segmentTaxiways(tail.split(' '));
+  if (tail !== undefined && !via) return;
+  let dest: string[] = [];
+  const text = head.replace(/^to /, '').replace(/^the /, '').trim();
+  let m: RegExpMatchArray | null;
+  if (!text) dest = [];
+  else if ((m = text.match(/^(?:apron )?entry(?: (.+))?$/))) dest = m[1] ? ['TO', 'ENTRY', squash(m[1])] : [];
+  else if ((m = text.match(/^holding point(?: (?:runway (\d{1,2}) (left|right|center)|(.+?)(?: runway (\d{1,2}) (left|right|center))?))?$/))) {
+    const point = m[3] ? squash(m[3]) : '';
+    const rwy = m[1] ? runway(m[1], m[2]) : m[4] ? runway(m[4], m[5]) : '';
+    dest = point || rwy ? ['TO', 'HOLDING', 'POINT', ...(point ? [point] : []), ...(rwy ? ['RUNWAY', rwy] : [])] : [];
+  } else if ((m = text.match(/^runway (\d{1,2}) (left|right|center)$/))) dest = ['TO', 'RUNWAY', runway(m[1], m[2])];
+  else if ((m = text.match(/^stand (.+)$/))) dest = ['TO', 'STAND', squash(m[1])];
+  else if (tail === undefined) {
+    // "taxi W2 D2": just the taxiways.
+    const names = segmentTaxiways(text.split(' '));
+    if (!names) return;
+    return [...['VIA'], ...names, ...hold];
+  } else return;
+  return [...dest, ...(via?.length ? ['VIA', ...via] : []), ...hold];
+}
+
+/** Why the last spoken taxi clearance could not be planned (shown with the rejection). */
+let taxiProblem = '';
+
 function taxi(s: string, ac: Aircraft, w: World | undefined) {
   const f = ac.local;
-  if (!f || !w || !f.stand || !s.startsWith('taxi ')) return;
-  let hold = false;
-  s = s.replace(/(?: and)? hold short(?: of)? runway (\d{1,2}) (left|right)$/, (all, n, side) => {
-    if (runway(n, side) !== ac.expectedRunway) return all;
-    hold = true;
-    return '';
-  });
-  const viaFirst = s.match(/^taxi via (.+?) to (.+)$/);
-  if (viaFirst) s = 'taxi to ' + viaFirst[2] + ' via ' + viaFirst[1];
-  if (hold && s.startsWith('taxi via ')) s = 'taxi to holding point ' + s.slice(5);
-  const [destination, via, ...extra] = s.split(' via ');
-  if (extra.length) return;
-  const m = destination.match(/^taxi (?:to )?(?:the )?((?:apron )?entry|stand|holding point|runway)(?: (.+))?$/);
-  if (!m) return;
-  const kind = m[1],
-    where = m[2] ?? '';
-  const cmd = kind.endsWith('entry') ? 'ENTRY' : 'TAXI';
-  const holding = kind === 'holding point' || kind === 'runway';
-  if (hold && !holding) return;
-  if (holding) {
-    if (ac.kind !== 'dep' || (f.remaining && f.owner === 'APR')) return;
-    const dest = compact(where.replace(/(?:runway )?(\d{1,2}) (left|right)$/, (_, n, side) => runway(n, side)));
-    if (!['', f.intersection, ac.expectedRunway, f.intersection + ac.expectedRunway].includes(dest)) return;
-    if (kind === 'runway' && dest !== ac.expectedRunway) return;
-  } else {
-    if (kind === 'stand' && ac.kind !== 'arr') return;
-    if (where && compact(where) !== (cmd === 'ENTRY' ? f.entry : f.stand)) return;
+  const words = taxiWords(s);
+  if (!f || !w?.local || !words?.length) return;
+  const plan = w.local.plan(ac, 'TAXI', words);
+  if (typeof plan === 'string') {
+    taxiProblem = plan;
+    return;
   }
-  if (!localActions(ac).some(([key]) => key === cmd) || f.phase === 'STOPPED') return;
-  if (via) {
-    const r = w.airspace.runways.get(ac.expectedRunway)!;
-    const names = taxiVia(ac, r, cmd);
-    const path = compact(via.replace(/\b(?:taxiway|line|then|and)\b/g, ' '));
-    const valid = [compact(names.join(' '))];
-    if (holding && names.at(-1) === f.intersection) valid.push(compact(names.slice(0, -1).join(' ')));
-    if (!path || !valid.includes(path)) return;
-  }
-  return cmd;
+  const cmd = plan.after ? 'ENTRY' : 'TAXI';
+  if (!localActions(ac).some(([key]) => key === cmd)) return;
+  return [cmd, ...words].join(' ');
 }
 
 function localInstruction(s: string, ac: Aircraft, w?: World) {
   const f = ac.local;
-  if (f && w && s.startsWith('taxi ') && !['taxi to entry', 'taxi to apron entry'].includes(s)) return taxi(s, ac, w);
+  if (f && w && s.startsWith('taxi ') && taxiWords(s)?.length) return taxi(s, ac, w);
   const rw = s.match(/^runway (\d{1,2}) (left|right) (.+)$/) ?? s.match(/^(.+) runway (\d{1,2}) (left|right)$/);
   if (rw) {
     const first = s.startsWith('runway ');
@@ -277,7 +291,7 @@ function instruction(ac: Aircraft, rest: string, w?: World) {
   const to = contact(radio[2], ac, w, primary);
   if (!to) return;
   if (primary && ac.local) {
-    const follow = nextContact(ac, primary);
+    const follow = nextContact(ac, primary.split(' ')[0]);
     if (!follow || follow.to !== to) return;
     if (condition && compact(condition[1].replace('after vacating', 'when vacated')) !== compact(follow.when)) return;
   } else if (condition || (primary && !['TWR', 'CTR'].includes(to))) return;
@@ -297,26 +311,26 @@ function interpret(text: string, traffic: Aircraft[], selected: string | null, w
         : 'No flight addressed · say its callsign or select it first',
     };
   }
+  taxiProblem = '';
   const cmd = instruction(ac, identification(found ? found.rest.join(' ') : words), w);
   if (cmd) return { text, cmd };
+  if (taxiProblem) return { text, reason: taxiProblem };
   const wrong = !found && airlineOnly.length ? 'Flight number not recognised · active: ' + airlineOnly.map((a) => a.callsign).join(', ') : '';
   return { text, reason: wrong || 'Not understood for ' + ac.callsign + ' · check phraseology, runway and frequency' };
 }
 
 /**
- * While a taxi clearance is being spoken: which flight and instruction it is, and the taxiways named so far.
- * `via` is undefined until the controller says "via".
+ * While a taxi clearance is being spoken: which flight it is for and the route words heard so far.
+ * `words` is undefined while the last taxiway is only partly recognised.
  */
 export function spokenTaxi(text: string, traffic: Aircraft[], selected: string | null) {
   const words = tidy(normalize(text));
   const { found } = scan(words.split(' ').filter(Boolean), traffic, normalize);
   const ac = found?.ac ?? traffic.find((a) => a.id === selected);
   if (!ac?.local) return;
-  const rest = identification(found ? found.rest.join(' ') : words);
+  const rest = identification(found ? found.rest.join(' ') : words).replace(/ (?:and )?(?:at entry|contact)\b.*$/, '');
   if (!/^(?:continue |resume )?taxi\b/.test(rest)) return;
-  const [head, tail] = rest.split(/ via(?= |$)/);
-  const via = tail === undefined ? undefined : tail.replace(/ (?:and )?(?:at entry|contact)\b.*$/, '').replace(/\b(?:taxiway|line|then|and)\b/g, ' ');
-  return { ac, word: /\bentry\b/.test(head) ? ('ENTRY' as const) : ('TAXI' as const), via };
+  return { ac, words: taxiWords(rest) };
 }
 
 /**

@@ -98,7 +98,8 @@ Run `node scripts/import-eddm-surface.mjs` to refresh from the OSM map API, or p
 ## Playing with the mouse
 
 - **Click** an aircraft or its strip to select it. Its SID or STAR transition is drawn bright, with the fix names.
-- **Taxi routes:** typing or speaking `taxi via …` draws the route on the map as it is built, one taxiway at a time. The route must still be the assigned one, and the error names it.
+- **Taxi routes:** you build them. Type or say `taxi via W2 D1`, `taxi to holding point A13 via N4 N`, `taxi via D2 hold short of D1`, or click taxiways on the map with a flight selected. The route is planned from the named taxiways (joined by the shortest way where there are gaps), drawn on the map as you go, and refused if it cannot be flown (unknown taxiway, no connection for that aircraft, entry or runway not permitted). A bare `TAXI` is the standard route.
+- **Consequences, not refusals:** clearances are not checked against traffic. An arrival goes around if the runway is occupied at 1 NM, a pilot says *unable* rather than line up on or take off through another aircraft, and aircraft that meet on a runway collide. The AI controllers check their own clearances.
 - **Views** (combined modes): `1` Surface, `2` Tower, `3` Radar with an empty command line. A mini map of the radar sits in the corner of Surface and Tower. Selecting a flight only switches view when it is not visible in the current one.
 - **Right-click** an aircraft or strip for the quick-action menu: accept, level, heading, speed, direct to, hold, cleared ILS, contact Tower or Center, go around.
 - **Shift-drag** a ruler. Started on an aircraft, it shows the wind-corrected heading to fly to the end point (a fix, an aircraft or anywhere) and the time to go, and the aircraft's menu then offers "Heading … (ruler)". Rulers stay on the map and follow the aircraft. Shift-click one to remove it; Shift-right-click removes all.

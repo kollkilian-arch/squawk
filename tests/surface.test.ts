@@ -64,7 +64,7 @@ describe('EDDM surface', () => {
     for (const s of east.stands) expect(west.stands.find((t) => t.name === s.name)?.pos).toBe(s.pos);
   });
 
-  it('blocks intersecting routes during readback even across different runways', () => {
+  it('clears intersecting routes and makes the second aircraft wait for the first', () => {
     const w = new World({ station: 'GRD', spawn: false });
     for (const id of ['26R', '26L']) {
       const ac = w.traffic.place(w.traffic.randomSpec(w.aircraft)!, w.time, w.aircraft, w.qnh)!;
@@ -79,9 +79,8 @@ describe('EDDM surface', () => {
     const conflict = layout(south, b.type).stands.find((s) => s.name !== '207B' && s.arrival.some((p) => route.has(p)))!;
     b.local!.stand = conflict.name;
     for (let i = 0; i < 20; i++) w.step();
+    // The controller is not stopped from sending both along the same lane.
     expect(w.issue('TAXI', a.id).ok).toBe(true);
-    expect(w.issue('TAXI', b.id).error).toContain(a.callsign);
-    b.local!.stand = layout(south, b.type).stands.find((s) => s.arrival.every((p) => !route.has(p)))!.name;
     expect(w.issue('TAXI', b.id).ok).toBe(true);
   });
 });

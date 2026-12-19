@@ -139,8 +139,12 @@ export function planTaxi(ac:Aircraft,r:RunwayEnd,input:string):TaxiPlan|string {
     routeText=dest;dest='';
   }
   const via:string[]=[];
-  for(const token of routeText.split(' ').filter(Boolean)){
-    if(['BLUE','ORANGE','WEST'].includes(token)&&via.length)via[via.length-1]+=' '+token;
+  const tokens=routeText.split(' ').filter(Boolean);
+  for(let i=0;i<tokens.length;i++){
+    const token=tokens[i];
+    // Some taxiways have two-word names, such as "Center 2".
+    if(tokens[i+1] && names.has(token+' '+tokens[i+1])){via.push(token+' '+tokens[i+1]);i++;}
+    else if(['BLUE','ORANGE','WEST'].includes(token)&&via.length)via[via.length-1]+=' '+token;
     else if(names.has(token))via.push(token);
     else return 'Unknown taxiway '+token;
   }
@@ -157,8 +161,10 @@ export function planTaxi(ac:Aircraft,r:RunwayEnd,input:string):TaxiPlan|string {
   const start=ids.get(origin);
   if(start===undefined)return 'No mapped taxiway ahead';
   const cross=first || !split && (f.phase==='READY'||f.phase==='INBOUND'||!!f.remaining || f.route.some(p=>apronEntries.has(p)));
-  const explicitEntry=dest.startsWith('ENTRY ') || entryNames.has(dest);
-  const gate=explicitEntry?dest.replace(/^ENTRY /,''):via.find(v=>entryNames.has(v));
+  // "Taxi to entry" without a name lets the route choose among the permitted apron entries.
+  const anyEntry=dest==='ENTRY';
+  const explicitEntry=anyEntry || dest.startsWith('ENTRY ') || entryNames.has(dest);
+  const gate=anyEntry?undefined:explicitEntry?dest.replace(/^ENTRY /,''):via.find(v=>entryNames.has(v));
   if(gate && (!cross||!entryNames.has(gate)))return 'Invalid apron entry '+gate;
   let intersection=f.intersection;
   const bar=dest.match(/^(?:POINT )?([AB]\d+)(?: RUNWAY (\d{2}[LR]))?$/);

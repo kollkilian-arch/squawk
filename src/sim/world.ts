@@ -40,7 +40,7 @@ export interface Transmission {
 }
 
 export type GameEventKind =
-  'parked' | 'handoff' | 'landed' | 'departed' | 'lowHandoff' | 'goAround' | 'los' | 'wake' | 'msaw' | 'stca' | 'left' | 'lateContact';
+  'parked' | 'handoff' | 'landed' | 'departed' | 'lowHandoff' | 'goAround' | 'los' | 'wake' | 'msaw' | 'stca' | 'left' | 'lateContact' | 'collision';
 
 export interface GameEvent {
   time: number;
@@ -62,6 +62,7 @@ export interface Score {
   msawEvents: number;
   lateContacts: number;
   leftAirspace: number;
+  collisions: number;
 }
 
 export const POINTS = {
@@ -76,6 +77,7 @@ export const POINTS = {
   msaw: -100,
   lateContact: -25,
   left: -200,
+  collision: -1000,
 };
 
 export interface WorldOptions {
@@ -133,6 +135,7 @@ export class World implements PilotContext {
     msawEvents: 0,
     lateContacts: 0,
     leftAirspace: 0,
+    collisions: 0,
   };
   readonly controllers?: Controllers;
   readonly local?: Aerodrome;
@@ -246,6 +249,7 @@ export class World implements PilotContext {
       this.atcLogic(ac);
     }
     this.aircraft = this.aircraft.filter((a) => !a.done);
+    this.local?.checkRunway();
 
     this.radioTick();
     this.controllers?.tick(
@@ -439,14 +443,15 @@ export class World implements PilotContext {
     return 1 + p.spoken.split(/\s+/).length * 0.32;
   }
 
-  localTransmission(ac: Aircraft, instruction: Phrase, onReadback: () => void) {
+  /** `answer` replaces the readback when the pilot cannot comply. */
+  localTransmission(ac: Aircraft, instruction: Phrase, onReadback: () => void, answer?: Phrase) {
     const atc = join([callsignPhrase(ac), instruction]);
     this.emitTx({ time: this.time, from: 'ATC', acId: ac.id, callsign: ac.callsign, ...atc });
     this.occupy(ac, atc);
     const reply = instruction.text.startsWith('contact ')
       ? { text: instruction.text.slice(8) + ', goodbye', spoken: instruction.spoken.slice(8) + ', goodbye' }
       : instruction;
-    this.queuePilot(ac, join([reply, callsignPhrase(ac)]), 1, onReadback);
+    this.queuePilot(ac, join([answer ?? reply, callsignPhrase(ac)]), 1, onReadback);
   }
 
   queuePilot(ac: Aircraft, phrase: Phrase, delay = 0, onSent?: () => void) {
@@ -512,13 +517,13 @@ export class World implements PilotContext {
   }
 
   private dispatch(input: string, selectedId: string | null, automatic: boolean): { ok: boolean; error?: string; acId?: string } {
-    if (this.local && !this.local.linked) return this.local.issue(input, selectedId);
+    if (this.local && !this.local.linked) return this.local.issue(input, selectedId, automatic);
     const parsed = parseCommand(input);
     if (this.local) {
       const target = parsed.callsign ? this.resolveCallsign(parsed.callsign) : { ac: this.get(selectedId) };
       if (target.error) return { ok: false, error: target.error };
       if (target.ac && !automatic && !this.staffed(target.ac)) return { ok: false, error: unitOf(target.ac) + ' is staffed by AI' };
-      if (target.ac?.local) return this.local.issue(input, selectedId);
+      if (target.ac?.local) return this.local.issue(input, selectedId, automatic);
       if (target.ac && (!target.ac.onFrequency || this.radarTransfers.has(target.ac.id)))
         return { ok: false, error: 'Wait for check-in or transfer' };
     }

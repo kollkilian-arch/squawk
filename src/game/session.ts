@@ -1,6 +1,6 @@
 import { PushToTalk, hear, spokenTaxi } from '../ui/comms/speech';
 import { CALLSIGN_RE } from '../sim/commands';
-import { routeUpTo, viaProgress } from '../sim/routing';
+import type { Vec } from '../sim/geo';
 import type { Position } from '../sim/controllers';
 import { displayUnit, frequency, localActions, nextContact, sector, type LocalStation } from '../sim/aerodrome';
 import type { Metar } from '../sim/metar';
@@ -212,25 +212,27 @@ export class Session {
     if (show) this.mini.sweep();
   }
 
-  /**
-   * Show the taxi route as it is typed or spoken: the part named so far, and where it must continue.
-   * `via` is undefined when no taxiways have been named yet, which shows the whole assigned route.
-   */
-  private previewTaxi(ac: Aircraft | undefined, word: 'TAXI' | 'ENTRY', via?: string) {
-    const plan = ac?.local && this.world.staffed(ac) ? this.world.local?.route(ac, word) : undefined;
-    if (!plan) return this.clearTaxi();
-    const progress = via === undefined ? undefined : viaProgress(plan.via, via);
-    const omitted = plan.optionalLast && plan.via.at(-1) === plan.optionalLast ? 1 : 0;
-    const done = !progress || (progress.ok && !progress.partial && progress.matched >= plan.via.length - omitted);
-    const bad = !!progress && !progress.ok;
-    const matched = progress ? progress.matched : plan.via.length;
-    const next = plan.via[matched];
-    const label = bad ? `✕ route continues ${next ?? 'to the end'}` : done ? `✓ ${plan.via.join(' ') || 'direct'}` : `next ${next}`;
-    const path = done ? plan.path : routeUpTo(plan.path, plan.via, matched);
-    for (const s of this.scopes) s.setTaxiPreview({ path, label, bad });
+  /** The route as the pilot would fly it, for a taxi clearance being typed, spoken or built by clicking taxiways. */
+  private lastRoute: Vec[] = [];
+  private previewTaxi(ac: Aircraft | undefined, word: string, words: string[] | undefined) {
+    const local = this.world.local;
+    if (!ac?.local || !local || !this.world.staffed(ac) || !ac.onFrequency) return this.clearTaxi();
+    if (!words) return; // Part-way through a word: keep what is shown.
+    if (!words.length) return this.clearTaxi();
+    const plan = local.plan(ac, word, words);
+    if (typeof plan === 'string') {
+      const path = this.lastRoute.length ? this.lastRoute : [ac.pos];
+      for (const s of this.scopes) s.setTaxiPreview({ path, label: '✕ ' + plan, bad: true });
+      return;
+    }
+    const path = [...plan.route, ...(plan.after ?? [])];
+    this.lastRoute = path;
+    const via = [...plan.via, ...(plan.afterVia ?? [])].join(' ');
+    for (const s of this.scopes) s.setTaxiPreview({ path, label: '✓ ' + (via || 'direct') + (plan.hold ? ' · ' + plan.hold.toLowerCase() : ''), bad: false });
   }
 
   private clearTaxi() {
+    this.lastRoute = [];
     for (const s of this.scopes) s.setTaxiPreview(null);
   }
 
@@ -247,14 +249,31 @@ export class Session {
     const word = tokens[0];
     if (word !== 'TAXI' && word !== 'ENTRY') return this.clearTaxi();
     const end = tokens.findIndex((t, i) => i > 0 && ['APR', 'GRD', 'TWR', 'DEP', 'APP'].includes(t));
-    const named = tokens.slice(1, end < 0 ? undefined : end);
-    this.previewTaxi(ac, word, named.length ? named.filter((t) => t !== 'VIA').join(' ') : undefined);
+    this.previewTaxi(ac, word, tokens.slice(1, end < 0 ? undefined : end));
   }
 
   private previewSpoken(text: string, selected: string | null) {
     const taxi = spokenTaxi(text, this.world.aircraft, selected);
     if (!taxi) return this.clearTaxi();
-    this.previewTaxi(taxi.ac, taxi.word, taxi.via);
+    this.previewTaxi(taxi.ac, 'TAXI', taxi.words);
+  }
+
+  /** Clicking a taxiway on the map adds it to the taxi route being built for the selected flight. */
+  private addTaxiway(name: string, doc: Document): boolean {
+    const ac = this.world.get(this.selectedId);
+    if (!ac?.local || !this.world.staffed(ac) || !ac.onFrequency || ac.local.pending) return false;
+    if (!localActions(ac).some(([key]) => key === 'TAXI' || key === 'ENTRY')) return false;
+    const line = this.lineFor(doc) ?? this.lines[0];
+    const tokens = line.input.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
+    if (tokens.length && CALLSIGN_RE.test(tokens[0])) tokens.shift();
+    if (tokens.length && !['TAXI', 'ENTRY'].includes(tokens[0])) return false;
+    const typed = line.input.value.trim();
+    const next = !tokens.length ? 'TAXI VIA ' + name : typed + (tokens.length === 1 ? ' VIA ' : ' ') + name;
+    if (tokens.length && typed.toUpperCase().endsWith(' ' + name)) return true;
+    line.input.value = next + ' ';
+    line.input.dispatchEvent(new Event('input'));
+    line.input.focus();
+    return true;
   }
 
   private lastUnit = '';
@@ -330,6 +349,7 @@ export class Session {
   private wireScope(scope: RadarScope) {
     scope.selectedId = this.selectedId;
     scope.onSelect = (id) => this.select(id);
+    scope.onTaxiway = (name, e) => this.addTaxiway(name, (e.target as Node).ownerDocument ?? document);
     scope.onContext = (id, field, e) => this.openMenu(id, e, null, scope, field);
     scope.onField = (id, field, e) => this.openMenu(id, e, field, scope);
     // Keep keyboard focus on that window's command line after mouse work on the scope.
@@ -742,6 +762,7 @@ export class Session {
       ['LOS', s.losEvents, radar],
       ['WAKE', s.wakeEvents, radar],
       ['MSAW', s.msawEvents, radar],
+      ['COL', s.collisions, true],
     ];
     $('hud-stats').innerHTML = stats
       .filter(([, , on]) => on)

@@ -5,7 +5,7 @@ import { makeWorld, makeAircraft } from './helpers';
 import type { Aircraft } from '../src/sim/types';
 import type { World } from '../src/sim/world';
 import { AIRCRAFT_TYPES } from '../src/sim/traffic';
-import { groundPath } from '../src/sim/aerodrome';
+import { groundPath, taxiVia } from '../src/sim/aerodrome';
 import { layout } from '../src/sim/surface';
 import { readSettings, settingsQuery } from '../src/game/settings';
 
@@ -265,16 +265,36 @@ describe('Apron boundaries', () => {
     expect(phases.has('ENTERING') && phases.has('ROLL')).toBe(true);
   });
 
-  it('accepts a typed taxi route only if it is the assigned one, and names it otherwise', () => {
+  it('flies a taxi route built from the taxiways the controller names', () => {
     const w = makeWorld({ station: 'ALL', config: '26' });
     const ac = departureToHold(w, 'DLH555');
-    const plan = w.local!.route(ac, 'ENTRY')!;
-    expect(plan.via.length).toBeGreaterThan(0);
-    const wrong = w.issue('ENTRY VIA ' + plan.via.slice(1).join(' '), ac.id);
-    expect(wrong.ok).toBe(false);
-    expect(wrong.error).toContain(plan.via.join(' '));
-    expect(w.issue('ENTRY VIA ' + plan.via.slice(0, -1).join(' '), ac.id).ok).toBe(false);
-    expect(w.issue('ENTRY VIA ' + plan.via.join(' '), ac.id).ok).toBe(true);
+    const r = w.airspace.runways.get(ac.expectedRunway)!;
+    const standard = taxiVia(ac, r, 'ENTRY');
+    expect(standard).toEqual(['D5', 'W2', 'D2', 'Center 2', 'D1']);
+    // A route the controller composes, not the standard one: straight from W2 to D1.
+    expect(w.issue('ENTRY VIA ZZ9', ac.id).error).toMatch(/Unknown taxiway/);
+    const bad = w.issue('ENTRY VIA E2 D1', ac.id);
+    expect(bad.ok).toBe(false);
+    command(w, ac, 'ENTRY VIA W2 D1');
+    for (let i = 0; i < 20 && ac.local!.pending; i++) w.step();
+    expect(ac.local!.customRoute).toBe(true);
+    expect(ac.local!.via!.slice(0, 3)).toEqual(['D5', 'W2', 'D1']);
+    expect(ac.local!.via).not.toContain('D2');
+    until(w, ac, () => ac.local!.phase === 'ENTRY');
+    expect(ac.local!.entry).toBe('N4');
+  });
+
+  it('holds short of a taxiway when told to, and carries on when told to', () => {
+    const w = makeWorld({ station: 'ALL', config: '26' });
+    const ac = departureToHold(w, 'DLH556');
+    command(w, ac, 'ENTRY VIA D5 W2 D2 CENTER 2 D1 HOLD SHORT OF D1');
+    for (let i = 0; i < 20 && ac.local!.pending; i++) w.step();
+    until(w, ac, () => ac.local!.phase === 'STOPPED', 900);
+    expect(ac.gs).toBe(0);
+    expect(localActions(ac).some(([cmd]) => cmd === 'TAXI')).toBe(true);
+    command(w, ac, 'TAXI');
+    for (let i = 0; i < 20 && ac.local!.pending; i++) w.step();
+    until(w, ac, () => ac.local!.phase === 'ENTRY', 900);
   });
 });
 
@@ -296,27 +316,35 @@ describe('Tower line-up', () => {
     until(w, first, () => first.onFrequency);
     return { w, first, second };
   }
-  it('refuses line up and wait while the runway is occupied by an aircraft lined up', () => {
+  function radio(w: World) {
+    const said: string[] = [];
+    w.onTransmission((t) => {
+      if (t.from === 'PILOT') said.push(t.text);
+    });
+    return said;
+  }
+  it('lets the controller line up a second aircraft; the pilot will not line up on top of the first', () => {
     const { w, first, second } = queue();
+    const said = radio(w);
     command(w, first, 'LUAW');
     until(w, first, () => first.local!.phase === 'LINED');
     until(w, second, () => second.onFrequency);
-    expect(w.issue('LUAW', second.id).error).toMatch(/occupied/);
+    // The clearance is accepted. The pilot looks out of the window and says no.
+    command(w, second, 'LUAW');
+    for (let i = 0; i < 20 && second.local!.pending; i++) w.step();
+    expect(said.some((t) => /unable, runway occupied/.test(t))).toBe(true);
+    expect(second.local!.phase).toBe('SHORT');
   });
-  it('allows line up and wait behind a departure that is rolling and clear of the line-up point, but not takeoff', () => {
+  it('lets the controller line up and clear for takeoff behind a departure that is rolling', () => {
     const { w, first, second } = queue();
     command(w, first, 'TO');
     until(w, second, () => second.onFrequency, 600);
     until(w, first, () => first.local!.phase === 'ROLL', 300);
-    // At brake release the first aircraft is still at the line-up point.
-    expect(w.issue('LUAW', second.id).ok).toBe(false);
-    let accepted = false;
-    for (let i = 0; i < 60 && first.local!.phase === 'ROLL' && !accepted; i++) {
-      w.step();
-      accepted = w.issue('LUAW', second.id).ok;
-    }
-    expect(accepted).toBe(true);
-    expect(first.local!.phase).toBe('ROLL');
-    expect(w.issue('TO', second.id).ok).toBe(false);
+    command(w, second, 'TO');
+    for (let i = 0; i < 20 && second.local!.pending; i++) w.step();
+    expect(['ENTERING', 'LINED', 'ROLL']).toContain(second.local!.phase);
+    for (let i = 0; i < 300 && second.local!.phase !== 'AIRBORNE'; i++) w.step();
+    expect(second.local!.phase).toBe('AIRBORNE');
+    expect(w.score.collisions).toBe(0);
   });
 });

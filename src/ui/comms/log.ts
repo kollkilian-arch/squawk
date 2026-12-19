@@ -10,6 +10,7 @@ const EVENT_TAG: Record<GameEvent['kind'], string> = {
   departed: 'HANDOFF',
   lowHandoff: 'LOW',
   goAround: 'GO ARND',
+  collision: 'COLLISION',
   los: 'LOS',
   wake: 'WAKE',
   msaw: 'MSAW',
