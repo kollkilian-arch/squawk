@@ -1,0 +1,126 @@
+import type { Aircraft } from '../../sim/types';
+import type { World } from '../../sim/world';
+
+type Section = 'pending' | 'controlled' | 'transferred';
+
+interface StripRec {
+  id: string;
+  section: Section;
+  outcome: '' | 'LDG' | 'LEFT';
+  finishedAt: number | null;
+  alert: string;
+  html: string;
+}
+
+const KEEP_FINISHED_S = 180;
+
+/** Electronic flight strip bay: Pending → Controlled (reorderable sequence) → Transferred. */
+export class StripBay {
+  private strips = new Map<string, StripRec>();
+  private order: string[] = []; // sequence of controlled strips, controller-defined
+  private dragging: string | null = null;
+  selectedId: string | null = null;
+  onSelect: (id: string) => void = () => {};
+
+  constructor(
+    private root: HTMLElement,
+    private world: World,
+  ) {
+    root.addEventListener('click', (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('.strip');
+      if (el?.dataset.id && this.world.get(el.dataset.id)) this.onSelect(el.dataset.id);
+    });
+    root.addEventListener('dragstart', (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('.strip');
+      if (!el?.dataset.id) return;
+      this.dragging = el.dataset.id;
+      e.dataTransfer?.setData('text/plain', el.dataset.id);
+      el.classList.add('dragging');
+    });
+    root.addEventListener('dragover', (e) => {
+      if (!this.dragging) return;
+      const el = (e.target as HTMLElement).closest<HTMLElement>('.strip');
+      if (el && el.dataset.section === 'controlled') e.preventDefault();
+    });
+    root.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const el = (e.target as HTMLElement).closest<HTMLElement>('.strip');
+      const from = this.dragging;
+      if (!from || !el?.dataset.id || el.dataset.id === from) return;
+      const r = el.getBoundingClientRect();
+      const after = e.clientY > r.top + r.height / 2;
+      this.order = this.order.filter((id) => id !== from);
+      const idx = this.order.indexOf(el.dataset.id);
+      this.order.splice(after ? idx + 1 : idx, 0, from);
+    });
+    root.addEventListener('dragend', () => {
+      this.dragging = null;
+      this.render();
+    });
+  }
+
+  update() {
+    const w = this.world;
+    const live = new Set<string>();
+    for (const ac of w.aircraft) {
+      live.add(ac.id);
+      const section: Section = ac.control === 'incoming' ? 'pending' : ac.control === 'assumed' ? 'controlled' : 'transferred';
+      if (section === 'controlled' && !this.order.includes(ac.id)) this.order.push(ac.id);
+      if (section !== 'controlled') this.order = this.order.filter((id) => id !== ac.id);
+      const alert = ac.alerts.los || ac.alerts.stca || ac.alerts.wake ? 'alert' : ac.alerts.msaw ? 'warn' : '';
+      this.strips.set(ac.id, { id: ac.id, section, outcome: '', finishedAt: null, alert, html: this.stripHtml(ac) });
+    }
+    for (const s of this.strips.values()) {
+      if (live.has(s.id)) continue;
+      if (s.finishedAt === null) {
+        s.finishedAt = w.time;
+        s.outcome = s.section === 'transferred' ? 'LDG' : 'LEFT';
+        s.section = 'transferred';
+        s.alert = '';
+        this.order = this.order.filter((id) => id !== s.id);
+      } else if (w.time - s.finishedAt > KEEP_FINISHED_S) {
+        this.strips.delete(s.id);
+      }
+    }
+    if (!this.dragging) this.render();
+  }
+
+  private stripHtml(ac: Aircraft): string {
+    const cfl = ac.clearedIsFL && ac.clearedFL !== null ? `FL${String(ac.clearedFL).padStart(3, '0')}` : `A${Math.round(ac.clearedAlt / 100)}`;
+    const clr: string[] = [];
+    if (ac.assignedHeadingMag !== null) clr.push(`H${String(ac.assignedHeadingMag).padStart(3, '0')}`);
+    if (ac.lateral.kind === 'direct') clr.push(`DCT ${ac.lateral.fix}`);
+    if (ac.lateral.kind === 'hold') clr.push(`HOLD ${ac.lateral.fix}`);
+    if (ac.assignedSpeed !== null) clr.push(`S${ac.assignedSpeed}`);
+    const rwy = ac.approach ? `ILS ${ac.approach.runway}` : `<span class="exp">${ac.expectedRunway}</span>`;
+    return `
+      <div class="s-cs">${ac.callsign}</div>
+      <div class="s-type">${ac.type.icao}/${ac.type.wtc} <span class="recat">${ac.type.recat}</span></div>
+      <div class="s-sq">${ac.squawk}</div>
+      <div class="s-route">${ac.origin} · ${ac.star}</div>
+      <div class="s-cfl">${cfl}</div>
+      <div class="s-clr">${clr.join(' ')}</div>
+      <div class="s-rwy">${rwy}</div>`;
+  }
+
+  private render() {
+    const by = (sec: Section) => [...this.strips.values()].filter((s) => s.section === sec);
+    const controlled = this.order.map((id) => this.strips.get(id)).filter((s): s is StripRec => !!s);
+    const transferred = by('transferred').reverse();
+    const sec = (title: string, list: StripRec[], section: Section) => `
+      <div class="bay-section"><div class="bay-title">${title} <span>${list.length}</span></div>
+      ${list
+        .map((s) => {
+          const cls = ['strip', 'arr', section, s.id === this.selectedId ? 'selected' : '', s.alert, s.outcome ? 'done' : ''].join(' ');
+          return `<div class="${cls}" data-id="${s.id}" data-section="${section}" draggable="${section === 'controlled'}">${s.html}${s.outcome ? `<div class="s-stamp">${s.outcome}</div>` : ''}</div>`;
+        })
+        .join('')}</div>`;
+    this.root.innerHTML =
+      sec('PENDING', by('pending'), 'pending') + sec('CONTROLLED · sequence', controlled, 'controlled') + sec('TRANSFERRED', transferred, 'transferred');
+  }
+
+  setSelected(id: string | null) {
+    this.selectedId = id;
+    if (!this.dragging) this.render();
+  }
+}

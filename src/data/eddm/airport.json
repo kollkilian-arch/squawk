@@ -1,0 +1,689 @@
+{
+ "_source": "AIP Germany (DFS BasicIFR), effective 26 NOV 2026: AD 2.12 (runways), AD 2 EDDM 3-1-4 (STAR crossing restrictions), 3-1-5..3-1-8 (RNAV transitions), 4-2-1..4-2-4 (ILS). DM waypoint coordinates are coded values (openscope, MIT) verified against the AIP transition legs to within 0.25 NM; FAFs (GUDEG/NELBI/MAGAT/BEGEN) computed from AD 2.12 thresholds and published distances. Simplified game data, NOT FOR NAVIGATION.",
+ "icao": "EDDM",
+ "name": "Munich",
+ "arp": {
+  "lat": 48.353803,
+  "lon": 11.7861
+ },
+ "elevation": 1487,
+ "magVar": 3,
+ "transitionAltitude": 5000,
+ "stations": {
+  "approach": {
+   "callsign": "Munich Arrival",
+   "freq": "118.830"
+  },
+  "center": {
+   "callsign": "Munich Radar",
+   "freq": "123.905"
+  }
+ },
+ "runways": [
+  {
+   "ids": [
+    "08L",
+    "26R"
+   ],
+   "ends": [
+    {
+     "lat": 48.3627667,
+     "lon": 11.7675494
+    },
+    {
+     "lat": 48.3668869,
+     "lon": 11.8211728
+    }
+   ],
+   "trueBearing": 83.4
+  },
+  {
+   "ids": [
+    "08R",
+    "26L"
+   ],
+   "ends": [
+    {
+     "lat": 48.3406703,
+     "lon": 11.7510153
+    },
+    {
+     "lat": 48.3447983,
+     "lon": 11.8046144
+    }
+   ],
+   "trueBearing": 83.4
+  }
+ ],
+ "runwayData": {
+  "08L": {
+   "elevation": 1467,
+   "ils": {
+    "ident": "IMNE",
+    "freq": "109.50",
+    "course": 80,
+    "gp": 3.0
+   },
+   "faf": {
+    "fix": "MAGAT",
+    "alt": 5000
+   },
+   "tower": {
+    "callsign": "Munich Tower",
+    "freq": "118.705"
+   },
+   "missed": {
+    "turnAlt": 1900,
+    "turn": "L",
+    "fix": "MIQ",
+    "alt": 5000
+   }
+  },
+  "26R": {
+   "elevation": 1449,
+   "ils": {
+    "ident": "IMNW",
+    "freq": "108.70",
+    "course": 261,
+    "gp": 3.0
+   },
+   "faf": {
+    "fix": "GUDEG",
+    "alt": 5000
+   },
+   "tower": {
+    "callsign": "Munich Tower",
+    "freq": "118.705"
+   },
+   "missed": {
+    "turnAlt": 1900,
+    "turn": "R",
+    "fix": "MIQ",
+    "alt": 5000
+   }
+  },
+  "08R": {
+   "elevation": 1486,
+   "ils": {
+    "ident": "IMSE",
+    "freq": "109.30",
+    "course": 80,
+    "gp": 3.0
+   },
+   "faf": {
+    "fix": "BEGEN",
+    "alt": 5000
+   },
+   "tower": {
+    "callsign": "Munich Tower",
+    "freq": "120.505"
+   },
+   "missed": {
+    "turnAlt": 1900,
+    "turn": "R",
+    "fix": "OTT",
+    "alt": 5000
+   }
+  },
+  "26L": {
+   "elevation": 1470,
+   "ils": {
+    "ident": "IMSW",
+    "freq": "108.30",
+    "course": 261,
+    "gp": 3.0
+   },
+   "faf": {
+    "fix": "NELBI",
+    "alt": 5000
+   },
+   "tower": {
+    "callsign": "Munich Tower",
+    "freq": "120.505"
+   },
+   "missed": {
+    "turnAlt": 1900,
+    "turn": "L",
+    "fix": "OTT",
+    "alt": 5000
+   }
+  }
+ },
+ "configs": {
+  "26": {
+   "arrivals": [
+    "26R",
+    "26L"
+   ]
+  },
+  "08": {
+   "arrivals": [
+    "08L",
+    "08R"
+   ]
+  }
+ },
+ "fixes": {
+  "BEGEN": {
+   "lat": 48.319485,
+   "lon": 11.479815,
+   "type": "faf"
+  },
+  "BETOS": {
+   "lat": 48.068056,
+   "lon": 11.35,
+   "type": "iaf"
+  },
+  "DM411": {
+   "lat": 48.538,
+   "lon": 11.5015
+  },
+  "DM412": {
+   "lat": 48.577167,
+   "lon": 12.011833
+  },
+  "DM420": {
+   "lat": 48.399833,
+   "lon": 11.162167
+  },
+  "DM421": {
+   "lat": 48.413667,
+   "lon": 11.331167
+  },
+  "DM422": {
+   "lat": 48.428833,
+   "lon": 11.521167
+  },
+  "DM423": {
+   "lat": 48.437,
+   "lon": 11.622833
+  },
+  "DM424": {
+   "lat": 48.444833,
+   "lon": 11.724667
+  },
+  "DM425": {
+   "lat": 48.452667,
+   "lon": 11.8265
+  },
+  "DM426": {
+   "lat": 48.460333,
+   "lon": 11.928333
+  },
+  "DM427": {
+   "lat": 48.468,
+   "lon": 12.030333
+  },
+  "DM428": {
+   "lat": 48.482667,
+   "lon": 12.229167
+  },
+  "DM429": {
+   "lat": 48.4935,
+   "lon": 12.3785
+  },
+  "DM450": {
+   "lat": 48.209333,
+   "lon": 11.1975
+  },
+  "DM451": {
+   "lat": 48.2215,
+   "lon": 11.345667
+  },
+  "DM452": {
+   "lat": 48.238333,
+   "lon": 11.555167
+  },
+  "DM453": {
+   "lat": 48.246333,
+   "lon": 11.6565
+  },
+  "DM454": {
+   "lat": 48.254167,
+   "lon": 11.757833
+  },
+  "DM455": {
+   "lat": 48.262,
+   "lon": 11.859333
+  },
+  "DM456": {
+   "lat": 48.269667,
+   "lon": 11.960833
+  },
+  "DM457": {
+   "lat": 48.277167,
+   "lon": 12.062333
+  },
+  "DM458": {
+   "lat": 48.290333,
+   "lon": 12.240333
+  },
+  "DM459": {
+   "lat": 48.3025,
+   "lon": 12.409167
+  },
+  "DM463": {
+   "lat": 48.086667,
+   "lon": 11.581833
+  },
+  "DM464": {
+   "lat": 48.102333,
+   "lon": 11.784
+  },
+  "DM465": {
+   "lat": 48.110167,
+   "lon": 11.885167
+  },
+  "DM466": {
+   "lat": 48.125333,
+   "lon": 12.0875
+  },
+  "DM467": {
+   "lat": 48.134833,
+   "lon": 12.216333
+  },
+  "DM468": {
+   "lat": 48.153838,
+   "lon": 12.487106
+  },
+  "DM469": {
+   "lat": 48.163678,
+   "lon": 12.631168
+  },
+  "DM470": {
+   "lat": 48.087401,
+   "lon": 11.065948
+  },
+  "DM471": {
+   "lat": 48.100057,
+   "lon": 11.216876
+  },
+  "DM472": {
+   "lat": 48.12,
+   "lon": 11.458167
+  },
+  "DM473": {
+   "lat": 48.129333,
+   "lon": 11.574333
+  },
+  "DM474": {
+   "lat": 48.145167,
+   "lon": 11.776667
+  },
+  "DM475": {
+   "lat": 48.152833,
+   "lon": 11.878
+  },
+  "DM476": {
+   "lat": 48.168167,
+   "lon": 12.0805
+  },
+  "GUDEG": {
+   "lat": 48.387619,
+   "lon": 12.095227,
+   "type": "faf"
+  },
+  "LANDU": {
+   "lat": 48.596389,
+   "lon": 12.273889,
+   "type": "iaf"
+  },
+  "MAGAT": {
+   "lat": 48.341581,
+   "lon": 11.496232,
+   "type": "faf"
+  },
+  "MIQ": {
+   "lat": 48.570278,
+   "lon": 11.5975,
+   "type": "ndb"
+  },
+  "MNW": {
+   "lat": 48.374167,
+   "lon": 11.914167,
+   "type": "ndb"
+  },
+  "NAPSA": {
+   "lat": 48.144167,
+   "lon": 12.345556,
+   "type": "iaf"
+  },
+  "NELBI": {
+   "lat": 48.365345,
+   "lon": 12.076058,
+   "type": "faf"
+  },
+  "OTT": {
+   "lat": 48.180278,
+   "lon": 11.816667,
+   "type": "vor"
+  },
+  "ROKIL": {
+   "lat": 48.513333,
+   "lon": 11.196667,
+   "type": "iaf"
+  },
+  "WLD": {
+   "lat": 48.579444,
+   "lon": 11.129444,
+   "type": "vor"
+  }
+ },
+ "holds": {
+  "ROKIL": {
+   "inbound": 126,
+   "turn": "R",
+   "minAlt": 5000
+  },
+  "LANDU": {
+   "inbound": 213,
+   "turn": "L",
+   "minAlt": 5000
+  },
+  "NAPSA": {
+   "inbound": 273,
+   "turn": "L",
+   "minAlt": 5000
+  },
+  "BETOS": {
+   "inbound": 67,
+   "turn": "R",
+   "minAlt": 5000
+  },
+  "MIQ": {
+   "inbound": 80,
+   "turn": "R",
+   "minAlt": 5000
+  },
+  "OTT": {
+   "inbound": 80,
+   "turn": "R",
+   "minAlt": 5000
+  }
+ },
+ "entries": {
+  "ROKIL": {
+   "inbound": 126,
+   "crossMaxFL": 130,
+   "maxIas": 280,
+   "side": "N"
+  },
+  "LANDU": {
+   "inbound": 213,
+   "crossMaxFL": 100,
+   "maxIas": 250,
+   "side": "N"
+  },
+  "NAPSA": {
+   "inbound": 273,
+   "crossMaxFL": 100,
+   "maxIas": 250,
+   "side": "S"
+  },
+  "BETOS": {
+   "inbound": 67,
+   "crossMaxFL": 130,
+   "maxIas": 280,
+   "side": "S"
+  }
+ },
+ "transitions": {
+  "ROKIL26": {
+   "config": "26",
+   "entry": "ROKIL",
+   "runway": "26R",
+   "fixes": [
+    "ROKIL",
+    "DM421",
+    "DM422",
+    "DM423",
+    "DM424",
+    "DM425",
+    "DM426",
+    "DM427",
+    "DM428",
+    "DM429"
+   ]
+  },
+  "LANDU26": {
+   "config": "26",
+   "entry": "LANDU",
+   "runway": "26R",
+   "fixes": [
+    "LANDU",
+    "DM412",
+    "DM411",
+    "DM422",
+    "DM423",
+    "DM424",
+    "DM425",
+    "DM426",
+    "DM427",
+    "DM428",
+    "DM429"
+   ]
+  },
+  "NAPSA26": {
+   "config": "26",
+   "entry": "NAPSA",
+   "runway": "26L",
+   "fixes": [
+    "NAPSA",
+    "DM467",
+    "DM466",
+    "DM465",
+    "DM464",
+    "DM463",
+    "DM452",
+    "DM453",
+    "DM454",
+    "DM455",
+    "DM456",
+    "DM457",
+    "DM458",
+    "DM459"
+   ]
+  },
+  "BETOS26": {
+   "config": "26",
+   "entry": "BETOS",
+   "runway": "26L",
+   "fixes": [
+    "BETOS",
+    "DM452",
+    "DM453",
+    "DM454",
+    "DM455",
+    "DM456",
+    "DM457",
+    "DM458",
+    "DM459"
+   ]
+  },
+  "ROKIL08": {
+   "config": "08",
+   "entry": "ROKIL",
+   "runway": "08L",
+   "fixes": [
+    "ROKIL",
+    "DM411",
+    "DM412",
+    "DM427",
+    "DM426",
+    "DM425",
+    "DM424",
+    "DM423",
+    "DM422",
+    "DM421",
+    "DM420"
+   ]
+  },
+  "LANDU08": {
+   "config": "08",
+   "entry": "LANDU",
+   "runway": "08L",
+   "fixes": [
+    "LANDU",
+    "DM428",
+    "DM427",
+    "DM426",
+    "DM425",
+    "DM424",
+    "DM423",
+    "DM422",
+    "DM421",
+    "DM420"
+   ]
+  },
+  "NAPSA08": {
+   "config": "08",
+   "entry": "NAPSA",
+   "runway": "08R",
+   "fixes": [
+    "NAPSA",
+    "DM458",
+    "DM457",
+    "DM456",
+    "DM455",
+    "DM454",
+    "DM453",
+    "DM452",
+    "DM451",
+    "DM450"
+   ]
+  },
+  "BETOS08": {
+   "config": "08",
+   "entry": "BETOS",
+   "runway": "08R",
+   "fixes": [
+    "BETOS",
+    "DM472",
+    "DM473",
+    "DM474",
+    "DM475",
+    "DM476",
+    "DM457",
+    "DM456",
+    "DM455",
+    "DM454",
+    "DM453",
+    "DM452",
+    "DM451",
+    "DM450"
+   ]
+  }
+ },
+ "_approx": "TMA boundary and MVA sectors below are game approximations, not AIP data.",
+ "tma": [
+  [
+   -40,
+   22
+  ],
+  [
+   -25,
+   36
+  ],
+  [
+   0,
+   40
+  ],
+  [
+   28,
+   36
+  ],
+  [
+   42,
+   18
+  ],
+  [
+   45,
+   -8
+  ],
+  [
+   36,
+   -26
+  ],
+  [
+   10,
+   -32
+  ],
+  [
+   -22,
+   -34
+  ],
+  [
+   -40,
+   -22
+  ],
+  [
+   -45,
+   0
+  ]
+ ],
+ "mva": [
+  {
+   "alt": 4000,
+   "poly": [
+    [
+     -60,
+     -18
+    ],
+    [
+     -60,
+     55
+    ],
+    [
+     60,
+     55
+    ],
+    [
+     60,
+     -18
+    ]
+   ]
+  },
+  {
+   "alt": 5000,
+   "poly": [
+    [
+     -60,
+     -32
+    ],
+    [
+     -60,
+     -18
+    ],
+    [
+     60,
+     -18
+    ],
+    [
+     60,
+     -32
+    ]
+   ]
+  },
+  {
+   "alt": 7500,
+   "poly": [
+    [
+     -60,
+     -55
+    ],
+    [
+     -60,
+     -32
+    ],
+    [
+     60,
+     -32
+    ],
+    [
+     60,
+     -55
+    ]
+   ]
+  }
+ ]
+}

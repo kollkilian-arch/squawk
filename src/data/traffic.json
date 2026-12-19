@@ -1,0 +1,312 @@
+{
+  "_note": "Origin -> clearance limit (ROKIL NW, LANDU NE, NAPSA E/SE, BETOS SW) and airline mix for arrival generation.",
+  "airlines": [
+    {
+      "icao": "DLH",
+      "tele": "Lufthansa",
+      "weight": 34,
+      "alnum": true,
+      "origins": [
+        "EGLL",
+        "EHAM",
+        "EBBR",
+        "LFPG",
+        "EDDH",
+        "EDDK",
+        "EDDL",
+        "EDDB",
+        "EKCH",
+        "ESSA",
+        "EPWA",
+        "LHBP",
+        "LGAV",
+        "LEMD",
+        "LEBL",
+        "LIRF",
+        "LIMC",
+        "LFMN"
+      ],
+      "types": [
+        "A319",
+        "A320",
+        "A320",
+        "A321"
+      ]
+    },
+    {
+      "icao": "DLH",
+      "tele": "Lufthansa",
+      "weight": 8,
+      "alnum": false,
+      "origins": [
+        "KJFK",
+        "KORD",
+        "RJTT",
+        "ZBAA",
+        "VHHH",
+        "OMDB"
+      ],
+      "types": [
+        "A359",
+        "A388",
+        "B744",
+        "A333"
+      ]
+    },
+    {
+      "icao": "CLH",
+      "tele": "Hansaline",
+      "weight": 12,
+      "alnum": true,
+      "origins": [
+        "EDDH",
+        "EDDB",
+        "EDDK",
+        "EDDL",
+        "LOWW",
+        "LSZH",
+        "EPWA",
+        "LHBP",
+        "EKCH",
+        "LIMC"
+      ],
+      "types": [
+        "CRJ9",
+        "E190",
+        "E195"
+      ]
+    },
+    {
+      "icao": "EWG",
+      "tele": "Eurowings",
+      "weight": 6,
+      "alnum": true,
+      "origins": [
+        "EDDK",
+        "EDDL",
+        "EDDH",
+        "EDDB"
+      ],
+      "types": [
+        "A319",
+        "A320"
+      ]
+    },
+    {
+      "icao": "BAW",
+      "tele": "Speedbird",
+      "weight": 4,
+      "alnum": false,
+      "origins": [
+        "EGLL"
+      ],
+      "types": [
+        "A320",
+        "A321"
+      ]
+    },
+    {
+      "icao": "EZY",
+      "tele": "Easy",
+      "weight": 3,
+      "alnum": true,
+      "origins": [
+        "EGKK"
+      ],
+      "types": [
+        "A319",
+        "A320"
+      ]
+    },
+    {
+      "icao": "AFR",
+      "tele": "Airfrans",
+      "weight": 3,
+      "alnum": false,
+      "origins": [
+        "LFPG"
+      ],
+      "types": [
+        "A319",
+        "A320"
+      ]
+    },
+    {
+      "icao": "KLM",
+      "tele": "KLM",
+      "weight": 3,
+      "alnum": false,
+      "origins": [
+        "EHAM"
+      ],
+      "types": [
+        "B738",
+        "E190"
+      ]
+    },
+    {
+      "icao": "AUA",
+      "tele": "Austrian",
+      "weight": 4,
+      "alnum": false,
+      "origins": [
+        "LOWW"
+      ],
+      "types": [
+        "A320",
+        "E195",
+        "DH8D"
+      ]
+    },
+    {
+      "icao": "SWR",
+      "tele": "Swiss",
+      "weight": 3,
+      "alnum": false,
+      "origins": [
+        "LSZH"
+      ],
+      "types": [
+        "A320",
+        "A321"
+      ]
+    },
+    {
+      "icao": "THY",
+      "tele": "Turkish",
+      "weight": 3,
+      "alnum": false,
+      "origins": [
+        "LTFM"
+      ],
+      "types": [
+        "A321",
+        "B738"
+      ]
+    },
+    {
+      "icao": "SAS",
+      "tele": "Scandinavian",
+      "weight": 2,
+      "alnum": false,
+      "origins": [
+        "EKCH",
+        "ESSA",
+        "ENGM"
+      ],
+      "types": [
+        "A320",
+        "CRJ9"
+      ]
+    },
+    {
+      "icao": "FIN",
+      "tele": "Finnair",
+      "weight": 2,
+      "alnum": false,
+      "origins": [
+        "EFHK"
+      ],
+      "types": [
+        "A321",
+        "E190"
+      ]
+    },
+    {
+      "icao": "IBE",
+      "tele": "Iberia",
+      "weight": 2,
+      "alnum": false,
+      "origins": [
+        "LEMD"
+      ],
+      "types": [
+        "A320"
+      ]
+    },
+    {
+      "icao": "AEE",
+      "tele": "Aegean",
+      "weight": 2,
+      "alnum": false,
+      "origins": [
+        "LGAV"
+      ],
+      "types": [
+        "A320"
+      ]
+    },
+    {
+      "icao": "UAE",
+      "tele": "Emirates",
+      "weight": 2,
+      "alnum": false,
+      "origins": [
+        "OMDB"
+      ],
+      "types": [
+        "B77W",
+        "A388"
+      ]
+    },
+    {
+      "icao": "QTR",
+      "tele": "Qatari",
+      "weight": 2,
+      "alnum": false,
+      "origins": [
+        "OTHH"
+      ],
+      "types": [
+        "A359",
+        "B77W"
+      ]
+    },
+    {
+      "icao": "UAL",
+      "tele": "United",
+      "weight": 2,
+      "alnum": false,
+      "origins": [
+        "KEWR"
+      ],
+      "types": [
+        "B789"
+      ]
+    }
+  ],
+  "originEntry": {
+    "EGLL": "ROKIL",
+    "EGKK": "ROKIL",
+    "EHAM": "ROKIL",
+    "EBBR": "ROKIL",
+    "LFPG": "ROKIL",
+    "EDDH": "LANDU",
+    "EDDK": "ROKIL",
+    "EDDL": "ROKIL",
+    "KJFK": "ROKIL",
+    "KORD": "ROKIL",
+    "KEWR": "ROKIL",
+    "EDDB": "LANDU",
+    "EKCH": "LANDU",
+    "ESSA": "LANDU",
+    "ENGM": "LANDU",
+    "EFHK": "LANDU",
+    "EPWA": "LANDU",
+    "RJTT": "LANDU",
+    "ZBAA": "LANDU",
+    "VHHH": "LANDU",
+    "LOWW": "NAPSA",
+    "LHBP": "NAPSA",
+    "LTFM": "NAPSA",
+    "LGAV": "NAPSA",
+    "OMDB": "NAPSA",
+    "OTHH": "NAPSA",
+    "LSZH": "BETOS",
+    "LFMN": "BETOS",
+    "LEMD": "BETOS",
+    "LEBL": "BETOS",
+    "LIRF": "BETOS",
+    "LIMC": "BETOS"
+  }
+}

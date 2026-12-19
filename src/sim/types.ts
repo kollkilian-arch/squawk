@@ -1,0 +1,82 @@
+import type { Vec } from './geo';
+
+export type WakeIcao = 'L' | 'M' | 'H' | 'J';
+export type Recat = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
+
+export interface AircraftType {
+  icao: string;
+  wtc: WakeIcao;
+  recat: Recat;
+  climb: number; // ft/min
+  descent: number; // ft/min
+  app: number; // final approach speed, kt IAS
+  minLow: number; // lowest acceptable IAS below FL100 when not established
+  minHigh: number; // lowest acceptable IAS above FL100
+}
+
+export type LateralMode =
+  | { kind: 'route'; fixes: string[]; index: number }
+  | { kind: 'heading'; heading: number; turn?: 'L' | 'R' } // heading in degrees TRUE
+  | { kind: 'direct'; fix: string; turn?: 'L' | 'R'; thenHold?: boolean }
+  /** inbound: course TRUE; null = take the track on arrival (unpublished hold). */
+  | { kind: 'hold'; fix: string; phase: 'toFix' | 'outbound' | 'inbound'; inbound: number | null; turn: 'L' | 'R'; timer: number }
+  | { kind: 'loc'; runway: string }
+  /** Published missed approach: runway heading to turnAlt, then turn direct to fix and hold. */
+  | { kind: 'missed'; heading: number; turnAlt: number; turn: 'L' | 'R'; fix: string };
+
+/** Who controls the flight from the player's perspective. */
+export type ControlState = 'incoming' | 'assumed' | 'transferred';
+
+export interface Approach {
+  runway: string;
+  locCaptured: boolean;
+  locEstablished: boolean;
+  gsCaptured: boolean;
+}
+
+export interface Alerts {
+  stca: boolean;
+  los: boolean;
+  msaw: boolean;
+  wake: boolean;
+}
+
+export interface Aircraft {
+  id: string;
+  callsign: string;
+  tele: string; // telephony designator, e.g. "Lufthansa"
+  flightId: string; // part after the ICAO prefix, e.g. "4AB"
+  type: AircraftType;
+  origin: string;
+  dest: string;
+  star: string; // RNAV transition, e.g. ROKIL26
+  expectedRunway: string;
+  squawk: string;
+
+  pos: Vec;
+  alt: number; // ft above MSL (QNH)
+  hdg: number; // true
+  ias: number;
+  vs: number; // ft/min
+  gs: number;
+  track: number; // true
+
+  lateral: LateralMode;
+  clearedAlt: number; // ft MSL
+  clearedIsFL: boolean;
+  clearedFL: number | null; // FL value when clearedIsFL
+  assignedSpeed: number | null;
+  /** Speed restriction from the arrival route (e.g. MAX 250 KT at LANDU), cancelled by any ATC speed instruction. */
+  speedLimit: number | null;
+  assignedHeadingMag: number | null; // for strip/label display
+  approach: Approach | null;
+
+  control: ControlState;
+  onFrequency: boolean;
+  contactAt: number; // sim time when pilot will call in
+  lastContactCall: number;
+  spawnTime: number;
+  transferredAt: number | null;
+  alerts: Alerts;
+  done: null | 'landed' | 'left';
+}

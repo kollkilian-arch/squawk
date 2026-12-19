@@ -1,0 +1,441 @@
+import { loadAirspace, runwayFrame, transitionLevel, type Airspace } from './airspace';
+import { updateAircraft } from './aircraft';
+import { parseCommand, type Command } from './commands';
+import { dist } from './geo';
+import { join, type Phrase } from './phraseology';
+import {
+  applyCommand,
+  atcTransmission,
+  callsignPhrase,
+  goAroundCall,
+  initialCall,
+  preflightError,
+  readbackPhrase,
+  startMissedApproach,
+  unableReason,
+  type PilotContext,
+} from './pilot';
+import { Rng } from './rng';
+import { checkSafety } from './separation';
+import { TrafficGenerator } from './traffic';
+import type { Aircraft } from './types';
+import { Wind } from './wind';
+import airportJson from '../data/eddm/airport.json';
+
+export type Speaker = 'ATC' | 'PILOT' | 'SYS';
+
+export interface Transmission {
+  time: number;
+  from: Speaker;
+  acId?: string;
+  callsign?: string;
+  text: string;
+  spoken?: string;
+}
+
+export type GameEventKind = 'landed' | 'goAround' | 'los' | 'wake' | 'msaw' | 'stca' | 'left' | 'lateContact';
+
+export interface GameEvent {
+  time: number;
+  kind: GameEventKind;
+  acId: string;
+  text: string;
+}
+
+export interface Score {
+  points: number;
+  landed: number;
+  goArounds: number;
+  losEvents: number;
+  losSeconds: number;
+  wakeEvents: number;
+  msawEvents: number;
+  lateContacts: number;
+  leftAirspace: number;
+}
+
+export const POINTS = {
+  landed: 100,
+  goAround: -150,
+  los: -250,
+  losPerSecond: -2,
+  wake: -100,
+  msaw: -100,
+  lateContact: -25,
+  left: -200,
+};
+
+export interface WorldOptions {
+  seed?: number;
+  config?: string;
+  meanInterval?: number;
+  spawn?: boolean;
+  qnh?: number;
+  wind?: { dir: number; speed: number };
+  startUtc?: number; // seconds since midnight
+}
+
+interface RadioItem {
+  notBefore: number;
+  from: Speaker;
+  ac?: Aircraft;
+  phrase: Phrase;
+  onSent?: () => void;
+}
+
+const SAFETY_INTERVAL = 2;
+const RUNWAY_OCCUPANCY_S = 50;
+const REMOVE_RADIUS_NM = 75;
+const REPEAT_CALL_S = 90;
+
+export class World implements PilotContext {
+  time = 0;
+  readonly airspace: Airspace;
+  readonly rng: Rng;
+  readonly wind: Wind;
+  readonly qnh: number;
+  readonly atis: string;
+  readonly config: string;
+  readonly startUtc: number;
+  aircraft: Aircraft[] = [];
+  score: Score = {
+    points: 0, landed: 0, goArounds: 0, losEvents: 0, losSeconds: 0,
+    wakeEvents: 0, msawEvents: 0, lateContacts: 0, leftAirspace: 0,
+  };
+  readonly traffic: TrafficGenerator;
+  spawnEnabled: boolean;
+
+  private tasks: { at: number; fn: () => void }[] = [];
+  private radioQueue: RadioItem[] = [];
+  private busyUntil = 0;
+  private lastLanding = new Map<string, number>();
+  private lateCalled = new Set<string>();
+  private active = { los: new Set<string>(), wake: new Set<string>(), msaw: new Set<string>(), stca: new Set<string>() };
+  private txListeners: ((t: Transmission) => void)[] = [];
+  private evListeners: ((e: GameEvent) => void)[] = [];
+
+  constructor(opts: WorldOptions = {}) {
+    this.rng = new Rng(opts.seed ?? 1);
+    this.airspace = loadAirspace(airportJson);
+    this.config = opts.config ?? '26';
+    this.qnh = opts.qnh ?? this.rng.int(1003, 1023);
+    // Wind consistent with the runway configuration (westerly for 26, easterly for 08).
+    const w = opts.wind ?? { dir: (this.config === '08' ? this.rng.int(6, 11) : this.rng.int(24, 29)) * 10, speed: this.rng.int(5, 15) };
+    this.wind = new Wind(w.dir, w.speed);
+    this.atis = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[this.rng.int(0, 25)];
+    this.startUtc = opts.startUtc ?? 14 * 3600;
+    this.traffic = new TrafficGenerator(this.rng, this.airspace, this.config, opts.meanInterval ?? 110);
+    this.spawnEnabled = opts.spawn ?? true;
+  }
+
+  get arrivalRunways(): string[] {
+    return this.airspace.configs[this.config].arrivals;
+  }
+
+  get transitionLevel(): number {
+    return transitionLevel(this.airspace.transitionAltitude, this.qnh);
+  }
+
+  onTransmission(fn: (t: Transmission) => void) {
+    this.txListeners.push(fn);
+  }
+
+  onEvent(fn: (e: GameEvent) => void) {
+    this.evListeners.push(fn);
+  }
+
+  schedule(delay: number, fn: () => void) {
+    this.tasks.push({ at: this.time + delay, fn });
+    this.tasks.sort((a, b) => a.at - b.at);
+  }
+
+  addAircraft(ac: Aircraft) {
+    this.aircraft.push(ac);
+  }
+
+  get(id: string | null | undefined): Aircraft | undefined {
+    return id ? this.aircraft.find((a) => a.id === id) : undefined;
+  }
+
+  // ---------------------------------------------------------------- simulation
+
+  step(dt = 1) {
+    this.time += dt;
+    while (this.tasks.length && this.tasks[0].at <= this.time) this.tasks.shift()!.fn();
+
+    if (this.spawnEnabled) {
+      const ac = this.traffic.maybeSpawn(this.time, this.aircraft, this.qnh);
+      if (ac) this.addAircraft(ac);
+    }
+
+    for (const ac of this.aircraft) {
+      if (ac.done) continue;
+      updateAircraft(ac, dt, this);
+      this.atcLogic(ac);
+    }
+    this.aircraft = this.aircraft.filter((a) => !a.done);
+
+    this.radioTick();
+    if (Math.floor(this.time / SAFETY_INTERVAL) !== Math.floor((this.time - dt) / SAFETY_INTERVAL)) this.safety();
+  }
+
+  private atcLogic(ac: Aircraft) {
+    // Pilot checks in after Center transfers the flight.
+    if (!ac.onFrequency && ac.control === 'incoming' && this.time >= ac.contactAt) {
+      ac.onFrequency = true;
+      ac.lastContactCall = this.time;
+      this.queuePilot(ac, initialCall(ac, this, this.atis));
+    } else if (ac.onFrequency && ac.control === 'incoming' && this.time - ac.lastContactCall > REPEAT_CALL_S) {
+      const first = !this.lateCalled.has(ac.id);
+      ac.lastContactCall = this.time;
+      if (first) {
+        // Penalised once per flight; the pilot keeps calling until answered.
+        this.lateCalled.add(ac.id);
+        this.score.lateContacts++;
+        this.score.points += POINTS.lateContact;
+        this.emitEvent('lateContact', ac, `${ac.callsign} called twice without a reply`);
+      }
+      this.queuePilot(ac, join([{ text: this.airspace.stations.approach.callsign, spoken: this.airspace.stations.approach.callsign }, callsignPhrase(ac), { text: 'how do you read?', spoken: 'how do you read?' }]));
+    }
+
+    const appr = ac.approach;
+    if (appr) {
+      const rwy = this.airspace.runways.get(appr.runway)!;
+      const along = runwayFrame(rwy, ac.pos).along;
+      if (appr.locCaptured && !appr.gsCaptured && along < 4) {
+        this.goAround(ac, 'not established on the glidepath');
+        return;
+      }
+      if (appr.locCaptured && along < 2 && ac.control !== 'transferred') {
+        this.goAround(ac, 'no landing clearance');
+        return;
+      }
+      if (appr.gsCaptured && along < 0.05) {
+        const last = this.lastLanding.get(rwy.id) ?? -Infinity;
+        if (this.time - last < RUNWAY_OCCUPANCY_S) {
+          this.goAround(ac, `runway ${rwy.id} occupied`);
+          return;
+        }
+        this.lastLanding.set(rwy.id, this.time);
+        ac.done = 'landed';
+        this.score.landed++;
+        this.score.points += POINTS.landed;
+        this.emitEvent('landed', ac, `${ac.callsign} landed runway ${rwy.id}`);
+        return;
+      }
+    }
+
+    if (dist(ac.pos, { x: 0, y: 0 }) > REMOVE_RADIUS_NM) {
+      ac.done = 'left';
+      if (ac.control !== 'transferred') {
+        this.score.leftAirspace++;
+        this.score.points += POINTS.left;
+        this.emitEvent('left', ac, `${ac.callsign} left your airspace`);
+      }
+    }
+  }
+
+  private goAround(ac: Aircraft, reason: string) {
+    startMissedApproach(ac, this);
+    this.score.goArounds++;
+    this.score.points += POINTS.goAround;
+    this.emitEvent('goAround', ac, `${ac.callsign} going around: ${reason}`);
+    if (ac.control === 'transferred') {
+      // Tower hands the flight back.
+      ac.control = 'assumed';
+      ac.onFrequency = false;
+      ac.transferredAt = null;
+      this.schedule(this.rng.range(15, 25), () => {
+        ac.onFrequency = true;
+        this.queuePilot(ac, goAroundCall(ac, reason, this));
+      });
+    } else {
+      this.queuePilot(ac, goAroundCall(ac, reason, this));
+    }
+  }
+
+  private safety() {
+    const res = checkSafety(this.aircraft, this.airspace);
+    const key = (a: Aircraft, b: Aircraft) => [a.id, b.id].sort().join('|');
+
+    const los = new Set<string>();
+    for (const [a, b] of res.los) {
+      const k = key(a, b);
+      los.add(k);
+      this.score.losSeconds += SAFETY_INTERVAL;
+      this.score.points += POINTS.losPerSecond * SAFETY_INTERVAL;
+      if (!this.active.los.has(k)) {
+        this.score.losEvents++;
+        this.score.points += POINTS.los;
+        const d = dist(a.pos, b.pos).toFixed(1);
+        const v = Math.round(Math.abs(a.alt - b.alt) / 100) * 100;
+        this.emitEvent('los', a, `SEPARATION LOST ${a.callsign} / ${b.callsign} (${d} NM, ${v} ft)`);
+      }
+    }
+    this.active.los = los;
+
+    const wake = new Set<string>();
+    for (const w of res.wake) {
+      const k = key(w.leader, w.follower);
+      wake.add(k);
+      if (!this.active.wake.has(k)) {
+        this.score.wakeEvents++;
+        this.score.points += POINTS.wake;
+        this.emitEvent(
+          'wake',
+          w.follower,
+          `WAKE ${w.follower.callsign} (${w.follower.type.recat}) behind ${w.leader.callsign} (${w.leader.type.recat}): ${w.gap.toFixed(1)} NM, required ${w.required} NM`,
+        );
+      }
+    }
+    this.active.wake = wake;
+
+    const msaw = new Set<string>();
+    for (const a of res.msaw) {
+      msaw.add(a.id);
+      if (!this.active.msaw.has(a.id)) {
+        this.score.msawEvents++;
+        this.score.points += POINTS.msaw;
+        this.emitEvent('msaw', a, `MSAW ${a.callsign} below minimum vectoring altitude`);
+      }
+    }
+    this.active.msaw = msaw;
+
+    const stca = new Set<string>();
+    for (const [a, b] of res.stca) {
+      const k = key(a, b);
+      stca.add(k);
+      if (!this.active.stca.has(k)) this.emitEvent('stca', a, `STCA ${a.callsign} / ${b.callsign}`);
+    }
+    this.active.stca = stca;
+  }
+
+  // ---------------------------------------------------------------- radio
+
+  private duration(p: Phrase): number {
+    return 1 + p.spoken.split(/\s+/).length * 0.32;
+  }
+
+  private queuePilot(ac: Aircraft, phrase: Phrase, delay = 0, onSent?: () => void) {
+    this.radioQueue.push({ notBefore: this.time + delay, from: 'PILOT', ac, phrase, onSent });
+  }
+
+  private sys(text: string, ac?: Aircraft) {
+    this.emitTx({ time: this.time, from: 'SYS', acId: ac?.id, callsign: ac?.callsign, text });
+  }
+
+  private radioTick() {
+    if (this.time < this.busyUntil) return;
+    const idx = this.radioQueue.findIndex((r) => r.notBefore <= this.time);
+    if (idx < 0) return;
+    const item = this.radioQueue.splice(idx, 1)[0];
+    if (item.ac?.done) return;
+    this.busyUntil = this.time + this.duration(item.phrase);
+    this.emitTx({
+      time: this.time,
+      from: item.from,
+      acId: item.ac?.id,
+      callsign: item.ac?.callsign,
+      text: item.phrase.text,
+      spoken: item.phrase.spoken,
+    });
+    item.onSent?.();
+  }
+
+  private emitTx(t: Transmission) {
+    for (const fn of this.txListeners) fn(t);
+  }
+
+  private emitEvent(kind: GameEventKind, ac: Aircraft, text: string) {
+    const e: GameEvent = { time: this.time, kind, acId: ac.id, text };
+    for (const fn of this.evListeners) fn(e);
+  }
+
+  // ---------------------------------------------------------------- controller input
+
+  resolveCallsign(token: string): { ac?: Aircraft; error?: string } {
+    const live = this.aircraft.filter((a) => !a.done);
+    const exact = live.find((a) => a.callsign === token);
+    if (exact) return { ac: exact };
+    const partial = live.filter((a) => a.callsign.endsWith(token) || a.flightId === token);
+    if (partial.length === 1) return { ac: partial[0] };
+    if (partial.length > 1) return { error: `Ambiguous callsign ${token}: ${partial.map((a) => a.callsign).join(', ')}` };
+    return { error: `Unknown callsign ${token}` };
+  }
+
+  assume(id: string) {
+    const ac = this.get(id);
+    if (ac && ac.control === 'incoming') ac.control = 'assumed';
+  }
+
+  issue(input: string, selectedId: string | null): { ok: boolean; error?: string; acId?: string } {
+    const parsed = parseCommand(input);
+    if (parsed.error) return { ok: false, error: parsed.error };
+    let ac: Aircraft | undefined;
+    if (parsed.callsign) {
+      const r = this.resolveCallsign(parsed.callsign);
+      if (r.error) return { ok: false, error: r.error };
+      ac = r.ac;
+    } else {
+      ac = this.get(selectedId);
+      if (!ac) return { ok: false, error: 'No aircraft selected: click a label or type a callsign first' };
+    }
+    if (!ac) return { ok: false, error: 'No aircraft' };
+    if (parsed.commands.length === 0) {
+      this.assume(ac.id);
+      return { ok: true, acId: ac.id };
+    }
+    for (const c of parsed.commands) {
+      const err = preflightError(ac, c, this, parsed.commands);
+      if (err) return { ok: false, error: err, acId: ac.id };
+    }
+    this.transmit(ac, parsed.commands);
+    return { ok: true, acId: ac.id };
+  }
+
+  /** Controller transmits instructions to an aircraft; pilot reads back and executes. */
+  transmit(ac: Aircraft, cmds: Command[]) {
+    const atc = atcTransmission(ac, cmds, this);
+    this.emitTx({ time: this.time, from: 'ATC', acId: ac.id, callsign: ac.callsign, text: atc.text, spoken: atc.spoken });
+    this.busyUntil = Math.max(this.busyUntil, this.time) + this.duration(atc);
+
+    if (!ac.onFrequency) {
+      const where = ac.control === 'transferred' ? 'is on Tower frequency' : 'is not on your frequency yet';
+      this.schedule(3, () => this.sys(`(no reply: ${ac.callsign} ${where})`, ac));
+      return;
+    }
+    if (ac.control === 'incoming') ac.control = 'assumed';
+
+    if (this.rng.next() < 0.02) {
+      this.queuePilot(ac, join([{ text: 'Say again', spoken: 'say again' }, callsignPhrase(ac)]), this.rng.range(1, 2.5));
+      return;
+    }
+
+    const accepted: Command[] = [];
+    const parts: Phrase[] = [];
+    for (const c of cmds) {
+      const unable = unableReason(ac, c, this);
+      if (unable) parts.push({ text: unable, spoken: unable.replace(/ kt/g, ' knots') });
+      else {
+        accepted.push(c);
+        parts.push(readbackPhrase(ac, c, this));
+      }
+    }
+    parts.push(callsignPhrase(ac));
+    const readback = join(parts);
+    this.queuePilot(ac, readback, this.rng.range(1, 2.5), () => {
+      this.schedule(this.rng.range(1, 3), () => {
+        if (ac.done) return;
+        for (const c of accepted) applyCommand(ac, c, this);
+      });
+    });
+  }
+
+  utcString(): string {
+    const t = Math.floor(this.startUtc + this.time) % 86400;
+    const hh = String(Math.floor(t / 3600)).padStart(2, '0');
+    const mm = String(Math.floor((t % 3600) / 60)).padStart(2, '0');
+    const ss = String(t % 60).padStart(2, '0');
+    return `${hh}:${mm}:${ss}`;
+  }
+}
