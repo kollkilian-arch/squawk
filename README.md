@@ -19,6 +19,17 @@ Press **F1** in the game for the command reference. Example command: `DLH4AB R17
 
 The start screen sets arrival and departure rates separately. Departures can be switched off for an arrivals-only session.
 
+## Hosting (Firebase)
+
+The game is a static site, deployed to Firebase Hosting from `dist/` (`firebase.json`; the build runs automatically before each deploy).
+
+```bash
+npx firebase login                      # once, opens the browser
+npx firebase use --add                  # once, pick your Firebase project (writes .firebaserc)
+npm run deploy                          # build + deploy to https://<project-id>.web.app
+npm run deploy:preview                  # temporary preview URL, expires after 7 days
+```
+
 ## What's modelled
 
 - **Radar:** 4-second sweep, history trails, speed vectors, EU-style labels, range/bearing line, STCA (short-term conflict alert), MSAW (minimum safe altitude warning), and the map of transitions, holds, navaids and FAFs.
