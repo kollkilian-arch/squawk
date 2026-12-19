@@ -1,5 +1,5 @@
 {
- "_source": "AIP Germany (DFS BasicIFR), effective 26 NOV 2026: AD 2.12 (runways), AD 2 EDDM 3-1-4 (STAR crossing restrictions), 3-1-5..3-1-8 (RNAV transitions), 4-2-1..4-2-4 (ILS). DM waypoint coordinates are coded values (openscope, MIT) verified against the AIP transition legs to within 0.25 NM; FAFs (GUDEG/NELBI/MAGAT/BEGEN) computed from AD 2.12 thresholds and published distances. Simplified game data, NOT FOR NAVIGATION.",
+ "_source": "AIP Germany (DFS BasicIFR), effective 26 NOV 2026: AD 2.12 (runways), AD 2 EDDM 3-1-4 (STAR crossing restrictions), 3-1-5..3-1-8 (RNAV transitions), 4-2-1..4-2-4 (ILS). DM waypoint coordinates are coded values (openscope, MIT) verified against the AIP transition legs to within 0.25 NM; FAFs (GUDEG/NELBI/MAGAT/BEGEN) computed from AD 2.12 thresholds and published distances. SIDs: AD 2 EDDM 5-7-1..5-7-48 (designators, initial climb FL70, Radar frequencies, GPS/FMS RNAV overlay sequences and speed limits); waypoint coordinates are coded values (openscope, MIT) verified against the RNAV overlay chart legs (tracks and distances) to within 0.2 NM. Conventional MIQ SIDs, W variants and non-jet P/T SIDs are omitted. Simplified game data, NOT FOR NAVIGATION.",
  "icao": "EDDM",
  "name": "Munich",
  "arp": {
@@ -14,9 +14,20 @@
    "callsign": "Munich Arrival",
    "freq": "118.830"
   },
+  "departure": {
+   "N": {
+    "callsign": "Munich Radar",
+    "freq": "123.905"
+   },
+   "S": {
+    "callsign": "Munich Radar",
+    "freq": "127.955"
+   }
+  },
   "center": {
    "callsign": "Munich Radar",
-   "freq": "123.905"
+   "freq": "129.105",
+   "_note": "ACC sector frequency is fictional (not modelled)"
   }
  },
  "runways": [
@@ -154,16 +165,48 @@
    "arrivals": [
     "26R",
     "26L"
-   ]
+   ],
+   "departures": {
+    "north": "26R",
+    "south": "26L"
+   }
   },
   "08": {
    "arrivals": [
     "08L",
     "08R"
-   ]
+   ],
+   "departures": {
+    "north": "08L",
+    "south": "08R"
+   }
   }
  },
  "fixes": {
+  "AKINI": {
+   "lat": 48.749667,
+   "lon": 12.124167
+  },
+  "ALG": {
+   "lat": 47.996667,
+   "lon": 10.261667
+  },
+  "ALONU": {
+   "lat": 48.293333,
+   "lon": 12.028333
+  },
+  "AMEXO": {
+   "lat": 48.101667,
+   "lon": 10.803333
+  },
+  "AMPEG": {
+   "lat": 48.131667,
+   "lon": 11.178333
+  },
+  "ANKER": {
+   "lat": 48.5725,
+   "lon": 12.002167
+  },
   "BEGEN": {
    "lat": 48.319485,
    "lon": 11.479815,
@@ -173,6 +216,210 @@
    "lat": 48.068056,
    "lon": 11.35,
    "type": "iaf"
+  },
+  "BIBAG": {
+   "lat": 48.396667,
+   "lon": 12.75
+  },
+  "DM010": {
+   "lat": 48.368833,
+   "lon": 11.846
+  },
+  "DM011": {
+   "lat": 48.384833,
+   "lon": 11.884333
+  },
+  "DM013": {
+   "lat": 48.423,
+   "lon": 11.92
+  },
+  "DM014": {
+   "lat": 48.452333,
+   "lon": 11.986333
+  },
+  "DM015": {
+   "lat": 48.5155,
+   "lon": 12.037667
+  },
+  "DM017": {
+   "lat": 48.623667,
+   "lon": 12.038
+  },
+  "DM020": {
+   "lat": 48.356333,
+   "lon": 11.955667
+  },
+  "DM021": {
+   "lat": 48.417167,
+   "lon": 12.037667
+  },
+  "DM030": {
+   "lat": 48.338667,
+   "lon": 11.725667
+  },
+  "DM031": {
+   "lat": 48.3715,
+   "lon": 11.657333
+  },
+  "DM040": {
+   "lat": 48.358167,
+   "lon": 11.708
+  },
+  "DM041": {
+   "lat": 48.3845,
+   "lon": 11.653333
+  },
+  "DM043": {
+   "lat": 48.4335,
+   "lon": 11.6385
+  },
+  "DM044": {
+   "lat": 48.502,
+   "lon": 11.678167
+  },
+  "DM049": {
+   "lat": 48.337667,
+   "lon": 11.7095
+  },
+  "DM050": {
+   "lat": 48.2875,
+   "lon": 11.708
+  },
+  "DM051": {
+   "lat": 48.333667,
+   "lon": 11.652833
+  },
+  "DM052": {
+   "lat": 48.331833,
+   "lon": 11.629333
+  },
+  "DM053": {
+   "lat": 48.3065,
+   "lon": 11.289667
+  },
+  "DM054": {
+   "lat": 48.303333,
+   "lon": 11.249
+  },
+  "DM055": {
+   "lat": 48.426,
+   "lon": 11.4405
+  },
+  "DM056": {
+   "lat": 48.491833,
+   "lon": 11.615833
+  },
+  "DM057": {
+   "lat": 48.538667,
+   "lon": 11.986
+  },
+  "DM060": {
+   "lat": 48.3565,
+   "lon": 11.681333
+  },
+  "DM061": {
+   "lat": 48.327833,
+   "lon": 11.303667
+  },
+  "DM062": {
+   "lat": 48.3215,
+   "lon": 11.221333
+  },
+  "DM063": {
+   "lat": 48.457833,
+   "lon": 11.431667
+  },
+  "DM064": {
+   "lat": 48.492333,
+   "lon": 11.6205
+  },
+  "DM065": {
+   "lat": 48.570167,
+   "lon": 11.5975
+  },
+  "DM066": {
+   "lat": 48.354833,
+   "lon": 11.660833
+  },
+  "DM067": {
+   "lat": 48.358333,
+   "lon": 11.71
+  },
+  "DM068": {
+   "lat": 48.230167,
+   "lon": 11.706333
+  },
+  "DM069": {
+   "lat": 48.094667,
+   "lon": 11.739167
+  },
+  "DM070": {
+   "lat": 48.368667,
+   "lon": 11.843833
+  },
+  "DM071": {
+   "lat": 48.379833,
+   "lon": 11.992667
+  },
+  "DM073": {
+   "lat": 48.4175,
+   "lon": 11.866333
+  },
+  "DM076": {
+   "lat": 48.396833,
+   "lon": 11.866167
+  },
+  "DM077": {
+   "lat": 48.423,
+   "lon": 11.92
+  },
+  "DM079": {
+   "lat": 48.457333,
+   "lon": 11.9975
+  },
+  "DM080": {
+   "lat": 48.3545,
+   "lon": 11.931833
+  },
+  "DM081": {
+   "lat": 48.356167,
+   "lon": 11.954667
+  },
+  "DM083": {
+   "lat": 48.359333,
+   "lon": 11.996833
+  },
+  "DM084": {
+   "lat": 48.347667,
+   "lon": 11.842
+  },
+  "DM085": {
+   "lat": 48.394333,
+   "lon": 11.866167
+  },
+  "DM088": {
+   "lat": 48.459167,
+   "lon": 11.879167
+  },
+  "DM089": {
+   "lat": 48.583167,
+   "lon": 11.827833
+  },
+  "DM091": {
+   "lat": 48.454667,
+   "lon": 11.881
+  },
+  "DM092": {
+   "lat": 48.303833,
+   "lon": 12.104167
+  },
+  "DM093": {
+   "lat": 48.3445,
+   "lon": 12.077
+  },
+  "DM094": {
+   "lat": 48.344167,
+   "lon": 12.030667
   },
   "DM411": {
    "lat": 48.538,
@@ -318,30 +565,84 @@
    "lat": 48.168167,
    "lon": 12.0805
   },
+  "EBEVO": {
+   "lat": 48.145,
+   "lon": 12.018333
+  },
+  "EMGEP": {
+   "lat": 48.700167,
+   "lon": 12.090333
+  },
+  "EVIVA": {
+   "lat": 48.6675,
+   "lon": 11.703
+  },
+  "GIVMI": {
+   "lat": 48.701667,
+   "lon": 11.365
+  },
   "GUDEG": {
    "lat": 48.387619,
    "lon": 12.095227,
    "type": "faf"
+  },
+  "INPUD": {
+   "lat": 48.667167,
+   "lon": 11.541333
+  },
+  "KIRDI": {
+   "lat": 48.208333,
+   "lon": 12.821667
+  },
+  "LAKOL": {
+   "lat": 48.071667,
+   "lon": 12.015
   },
   "LANDU": {
    "lat": 48.596389,
    "lon": 12.273889,
    "type": "iaf"
   },
+  "LASMI": {
+   "lat": 48.541667,
+   "lon": 11.716667
+  },
   "MAGAT": {
    "lat": 48.341581,
    "lon": 11.496232,
    "type": "faf"
+  },
+  "MANAL": {
+   "lat": 47.9,
+   "lon": 11.8
+  },
+  "MEBEK": {
+   "lat": 48.231667,
+   "lon": 12.565
+  },
+  "MERSI": {
+   "lat": 47.981667,
+   "lon": 11.043333
   },
   "MIQ": {
    "lat": 48.570278,
    "lon": 11.5975,
    "type": "ndb"
   },
+  "MNE": {
+   "lat": 48.355,
+   "lon": 11.676667,
+   "type": "dme"
+  },
   "MNW": {
    "lat": 48.374167,
    "lon": 11.914167,
    "type": "ndb"
+  },
+  "MSE": {
+   "lat": 48.333333,
+   "lon": 11.653333,
+   "type": "dme"
   },
   "NAPSA": {
    "lat": 48.144167,
@@ -353,15 +654,47 @@
    "lon": 12.076058,
    "type": "faf"
   },
+  "OBAXA": {
+   "lat": 48.011667,
+   "lon": 11.665
+  },
+  "OLASO": {
+   "lat": 48.208333,
+   "lon": 10.231667
+  },
   "OTT": {
    "lat": 48.180278,
    "lon": 11.816667,
    "type": "vor"
   },
+  "RATGI": {
+   "lat": 48.235,
+   "lon": 12.336667
+  },
+  "RIDAR": {
+   "lat": 48.588333,
+   "lon": 10.803333
+  },
   "ROKIL": {
    "lat": 48.513333,
    "lon": 11.196667,
    "type": "iaf"
+  },
+  "ROTAX": {
+   "lat": 47.976667,
+   "lon": 12.383333
+  },
+  "TULSI": {
+   "lat": 47.701667,
+   "lon": 11.788333
+  },
+  "TURBU": {
+   "lat": 47.913333,
+   "lon": 11.948333
+  },
+  "VAVOR": {
+   "lat": 47.933333,
+   "lon": 12.155
   },
   "WLD": {
    "lat": 48.579444,
@@ -685,5 +1018,1413 @@
     ]
    ]
   }
- ]
+ ],
+ "sidInitialFL": 70,
+ "sids": {
+  "AKINI1E": {
+   "runway": "08R",
+   "exit": "AKINI",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM020"
+    },
+    {
+     "fix": "DM021",
+     "maxIas": 240
+    },
+    {
+     "fix": "DM017"
+    },
+    {
+     "fix": "AKINI",
+     "maxIas": 250
+    }
+   ]
+  },
+  "AKINI1N": {
+   "runway": "26R",
+   "exit": "AKINI",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM040"
+    },
+    {
+     "fix": "DM041",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM043"
+    },
+    {
+     "fix": "DM044",
+     "maxIas": 250
+    },
+    {
+     "fix": "EMGEP"
+    },
+    {
+     "fix": "AKINI",
+     "maxIas": 250
+    }
+   ]
+  },
+  "AKINI1Q": {
+   "runway": "08L",
+   "exit": "AKINI",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM010",
+     "minAlt": 1900
+    },
+    {
+     "fix": "DM011",
+     "maxIas": 210
+    },
+    {
+     "fix": "DM013"
+    },
+    {
+     "fix": "DM014"
+    },
+    {
+     "fix": "DM015",
+     "maxIas": 250
+    },
+    {
+     "fix": "DM017"
+    },
+    {
+     "fix": "AKINI",
+     "maxIas": 250
+    }
+   ]
+  },
+  "AKINI1S": {
+   "runway": "26L",
+   "exit": "AKINI",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM030",
+     "minAlt": 1900
+    },
+    {
+     "fix": "DM031",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM043"
+    },
+    {
+     "fix": "DM044",
+     "maxIas": 250
+    },
+    {
+     "fix": "EMGEP"
+    },
+    {
+     "fix": "AKINI",
+     "maxIas": 250
+    }
+   ]
+  },
+  "ALG2E": {
+   "runway": "08R",
+   "exit": "ALG",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM081"
+    },
+    {
+     "fix": "ALONU",
+     "maxIas": 230
+    },
+    {
+     "fix": "LAKOL"
+    },
+    {
+     "fix": "OBAXA"
+    },
+    {
+     "fix": "MERSI",
+     "maxIas": 250
+    },
+    {
+     "fix": "ALG"
+    }
+   ]
+  },
+  "ALG2N": {
+   "runway": "26R",
+   "exit": "ALG",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "MNE",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM061",
+     "minAlt": 7000,
+     "maxIas": 250
+    },
+    {
+     "fix": "AMEXO"
+    },
+    {
+     "fix": "ALG"
+    }
+   ]
+  },
+  "ALG2Q": {
+   "runway": "08L",
+   "exit": "ALG",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM071"
+    },
+    {
+     "fix": "DM094",
+     "maxIas": 230
+    },
+    {
+     "fix": "LAKOL"
+    },
+    {
+     "fix": "OBAXA"
+    },
+    {
+     "fix": "MERSI",
+     "maxIas": 250
+    },
+    {
+     "fix": "ALG"
+    }
+   ]
+  },
+  "ALG2S": {
+   "runway": "26L",
+   "exit": "ALG",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "MSE",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM053",
+     "minAlt": 7000,
+     "maxIas": 250
+    },
+    {
+     "fix": "AMEXO"
+    },
+    {
+     "fix": "ALG"
+    }
+   ]
+  },
+  "ANKER7S": {
+   "runway": "26L",
+   "exit": "ANKER",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM051",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM056",
+     "maxIas": 250
+    },
+    {
+     "fix": "DM057"
+    },
+    {
+     "fix": "ANKER"
+    }
+   ]
+  },
+  "ANKER9E": {
+   "runway": "08R",
+   "exit": "ANKER",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM083",
+     "maxIas": 230
+    },
+    {
+     "fix": "ANKER",
+     "maxIas": 250
+    }
+   ]
+  },
+  "ANKER9N": {
+   "runway": "26R",
+   "exit": "ANKER",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM066",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM064",
+     "maxIas": 250
+    },
+    {
+     "fix": "DM057"
+    },
+    {
+     "fix": "ANKER"
+    }
+   ]
+  },
+  "ANKER9Q": {
+   "runway": "08L",
+   "exit": "ANKER",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM070",
+     "minAlt": 1900
+    },
+    {
+     "fix": "DM077"
+    },
+    {
+     "fix": "DM079"
+    },
+    {
+     "fix": "ANKER",
+     "maxIas": 250
+    }
+   ]
+  },
+  "BIBAG2E": {
+   "runway": "08R",
+   "exit": "BIBAG",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM080",
+     "maxIas": 230
+    },
+    {
+     "fix": "RATGI",
+     "maxIas": 250
+    },
+    {
+     "fix": "BIBAG"
+    }
+   ]
+  },
+  "BIBAG2Q": {
+   "runway": "08L",
+   "exit": "BIBAG",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM071",
+     "maxIas": 230
+    },
+    {
+     "fix": "RATGI",
+     "maxIas": 250
+    },
+    {
+     "fix": "BIBAG"
+    }
+   ]
+  },
+  "BIBAG4N": {
+   "runway": "26R",
+   "exit": "BIBAG",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM067",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM050"
+    },
+    {
+     "fix": "OTT",
+     "maxIas": 250
+    },
+    {
+     "fix": "MEBEK",
+     "maxIas": 250
+    },
+    {
+     "fix": "BIBAG"
+    }
+   ]
+  },
+  "BIBAG3S": {
+   "runway": "26L",
+   "exit": "BIBAG",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM049",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM050",
+     "maxIas": 210
+    },
+    {
+     "fix": "OTT"
+    },
+    {
+     "fix": "MEBEK",
+     "maxIas": 250
+    },
+    {
+     "fix": "BIBAG"
+    }
+   ]
+  },
+  "EVIVA4E": {
+   "runway": "08R",
+   "exit": "EVIVA",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM084",
+     "minAlt": 1900
+    },
+    {
+     "fix": "DM088"
+    },
+    {
+     "fix": "DM089",
+     "maxIas": 250
+    },
+    {
+     "fix": "EVIVA"
+    }
+   ]
+  },
+  "EVIVA4Q": {
+   "runway": "08L",
+   "exit": "EVIVA",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM070",
+     "minAlt": 1900
+    },
+    {
+     "fix": "DM091"
+    },
+    {
+     "fix": "DM089",
+     "maxIas": 250
+    },
+    {
+     "fix": "EVIVA"
+    }
+   ]
+  },
+  "EVIVA4S": {
+   "runway": "26L",
+   "exit": "EVIVA",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM051",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM056"
+    },
+    {
+     "fix": "LASMI",
+     "maxIas": 250
+    },
+    {
+     "fix": "EVIVA"
+    }
+   ]
+  },
+  "EVIVA5N": {
+   "runway": "26R",
+   "exit": "EVIVA",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM066",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM064"
+    },
+    {
+     "fix": "LASMI",
+     "maxIas": 250
+    },
+    {
+     "fix": "EVIVA"
+    }
+   ]
+  },
+  "GIVMI1N": {
+   "runway": "26R",
+   "exit": "GIVMI",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM060",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM063",
+     "maxIas": 250
+    },
+    {
+     "fix": "GIVMI"
+    }
+   ]
+  },
+  "GIVMI6E": {
+   "runway": "08R",
+   "exit": "GIVMI",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM084",
+     "minAlt": 1900
+    },
+    {
+     "fix": "DM085"
+    },
+    {
+     "fix": "MIQ",
+     "maxIas": 250
+    },
+    {
+     "fix": "GIVMI"
+    }
+   ]
+  },
+  "GIVMI6Q": {
+   "runway": "08L",
+   "exit": "GIVMI",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM070",
+     "minAlt": 1900
+    },
+    {
+     "fix": "DM073"
+    },
+    {
+     "fix": "MIQ",
+     "maxIas": 250
+    },
+    {
+     "fix": "GIVMI"
+    }
+   ]
+  },
+  "GIVMI6S": {
+   "runway": "26L",
+   "exit": "GIVMI",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM052",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM055",
+     "maxIas": 250
+    },
+    {
+     "fix": "GIVMI"
+    }
+   ]
+  },
+  "INPUD2N": {
+   "runway": "26R",
+   "exit": "INPUD",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM066",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM064"
+    },
+    {
+     "fix": "DM065",
+     "maxIas": 250
+    },
+    {
+     "fix": "INPUD"
+    }
+   ]
+  },
+  "INPUD2S": {
+   "runway": "26L",
+   "exit": "INPUD",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM051",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM056"
+    },
+    {
+     "fix": "DM065",
+     "maxIas": 250
+    },
+    {
+     "fix": "INPUD"
+    }
+   ]
+  },
+  "INPUD3E": {
+   "runway": "08R",
+   "exit": "INPUD",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM084",
+     "minAlt": 1900
+    },
+    {
+     "fix": "DM076"
+    },
+    {
+     "fix": "DM065",
+     "maxIas": 250
+    },
+    {
+     "fix": "INPUD"
+    }
+   ]
+  },
+  "INPUD3Q": {
+   "runway": "08L",
+   "exit": "INPUD",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM070",
+     "minAlt": 1900
+    },
+    {
+     "fix": "DM073"
+    },
+    {
+     "fix": "DM065",
+     "maxIas": 250
+    },
+    {
+     "fix": "INPUD"
+    }
+   ]
+  },
+  "KIRDI2E": {
+   "runway": "08R",
+   "exit": "KIRDI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM080",
+     "maxIas": 230
+    },
+    {
+     "fix": "RATGI",
+     "maxIas": 250
+    },
+    {
+     "fix": "MEBEK"
+    },
+    {
+     "fix": "KIRDI"
+    }
+   ]
+  },
+  "KIRDI2Q": {
+   "runway": "08L",
+   "exit": "KIRDI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM071",
+     "maxIas": 230
+    },
+    {
+     "fix": "RATGI",
+     "maxIas": 250
+    },
+    {
+     "fix": "MEBEK"
+    },
+    {
+     "fix": "KIRDI"
+    }
+   ]
+  },
+  "KIRDI4N": {
+   "runway": "26R",
+   "exit": "KIRDI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM067",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM050"
+    },
+    {
+     "fix": "OTT"
+    },
+    {
+     "fix": "MEBEK",
+     "maxIas": 250
+    },
+    {
+     "fix": "KIRDI"
+    }
+   ]
+  },
+  "KIRDI3S": {
+   "runway": "26L",
+   "exit": "KIRDI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM049",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM050",
+     "maxIas": 210
+    },
+    {
+     "fix": "OTT"
+    },
+    {
+     "fix": "MEBEK",
+     "maxIas": 250
+    },
+    {
+     "fix": "KIRDI"
+    }
+   ]
+  },
+  "MERSI4E": {
+   "runway": "08R",
+   "exit": "MERSI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM081"
+    },
+    {
+     "fix": "ALONU",
+     "maxIas": 230
+    },
+    {
+     "fix": "LAKOL"
+    },
+    {
+     "fix": "OBAXA"
+    },
+    {
+     "fix": "MERSI",
+     "maxIas": 250
+    }
+   ]
+  },
+  "MERSI4Q": {
+   "runway": "08L",
+   "exit": "MERSI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM071"
+    },
+    {
+     "fix": "DM094",
+     "maxIas": 230
+    },
+    {
+     "fix": "LAKOL"
+    },
+    {
+     "fix": "OBAXA"
+    },
+    {
+     "fix": "MERSI",
+     "maxIas": 250
+    }
+   ]
+  },
+  "MERSI5S": {
+   "runway": "26L",
+   "exit": "MERSI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "MSE",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM053",
+     "minAlt": 7000,
+     "maxIas": 250
+    },
+    {
+     "fix": "AMPEG"
+    },
+    {
+     "fix": "MERSI"
+    }
+   ]
+  },
+  "MERSI6N": {
+   "runway": "26R",
+   "exit": "MERSI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "MNE",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM061",
+     "minAlt": 7000,
+     "maxIas": 250
+    },
+    {
+     "fix": "AMPEG"
+    },
+    {
+     "fix": "MERSI"
+    }
+   ]
+  },
+  "OBAXA6N": {
+   "runway": "26R",
+   "exit": "OBAXA",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM067",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM068"
+    },
+    {
+     "fix": "DM069"
+    },
+    {
+     "fix": "OBAXA",
+     "maxIas": 250
+    }
+   ]
+  },
+  "OBAXA6S": {
+   "runway": "26L",
+   "exit": "OBAXA",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM049",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM068"
+    },
+    {
+     "fix": "DM069"
+    },
+    {
+     "fix": "OBAXA",
+     "maxIas": 250
+    }
+   ]
+  },
+  "OLASO2E": {
+   "runway": "08R",
+   "exit": "OLASO",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM081"
+    },
+    {
+     "fix": "ALONU",
+     "maxIas": 230
+    },
+    {
+     "fix": "LAKOL"
+    },
+    {
+     "fix": "OBAXA"
+    },
+    {
+     "fix": "MERSI",
+     "maxIas": 250
+    },
+    {
+     "fix": "OLASO"
+    }
+   ]
+  },
+  "OLASO2N": {
+   "runway": "26R",
+   "exit": "OLASO",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "MNE",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM061",
+     "minAlt": 7000,
+     "maxIas": 250
+    },
+    {
+     "fix": "OLASO"
+    }
+   ]
+  },
+  "OLASO2Q": {
+   "runway": "08L",
+   "exit": "OLASO",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM071"
+    },
+    {
+     "fix": "DM094",
+     "maxIas": 230
+    },
+    {
+     "fix": "LAKOL"
+    },
+    {
+     "fix": "OBAXA"
+    },
+    {
+     "fix": "MERSI",
+     "maxIas": 250
+    },
+    {
+     "fix": "OLASO"
+    }
+   ]
+  },
+  "OLASO2S": {
+   "runway": "26L",
+   "exit": "OLASO",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "MSE",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM053",
+     "minAlt": 7000,
+     "maxIas": 250
+    },
+    {
+     "fix": "OLASO"
+    }
+   ]
+  },
+  "RIDAR6N": {
+   "runway": "26R",
+   "exit": "RIDAR",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "MNE",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM061",
+     "minAlt": 7000
+    },
+    {
+     "fix": "DM062",
+     "maxIas": 250
+    },
+    {
+     "fix": "RIDAR"
+    }
+   ]
+  },
+  "RIDAR6S": {
+   "runway": "26L",
+   "exit": "RIDAR",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM052",
+     "maxIas": 220
+    },
+    {
+     "fix": "DM053",
+     "minAlt": 7000
+    },
+    {
+     "fix": "DM054",
+     "maxIas": 250
+    },
+    {
+     "fix": "RIDAR"
+    }
+   ]
+  },
+  "RIDAR7E": {
+   "runway": "08R",
+   "exit": "RIDAR",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM084",
+     "minAlt": 1900
+    },
+    {
+     "fix": "DM085"
+    },
+    {
+     "fix": "MIQ",
+     "maxIas": 250
+    },
+    {
+     "fix": "WLD"
+    },
+    {
+     "fix": "RIDAR"
+    }
+   ]
+  },
+  "RIDAR7Q": {
+   "runway": "08L",
+   "exit": "RIDAR",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DM070",
+     "minAlt": 1900
+    },
+    {
+     "fix": "DM073"
+    },
+    {
+     "fix": "MIQ",
+     "maxIas": 250
+    },
+    {
+     "fix": "WLD"
+    },
+    {
+     "fix": "RIDAR"
+    }
+   ]
+  },
+  "ROTAX4N": {
+   "runway": "26R",
+   "exit": "ROTAX",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM067",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM050"
+    },
+    {
+     "fix": "OTT",
+     "maxIas": 250
+    },
+    {
+     "fix": "LAKOL"
+    },
+    {
+     "fix": "ROTAX"
+    }
+   ]
+  },
+  "ROTAX3S": {
+   "runway": "26L",
+   "exit": "ROTAX",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM049",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM050",
+     "maxIas": 210
+    },
+    {
+     "fix": "OTT",
+     "maxIas": 250
+    },
+    {
+     "fix": "LAKOL"
+    },
+    {
+     "fix": "ROTAX"
+    }
+   ]
+  },
+  "ROTAX4E": {
+   "runway": "08R",
+   "exit": "ROTAX",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM080",
+     "maxIas": 230
+    },
+    {
+     "fix": "DM092",
+     "maxIas": 250
+    },
+    {
+     "fix": "DM467"
+    },
+    {
+     "fix": "ROTAX"
+    }
+   ]
+  },
+  "ROTAX4Q": {
+   "runway": "08L",
+   "exit": "ROTAX",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM071",
+     "maxIas": 230
+    },
+    {
+     "fix": "DM093",
+     "maxIas": 250
+    },
+    {
+     "fix": "DM467"
+    },
+    {
+     "fix": "ROTAX"
+    }
+   ]
+  },
+  "TULSI2Q": {
+   "runway": "08L",
+   "exit": "TULSI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM071"
+    },
+    {
+     "fix": "DM094",
+     "maxIas": 230
+    },
+    {
+     "fix": "LAKOL",
+     "maxIas": 250
+    },
+    {
+     "fix": "MANAL"
+    },
+    {
+     "fix": "TULSI"
+    }
+   ]
+  },
+  "TULSI3E": {
+   "runway": "08R",
+   "exit": "TULSI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM081"
+    },
+    {
+     "fix": "ALONU",
+     "maxIas": 230
+    },
+    {
+     "fix": "LAKOL",
+     "maxIas": 250
+    },
+    {
+     "fix": "MANAL"
+    },
+    {
+     "fix": "TULSI"
+    }
+   ]
+  },
+  "TULSI4N": {
+   "runway": "26R",
+   "exit": "TULSI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM067",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM050"
+    },
+    {
+     "fix": "OTT",
+     "maxIas": 250
+    },
+    {
+     "fix": "MANAL"
+    },
+    {
+     "fix": "TULSI"
+    }
+   ]
+  },
+  "TULSI7S": {
+   "runway": "26L",
+   "exit": "TULSI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM049",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM050",
+     "maxIas": 210
+    },
+    {
+     "fix": "OTT",
+     "maxIas": 250
+    },
+    {
+     "fix": "MANAL"
+    },
+    {
+     "fix": "TULSI"
+    }
+   ]
+  },
+  "TURBU6E": {
+   "runway": "08R",
+   "exit": "TURBU",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM081"
+    },
+    {
+     "fix": "ALONU",
+     "maxIas": 230
+    },
+    {
+     "fix": "LAKOL",
+     "maxIas": 250
+    },
+    {
+     "fix": "TURBU"
+    }
+   ]
+  },
+  "TURBU7N": {
+   "runway": "26R",
+   "exit": "TURBU",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM067",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM050"
+    },
+    {
+     "fix": "OTT",
+     "maxIas": 250
+    },
+    {
+     "fix": "TURBU"
+    }
+   ]
+  },
+  "TURBU7Q": {
+   "runway": "08L",
+   "exit": "TURBU",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM071"
+    },
+    {
+     "fix": "DM094",
+     "maxIas": 230
+    },
+    {
+     "fix": "LAKOL",
+     "maxIas": 250
+    },
+    {
+     "fix": "TURBU"
+    }
+   ]
+  },
+  "TURBU7S": {
+   "runway": "26L",
+   "exit": "TURBU",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM049",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM050",
+     "maxIas": 210
+    },
+    {
+     "fix": "OTT",
+     "maxIas": 250
+    },
+    {
+     "fix": "TURBU"
+    }
+   ]
+  },
+  "VAVOR3E": {
+   "runway": "08R",
+   "exit": "VAVOR",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM081"
+    },
+    {
+     "fix": "ALONU",
+     "maxIas": 230
+    },
+    {
+     "fix": "EBEVO"
+    },
+    {
+     "fix": "VAVOR",
+     "maxIas": 250
+    }
+   ]
+  },
+  "VAVOR4N": {
+   "runway": "26R",
+   "exit": "VAVOR",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM067",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM050"
+    },
+    {
+     "fix": "OTT",
+     "maxIas": 250
+    },
+    {
+     "fix": "LAKOL"
+    },
+    {
+     "fix": "VAVOR"
+    }
+   ]
+  },
+  "VAVOR3Q": {
+   "runway": "08L",
+   "exit": "VAVOR",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM071"
+    },
+    {
+     "fix": "DM094",
+     "maxIas": 230
+    },
+    {
+     "fix": "EBEVO"
+    },
+    {
+     "fix": "VAVOR",
+     "maxIas": 250
+    }
+   ]
+  },
+  "VAVOR3S": {
+   "runway": "26L",
+   "exit": "VAVOR",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DM049",
+     "minAlt": 1900,
+     "maxIas": 210
+    },
+    {
+     "fix": "DM050",
+     "maxIas": 210
+    },
+    {
+     "fix": "OTT",
+     "maxIas": 250
+    },
+    {
+     "fix": "LAKOL"
+    },
+    {
+     "fix": "VAVOR"
+    }
+   ]
+  }
+ }
 }

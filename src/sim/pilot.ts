@@ -1,4 +1,4 @@
-import { altFromFL, flFromAlt, magToTrue, type Airspace } from './airspace';
+import { altFromFL, flFromAlt, magToTrue, sidLabel, type Airspace, type Station } from './airspace';
 import type { Command } from './commands';
 import {
   join,
@@ -13,6 +13,7 @@ import {
   type Phrase,
 } from './phraseology';
 import { holdAt } from './aircraft';
+import { dist } from './geo';
 import type { Aircraft } from './types';
 
 export interface PilotContext {
@@ -87,6 +88,18 @@ export function atcTransmission(ac: Aircraft, cmds: Command[], ctx: PilotContext
   return join([callsignPhrase(ac), ...cmds.map((c) => commandPhrase(ac, c, ctx))]);
 }
 
+/** Center only accepts departures this far out (clear of the terminal traffic). */
+export const CTR_MIN_NM = 15;
+
+/** The player's own position as the pilot calls it: Arrival for arrivals, the SID's Radar sector for departures. */
+export function playerStation(ac: Aircraft, ctx: PilotContext): Station {
+  if (ac.kind === 'dep' && ac.sid) {
+    const sid = ctx.airspace.sids.get(ac.sid);
+    if (sid) return ctx.airspace.stations.departure[sid.sector];
+  }
+  return ctx.airspace.stations.approach;
+}
+
 /** Errors the controller would notice before transmitting (unknown fix, runway not in use…). */
 export function preflightError(ac: Aircraft, cmd: Command, ctx: PilotContext, all: Command[] = []): string | null {
   switch (cmd.k) {
@@ -94,10 +107,16 @@ export function preflightError(ac: Aircraft, cmd: Command, ctx: PilotContext, al
     case 'hold':
       return ctx.airspace.fixes.has(cmd.fix) ? null : `Unknown fix ${cmd.fix}`;
     case 'ils':
+      if (ac.kind === 'dep') return `${ac.callsign} is a departure`;
       if (!ctx.airspace.runways.has(cmd.rwy)) return `Unknown runway ${cmd.rwy}`;
       return ctx.arrivalRunways.includes(cmd.rwy) ? null : `Runway ${cmd.rwy} is not in use for arrivals`;
     case 'handoff':
-      if (cmd.to === 'CTR') return 'Handoff to Center is only for departures (not in this version yet)';
+      if (cmd.to === 'CTR') {
+        if (ac.kind !== 'dep') return 'Center only takes departures: hand arrivals to Tower (TWR)';
+        const d = dist(ac.pos, { x: 0, y: 0 });
+        return d < CTR_MIN_NM ? `Center will not accept yet: ${d.toFixed(0)} NM from the airport (min ${CTR_MIN_NM})` : null;
+      }
+      if (ac.kind === 'dep') return 'Departures are handed to Center (CTR), not Tower';
       return ac.approach || all.some((c) => c.k === 'ils') ? null : 'Tower will not accept: aircraft is not cleared for an approach';
     case 'goAround':
       return ac.approach ? null : 'Aircraft is not on an approach';
@@ -121,6 +140,7 @@ export function applyCommand(ac: Aircraft, cmd: Command, ctx: PilotContext): voi
   switch (cmd.k) {
     case 'heading':
       if (ac.approach?.locCaptured) ac.approach = null; // vectored off the localizer
+      cancelSidSpeeds(ac); // published SID speed limits end when vectored off the SID
       ac.lateral = { kind: 'heading', heading: magToTrue(ctx.airspace, cmd.hdg), turn: cmd.turn };
       ac.assignedHeadingMag = cmd.hdg;
       break;
@@ -138,10 +158,12 @@ export function applyCommand(ac: Aircraft, cmd: Command, ctx: PilotContext): voi
       break;
     case 'speed':
       ac.assignedSpeed = cmd.kt;
+      cancelSidSpeeds(ac);
       ac.speedLimit = null;
       break;
     case 'speedResume':
       ac.assignedSpeed = null;
+      cancelSidSpeeds(ac);
       ac.speedLimit = null;
       break;
     case 'direct':
@@ -168,6 +190,26 @@ export function applyCommand(ac: Aircraft, cmd: Command, ctx: PilotContext): voi
   }
 }
 
+function cancelSidSpeeds(ac: Aircraft) {
+  if (!ac.sidSpeeds) return;
+  ac.sidSpeeds = false;
+  ac.speedLimit = null;
+}
+
+/** SID speed limit in force: MAX IAS of the next restricted leg still ahead on the SID (null = none). */
+export function sidSpeedLimit(ac: Aircraft, ctx: PilotContext): number | null {
+  const sid = ac.sid ? ctx.airspace.sids.get(ac.sid) : undefined;
+  if (!sid) return null;
+  const lat = ac.lateral;
+  let from: number;
+  if (lat.kind === 'route') from = lat.index;
+  else if (lat.kind === 'direct') from = sid.legs.findIndex((l) => l.fix === lat.fix);
+  else return null;
+  if (from < 0) return null;
+  for (let i = from; i < sid.legs.length; i++) if (sid.legs[i].maxIas) return sid.legs[i].maxIas!;
+  return null;
+}
+
 function breakApproach(ac: Aircraft) {
   ac.approach = null;
   ac.lateral = { kind: 'heading', heading: ac.hdg };
@@ -188,10 +230,17 @@ export function startMissedApproach(ac: Aircraft, ctx: PilotContext): void {
 }
 
 export function initialCall(ac: Aircraft, ctx: PilotContext, atis: string): Phrase {
-  const cs = ctx.airspace.stations.approach.callsign;
+  const cs = playerStation(ac, ctx).callsign;
   const station = { text: cs, spoken: cs };
   const altNow = levelPhrase(ac.alt, ctx);
   const parts: Phrase[] = [station, callsignPhrase(ac)];
+  if (ac.kind === 'dep' && ac.sid) {
+    const sid = sidLabel(ac.sid);
+    const cl = ac.clearedFL !== null ? levelPhraseFL(ac.clearedFL) : levelPhrase(ac.clearedAlt, ctx);
+    parts.push({ text: sid, spoken: spokenSid(sid) });
+    parts.push({ text: `passing ${altNow.text} climbing ${cl.text}`, spoken: `passing ${altNow.spoken}, climbing ${cl.spoken}` });
+    return join(parts);
+  }
   if (Math.abs(ac.clearedAlt - ac.alt) > 200) {
     const cl = ac.clearedIsFL && ac.clearedFL !== null ? levelPhraseFL(ac.clearedFL) : levelPhrase(ac.clearedAlt, ctx);
     const verb = ac.clearedAlt < ac.alt ? 'descending' : 'climbing';
@@ -201,6 +250,13 @@ export function initialCall(ac: Aircraft, ctx: PilotContext, atis: string): Phra
   }
   parts.push({ text: `information ${atis}`, spoken: `information ${spellChars(atis)}` });
   return join(parts);
+}
+
+/** "GIVMI 6S" → "GIVMI six sierra". */
+function spokenSid(label: string): string {
+  const [fix, code] = label.split(' ');
+  if (!code) return spokenFix(fix);
+  return `${spokenFix(fix)} ${spokenDigits(code.slice(0, -1))} ${spellChars(code.slice(-1))}`;
 }
 
 function levelPhraseFL(fl: number): Phrase {

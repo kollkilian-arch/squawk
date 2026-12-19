@@ -1,4 +1,4 @@
-import { flFromAlt, trueToMag } from '../../sim/airspace';
+import { flFromAlt, sidLabel, trueToMag } from '../../sim/airspace';
 import type { Vec } from '../../sim/geo';
 import type { Aircraft, ControlState, Alerts } from '../../sim/types';
 import type { World } from '../../sim/world';
@@ -34,6 +34,8 @@ const C = {
   navaid: '#7d93a8',
   navaidText: '#8ea3b8',
   transition: '#33465a',
+  sid: '#2f5752',
+  sidText: '#4f7f78',
   hold: '#3d5166',
   history: '#9fb3c8',
   assumed: '#f2f6fa',
@@ -48,6 +50,7 @@ export interface ScopeOptions {
   vectorMinutes: number; // 0 = off
   showMva: boolean;
   showRings: boolean;
+  showSids: boolean;
 }
 
 export class RadarScope {
@@ -65,7 +68,7 @@ export class RadarScope {
   private dpr = 1;
   private fitted = false;
   selectedId: string | null = null;
-  opts: ScopeOptions = { vectorMinutes: 1, showMva: false, showRings: true };
+  opts: ScopeOptions = { vectorMinutes: 1, showMva: false, showRings: true, showSids: true };
   onSelect: (id: string | null) => void = () => {};
 
   constructor(
@@ -159,7 +162,7 @@ export class RadarScope {
     else if (ac.lateral.kind === 'heading' && ac.assignedHeadingMag !== null) assigned.push(`H${String(ac.assignedHeadingMag).padStart(3, '0')}`);
     else if (ac.lateral.kind === 'direct') assigned.push(`→${ac.lateral.fix}`);
     else if (ac.lateral.kind === 'hold') assigned.push(`HLD ${ac.lateral.fix}`);
-    else if (ac.lateral.kind === 'route') assigned.push(ac.star);
+    else if (ac.lateral.kind === 'route') assigned.push(ac.kind === 'dep' && ac.sid ? sidLabel(ac.sid) : ac.star);
     else if (ac.lateral.kind === 'missed') assigned.push('MISSED');
     if (ac.assignedSpeed !== null) assigned.push(`S${ac.assignedSpeed}`);
     return {
@@ -268,6 +271,22 @@ export class RadarScope {
       ctx.stroke();
       t.fixes.forEach((f) => shown.add(f));
     }
+    // SIDs off the departure runways of the active configuration (RNAV overlay tracks), labelled at the exit points.
+    const quiet = new Set<string>();
+    if (this.opts.showSids && this.world.traffic.depInterval > 0) {
+      ctx.strokeStyle = C.sid;
+      ctx.setLineDash([6, 4]);
+      const deps = this.world.departureRunways;
+      for (const sid of as.sids.values()) {
+        if (!deps.includes(sid.runway)) continue;
+        const rwy = as.runways.get(sid.runway)!;
+        const der = as.runways.get(rwy.opposite)!.thr;
+        poly([der, ...sid.legs.map((l) => as.fixes.get(l.fix)!)], false);
+        ctx.stroke();
+        sid.legs.forEach((l) => quiet.add(l.fix));
+        shown.add(sid.exit);
+      }
+    }
     ctx.setLineDash([]);
     for (const [fix, h] of as.holds) {
       const p = as.fixes.get(fix);
@@ -279,7 +298,8 @@ export class RadarScope {
 
     ctx.font = '10px ui-monospace, Menlo, monospace';
     for (const f of as.fixInfo.values()) {
-      if (!shown.has(f.name) && f.type === 'wpt') continue;
+      const isQuiet = !shown.has(f.name) && quiet.has(f.name);
+      if (!shown.has(f.name) && !isQuiet && (f.type === 'wpt' || f.type === 'dme')) continue;
       const s = S(f.pos);
       ctx.strokeStyle = f.type === 'wpt' ? C.fix : C.navaid;
       ctx.lineWidth = 1;
@@ -295,6 +315,8 @@ export class RadarScope {
         ctx.closePath();
       } else if (f.type === 'ndb') {
         ctx.arc(s.x, s.y, 4, 0, Math.PI * 2);
+      } else if (f.type === 'dme') {
+        ctx.rect(s.x - 3, s.y - 3, 6, 6);
       } else if (f.type === 'faf') {
         ctx.moveTo(s.x - 4, s.y - 4);
         ctx.lineTo(s.x + 4, s.y + 4);
@@ -311,7 +333,9 @@ export class RadarScope {
           ctx.fill();
         }
       }
+      if (isQuiet) ctx.strokeStyle = C.sid;
       ctx.stroke();
+      if (isQuiet) continue; // SID waypoints: symbol only, to keep the map readable
       ctx.fillStyle = f.type === 'wpt' ? C.fixText : C.navaidText;
       ctx.fillText(f.name, s.x + 6, s.y + 3);
     }

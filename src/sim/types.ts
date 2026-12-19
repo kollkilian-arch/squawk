@@ -47,10 +47,17 @@ export interface Aircraft {
   tele: string; // telephony designator, e.g. "Lufthansa"
   flightId: string; // part after the ICAO prefix, e.g. "4AB"
   type: AircraftType;
+  kind: 'arr' | 'dep';
   origin: string;
   dest: string;
-  star: string; // RNAV transition, e.g. ROKIL26
-  expectedRunway: string;
+  star: string; // RNAV transition, e.g. ROKIL26 ('' for departures)
+  /** Departures: coded SID name, e.g. GIVMI6S. */
+  sid: string | null;
+  /** Departures: requested cruising level (FL). */
+  rfl: number | null;
+  /** Departures: still applying the SID speed limits (cancelled by any ATC speed instruction). */
+  sidSpeeds: boolean;
+  expectedRunway: string; // arrivals: expected landing runway; departures: departure runway
   squawk: string;
 
   pos: Vec;

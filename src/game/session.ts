@@ -24,8 +24,8 @@ export class Session {
   private histIdx = -1;
   private input = $<HTMLInputElement>('cmd');
 
-  constructor(opts: { seed: number; meanInterval: number; config: string }) {
-    this.world = new World({ seed: opts.seed, meanInterval: opts.meanInterval, config: opts.config });
+  constructor(opts: { seed: number; meanInterval: number; depInterval?: number; config: string }) {
+    this.world = new World({ seed: opts.seed, meanInterval: opts.meanInterval, depInterval: opts.depInterval ?? 0, config: opts.config });
     this.scope = new RadarScope($<HTMLCanvasElement>('scope'), this.world);
     this.strips = new StripBay($('strips'), this.world);
     this.log = new CommsLog($('log'), this.world);
@@ -167,6 +167,10 @@ export class Session {
       this.scope.setOption('vectorMinutes', next);
       $('btn-vec').textContent = next ? `VEC ${next}` : 'VEC off';
     };
+    $('btn-sid').onclick = () => {
+      this.scope.setOption('showSids', !this.scope.opts.showSids);
+      $('btn-sid').classList.toggle('on', this.scope.opts.showSids);
+    };
     $('btn-mva').onclick = () => {
       this.scope.setOption('showMva', !this.scope.opts.showMva);
       $('btn-mva').classList.toggle('on', this.scope.opts.showMva);
@@ -181,9 +185,13 @@ export class Session {
 
   private staticHud() {
     const w = this.world;
-    $('hud-freq').textContent = w.airspace.stations.approach.freq;
+    const st = w.airspace.stations;
+    const deps = w.traffic.depInterval > 0;
+    $('hud-station').textContent = deps ? 'EDDM APP/DEP' : 'EDDM ARR';
+    $('hud-freq').textContent = deps ? `${st.approach.freq} · ${st.departure.N.freq} · ${st.departure.S.freq}` : st.approach.freq;
     $('hud-atis').textContent = w.atis;
-    $('hud-rwy').textContent = w.arrivalRunways.join(' ');
+    const d = w.airspace.configs[w.config].departures;
+    $('hud-rwy').textContent = deps ? `ARR ${w.arrivalRunways.join(' ')} · DEP ${d.north}(N) ${d.south}(S)` : w.arrivalRunways.join(' ');
     $('hud-qnh').textContent = String(w.qnh);
     $('hud-tl').textContent = `FL${String(w.transitionLevel).padStart(3, '0')}`;
     const sw = w.wind.at(0);
@@ -194,6 +202,6 @@ export class Session {
   private dynamicHud() {
     const s = this.world.score;
     $('hud-score').textContent = String(s.points);
-    $('hud-stats').textContent = `LDG ${s.landed} · GA ${s.goArounds} · LoS ${s.losEvents} · WAKE ${s.wakeEvents} · MSAW ${s.msawEvents}`;
+    $('hud-stats').textContent = `LDG ${s.landed} · DEP ${s.departed} · GA ${s.goArounds} · LoS ${s.losEvents} · WAKE ${s.wakeEvents} · MSAW ${s.msawEvents}`;
   }
 }

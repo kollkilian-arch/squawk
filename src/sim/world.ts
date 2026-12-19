@@ -1,4 +1,4 @@
-import { loadAirspace, runwayFrame, transitionLevel, type Airspace } from './airspace';
+import { altFromFL, flFromAlt, loadAirspace, runwayFrame, transitionLevel, type Airspace } from './airspace';
 import { updateAircraft } from './aircraft';
 import { parseCommand, type Command } from './commands';
 import { dist } from './geo';
@@ -9,8 +9,10 @@ import {
   callsignPhrase,
   goAroundCall,
   initialCall,
+  playerStation,
   preflightError,
   readbackPhrase,
+  sidSpeedLimit,
   startMissedApproach,
   unableReason,
   type PilotContext,
@@ -33,7 +35,7 @@ export interface Transmission {
   spoken?: string;
 }
 
-export type GameEventKind = 'landed' | 'goAround' | 'los' | 'wake' | 'msaw' | 'stca' | 'left' | 'lateContact';
+export type GameEventKind = 'landed' | 'departed' | 'lowHandoff' | 'goAround' | 'los' | 'wake' | 'msaw' | 'stca' | 'left' | 'lateContact';
 
 export interface GameEvent {
   time: number;
@@ -45,6 +47,8 @@ export interface GameEvent {
 export interface Score {
   points: number;
   landed: number;
+  departed: number;
+  lowHandoffs: number;
   goArounds: number;
   losEvents: number;
   losSeconds: number;
@@ -56,6 +60,9 @@ export interface Score {
 
 export const POINTS = {
   landed: 100,
+  departed: 80,
+  /** Handed to Center still levelled at the SID altitude instead of climbing towards cruise. */
+  lowHandoff: -40,
   goAround: -150,
   los: -250,
   losPerSecond: -2,
@@ -69,6 +76,8 @@ export interface WorldOptions {
   seed?: number;
   config?: string;
   meanInterval?: number;
+  /** Mean seconds between departures (0 = arrivals only). */
+  depInterval?: number;
   spawn?: boolean;
   qnh?: number;
   wind?: { dir: number; speed: number };
@@ -87,6 +96,8 @@ const SAFETY_INTERVAL = 2;
 const RUNWAY_OCCUPANCY_S = 50;
 const REMOVE_RADIUS_NM = 75;
 const REPEAT_CALL_S = 90;
+/** Handed-off departures should be cleared at least this high (above the TMA traffic). */
+const HANDOFF_MIN_FL = 100;
 
 export class World implements PilotContext {
   time = 0;
@@ -99,7 +110,7 @@ export class World implements PilotContext {
   readonly startUtc: number;
   aircraft: Aircraft[] = [];
   score: Score = {
-    points: 0, landed: 0, goArounds: 0, losEvents: 0, losSeconds: 0,
+    points: 0, landed: 0, departed: 0, lowHandoffs: 0, goArounds: 0, losEvents: 0, losSeconds: 0,
     wakeEvents: 0, msawEvents: 0, lateContacts: 0, leftAirspace: 0,
   };
   readonly traffic: TrafficGenerator;
@@ -124,12 +135,17 @@ export class World implements PilotContext {
     this.wind = new Wind(w.dir, w.speed);
     this.atis = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[this.rng.int(0, 25)];
     this.startUtc = opts.startUtc ?? 14 * 3600;
-    this.traffic = new TrafficGenerator(this.rng, this.airspace, this.config, opts.meanInterval ?? 110);
+    this.traffic = new TrafficGenerator(this.rng, this.airspace, this.config, opts.meanInterval ?? 110, opts.depInterval ?? 0);
     this.spawnEnabled = opts.spawn ?? true;
   }
 
   get arrivalRunways(): string[] {
     return this.airspace.configs[this.config].arrivals;
+  }
+
+  get departureRunways(): string[] {
+    const d = this.airspace.configs[this.config].departures;
+    return d.north === d.south ? [d.north] : [d.north, d.south];
   }
 
   get transitionLevel(): number {
@@ -166,6 +182,8 @@ export class World implements PilotContext {
     if (this.spawnEnabled) {
       const ac = this.traffic.maybeSpawn(this.time, this.aircraft, this.qnh);
       if (ac) this.addAircraft(ac);
+      const dep = this.traffic.maybeSpawnDeparture(this.time, this.aircraft, this.qnh);
+      if (dep) this.addAircraft(dep);
     }
 
     for (const ac of this.aircraft) {
@@ -195,7 +213,14 @@ export class World implements PilotContext {
         this.score.points += POINTS.lateContact;
         this.emitEvent('lateContact', ac, `${ac.callsign} called twice without a reply`);
       }
-      this.queuePilot(ac, join([{ text: this.airspace.stations.approach.callsign, spoken: this.airspace.stations.approach.callsign }, callsignPhrase(ac), { text: 'how do you read?', spoken: 'how do you read?' }]));
+      const st = playerStation(ac, this).callsign;
+      this.queuePilot(ac, join([{ text: st, spoken: st }, callsignPhrase(ac), { text: 'how do you read?', spoken: 'how do you read?' }]));
+    }
+
+    if (ac.sidSpeeds) {
+      const lim = sidSpeedLimit(ac, this);
+      if (ac.lateral.kind === 'route' || ac.lateral.kind === 'direct') ac.speedLimit = lim;
+      if (lim === null && ac.lateral.kind === 'route') ac.sidSpeeds = false;
     }
 
     const appr = ac.approach;
@@ -252,6 +277,30 @@ export class World implements PilotContext {
     } else {
       this.queuePilot(ac, goAroundCall(ac, reason, this));
     }
+  }
+
+  /** Departure handed to Center: score it, then Center climbs it to cruise and sends it on its way. */
+  private departed(ac: Aircraft) {
+    this.score.departed++;
+    this.score.points += POINTS.departed;
+    const cfl = ac.clearedIsFL && ac.clearedFL !== null ? ac.clearedFL : Math.round(flFromAlt(ac.clearedAlt, this.qnh));
+    this.emitEvent('departed', ac, `${ac.callsign} handed to Center (${ac.sid ?? ''}, cleared FL${String(cfl).padStart(3, '0')})`);
+    if (cfl < HANDOFF_MIN_FL) {
+      this.score.lowHandoffs++;
+      this.score.points += POINTS.lowHandoff;
+      this.emitEvent('lowHandoff', ac, `${ac.callsign} handed off level at FL${String(cfl).padStart(3, '0')}: climb departures before transfer`);
+    }
+    this.schedule(this.rng.range(25, 45), () => {
+      if (ac.done) return;
+      if (ac.rfl !== null) {
+        ac.clearedAlt = altFromFL(ac.rfl, this.qnh);
+        ac.clearedIsFL = true;
+        ac.clearedFL = ac.rfl;
+      }
+      const exit = ac.sid ? this.airspace.sids.get(ac.sid)?.exit : undefined;
+      if (exit && ac.lateral.kind === 'heading') ac.lateral = { kind: 'direct', fix: exit };
+      ac.assignedSpeed = null;
+    });
   }
 
   private safety() {
@@ -400,7 +449,7 @@ export class World implements PilotContext {
     this.busyUntil = Math.max(this.busyUntil, this.time) + this.duration(atc);
 
     if (!ac.onFrequency) {
-      const where = ac.control === 'transferred' ? 'is on Tower frequency' : 'is not on your frequency yet';
+      const where = ac.control === 'transferred' ? `is on ${ac.kind === 'dep' ? 'Center' : 'Tower'} frequency` : 'is not on your frequency yet';
       this.schedule(3, () => this.sys(`(no reply: ${ac.callsign} ${where})`, ac));
       return;
     }
@@ -427,6 +476,7 @@ export class World implements PilotContext {
       this.schedule(this.rng.range(1, 3), () => {
         if (ac.done) return;
         for (const c of accepted) applyCommand(ac, c, this);
+        if (accepted.some((c) => c.k === 'handoff' && c.to === 'CTR')) this.departed(ac);
       });
     });
   }

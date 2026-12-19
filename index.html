@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SQUAWK · Munich Arrival</title>
+    <title>SQUAWK · Munich Approach</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <header id="hud">
-      <div class="hud-group station"><b>EDDM ARR</b> <span id="hud-freq"></span></div>
+      <div class="hud-group station"><b id="hud-station">EDDM ARR</b> <span id="hud-freq"></span></div>
       <div class="hud-group"><span class="k">UTC</span> <span id="hud-utc" class="v big"></span></div>
       <div class="hud-group"><span class="k">ATIS</span> <span id="hud-atis" class="v"></span></div>
       <div class="hud-group"><span class="k">RWY</span> <span id="hud-rwy" class="v"></span></div>
@@ -26,6 +26,7 @@
       <div class="hud-group controls">
         <button id="btn-tts" class="on" title="Pilot voices">VOICE</button>
         <button id="btn-vec" title="Speed vector length">VEC 1</button>
+        <button id="btn-sid" class="on" title="SIDs of the departure runways">SID</button>
         <button id="btn-mva" title="Minimum vectoring altitudes">MVA</button>
         <button id="btn-rings" class="on" title="Range rings">RINGS</button>
         <button id="btn-help" title="Help (F1)">?</button>
@@ -50,8 +51,9 @@
 
     <div id="help" class="overlay" hidden>
       <div class="panel">
-        <h2>SQUAWK · Munich Arrival · how to play</h2>
+        <h2>SQUAWK · Munich Approach · how to play</h2>
         <p>Center hands you arrivals approaching the four clearance limits <b>ROKIL</b> (NW) and <b>LANDU</b> (NE), usually for the north runway (26R/08L), and <b>NAPSA</b> (SE) and <b>BETOS</b> (SW), usually for the south runway (26L/08R). Each flies its RNAV transition onto the downwind (e.g. ROKIL26 → DM421 → DM422…DM429) and then maintains track, expecting vectors. Accept them by clicking the flashing label. Descend them (5000 ft is the published intercept altitude at the FAF) and turn them in from the downwind onto the ILS. Sequence them at least 3 NM apart, more behind heavies (RECAT-EU), and hand them to Tower (north 118.705 / south 120.505) before 2 NM final. Missed approaches follow the published procedure to MIQ or OTT and hold there.</p>
+        <p><b>Departures</b> (blue strips): Tower transfers them airborne just past the departure end. North and north-east exits (GIVMI, INPUD, EVIVA, ANKER, AKINI) depart from the north runway (26R/08L), all others from the south runway (26L/08R). They call Munich Radar (north 123.905 / south 127.955) and fly the RNAV track of their AIP SID (e.g. GIVMI 6S: DM052 → DM055 → GIVMI) climbing to FL70, the initial climb of every EDDM SID. Climb them above the arrival traffic (FL100+, towards their requested level R…), shortcut them with <code>D</code> to a SID fix, and hand them to Center with <code>CTR</code> once at least 15 NM out. Handing one over still level at FL70 costs points; letting one leave without a handoff costs more.</p>
         <table>
           <tr><td><code>H270</code> <code>L270</code> <code>R270</code></td><td>fly heading / turn left / turn right (magnetic)</td></tr>
           <tr><td><code>A50</code> <code>A4000</code></td><td>altitude 5000 / 4000 ft on QNH (at or below transition altitude 5000 ft)</td></tr>
@@ -60,13 +62,14 @@
           <tr><td><code>D DM425</code></td><td>proceed direct to a fix</td></tr>
           <tr><td><code>HOLD ROKIL</code></td><td>hold at a fix: published pattern at ROKIL/LANDU/NAPSA/BETOS/MIQ/OTT, otherwise right-hand, 1 min legs</td></tr>
           <tr><td><code>ILS26R</code> <code>C26L</code></td><td>cleared ILS approach (needs an intercept heading ≤ 30–45°)</td></tr>
-          <tr><td><code>TWR</code></td><td>contact Tower (do it once established, before 2 NM final)</td></tr>
+          <tr><td><code>TWR</code></td><td>arrivals: contact Tower (do it once established, before 2 NM final)</td></tr>
+          <tr><td><code>CTR</code></td><td>departures: contact Center (at least 15 NM from the airport, ideally climbing above FL100)</td></tr>
           <tr><td><code>GA</code></td><td>instruct go-around</td></tr>
         </table>
         <p>Start with a callsign (full or the end of it, e.g. <code>4AB</code>) or click a label/strip to select first. Combine: <code>4AB L230 A50 S180 ILS26R</code>.</p>
-        <p><b>Mouse:</b> click label = select / accept · drag label = move it · right-click label = rotate it · drag background = pan · wheel = zoom · Shift+drag = range/bearing line · drag strips to set your landing sequence.</p>
+        <p><b>Mouse:</b> click label = select / accept · drag label = move it · right-click label = rotate it · drag background = pan · wheel = zoom · Shift+drag = range/bearing line · drag strips to set your landing sequence. SID button = show/hide the SIDs.</p>
         <p><b>Label:</b> callsign · level (FL or A=altitude) + trend + cleared level · ground speed (tens of kt) type/wake · assigned instructions. Yellow = incoming, white = yours, grey = with Tower, red = conflict (STCA/LoS/wake), orange = below MVA.</p>
-        <p class="note">Procedures digitised from AIP Germany (DFS), AIRAC effective 26 NOV 2026: runways, RNAV transitions, holds, ILS and missed approaches. The TMA boundary and MVA sectors are approximations. Simplified game data, not for real-world navigation.</p>
+        <p class="note">Procedures digitised from AIP Germany (DFS), AIRAC effective 26 NOV 2026: runways, RNAV transitions, holds, ILS and missed approaches, SIDs (GPS/FMS RNAV overlay tracks, speed limits, initial climb FL70). The Center frequency, destination-to-exit flows and runway allocation rules are simplified. The TMA boundary and MVA sectors are approximations. Simplified game data, not for real-world navigation.</p>
         <button id="help-close">Close</button>
       </div>
     </div>
@@ -74,12 +77,20 @@
     <div id="start" class="overlay">
       <div class="panel">
         <h1>SQUAWK</h1>
-        <p class="sub">Munich Arrival (EDDM) · ICAO / EU procedures · AIP data</p>
-        <label>Traffic
+        <p class="sub">Munich Approach (EDDM) · ICAO / EU procedures · AIP data</p>
+        <label>Arrivals
           <select id="opt-traffic">
             <option value="160">Light (~22/h)</option>
             <option value="110" selected>Medium (~33/h)</option>
             <option value="75">Busy (~48/h)</option>
+          </select>
+        </label>
+        <label>Departures
+          <select id="opt-deps">
+            <option value="0">None (arrivals only)</option>
+            <option value="150">Light (~24/h)</option>
+            <option value="100" selected>Medium (~36/h)</option>
+            <option value="70">Busy (~51/h)</option>
           </select>
         </label>
         <label>Runway configuration

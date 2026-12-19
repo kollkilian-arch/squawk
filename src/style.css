@@ -109,6 +109,9 @@ main {
   position: relative;
   user-select: none;
 }
+.strip.dep { background: #b9d3ec; border-left-color: #4f7fae; } /* departure: blue */
+.strip.dep .s-type, .strip.dep .s-sq, .strip.dep .s-route { color: #243a52; }
+.strip.dep .s-type .recat { border-color: #4f6f90; }
 .strip.pending { opacity: 0.85; border-left-color: #e2b93b; animation: pulse 1s steps(2) infinite; }
 .strip.controlled { border-left-color: #3d7a3d; }
 .strip.transferred { opacity: 0.55; filter: saturate(0.4); }

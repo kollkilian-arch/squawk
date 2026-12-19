@@ -19,7 +19,7 @@ export interface RunwayEnd {
   missed: { turnAlt: number; turn: 'L' | 'R'; fix: string; alt: number };
 }
 
-export type FixType = 'wpt' | 'iaf' | 'faf' | 'vor' | 'ndb';
+export type FixType = 'wpt' | 'iaf' | 'faf' | 'vor' | 'ndb' | 'dme';
 
 export interface Fix {
   name: string;
@@ -52,22 +52,54 @@ export interface Transition {
   fixes: string[];
 }
 
+export interface SidLeg {
+  fix: string;
+  /** MAX IAS until this fix. */
+  maxIas?: number;
+  /** Cross at or above (ft / FL×100). */
+  minAlt?: number;
+}
+
+/** Standard instrument departure (GPS/FMS RNAV overlay sequence), e.g. GIVMI 6S off runway 26L. */
+export interface Sid {
+  /** Coded name, e.g. GIVMI6S. */
+  name: string;
+  runway: string;
+  exit: string;
+  /** Departure radar sector: N 123.905 / S 127.955. */
+  sector: 'N' | 'S';
+  legs: SidLeg[];
+}
+
+export interface RunwayConfig {
+  arrivals: string[];
+  departures: { north: string; south: string };
+}
+
+/** "GIVMI6S" → "GIVMI 6S" (as printed on the chart). */
+export function sidLabel(name: string): string {
+  return name.replace(/(\d+[A-Z])$/, ' $1');
+}
+
 export interface Airspace {
   icao: string;
   name: string;
   elevation: number;
   magVar: number;
   transitionAltitude: number;
-  stations: { approach: Station; center: Station };
+  stations: { approach: Station; departure: { N: Station; S: Station }; center: Station };
   runways: Map<string, RunwayEnd>;
   runwayPairs: [RunwayEnd, RunwayEnd][];
-  configs: Record<string, { arrivals: string[] }>;
+  configs: Record<string, RunwayConfig>;
   /** Fix positions by name (kept as a plain map for the flight model). */
   fixes: Map<string, Vec>;
   fixInfo: Map<string, Fix>;
   holds: Map<string, Hold>;
   entries: Map<string, Entry>;
   transitions: Map<string, Transition>;
+  sids: Map<string, Sid>;
+  /** Initial climb of all SIDs (FL). */
+  sidInitialFL: number;
   tma: Vec[];
   mva: { alt: number; poly: Vec[] }[];
 }
@@ -87,14 +119,16 @@ interface AirportJson {
   elevation: number;
   magVar: number;
   transitionAltitude: number;
-  stations: { approach: Station; center: Station };
+  stations: Airspace['stations'];
   runways: { ids: [string, string]; ends: [LatLon, LatLon] }[];
   runwayData: Record<string, RunwayDataJson>;
-  configs: Record<string, { arrivals: string[] }>;
+  configs: Record<string, RunwayConfig>;
   fixes: Record<string, LatLon & { type?: FixType }>;
   holds: Record<string, Hold>;
   entries: Record<string, Omit<Entry, 'fix'>>;
   transitions: Record<string, Omit<Transition, 'name'>>;
+  sids: Record<string, Omit<Sid, 'name'>>;
+  sidInitialFL: number;
   tma: [number, number][];
   mva: { alt: number; poly: [number, number][] }[];
 }
@@ -133,6 +167,12 @@ export function loadAirspace(json: unknown): Airspace {
     t.fixes.forEach((f) => check(f, name));
     transitions.set(name, { name, ...t });
   }
+  const sids = new Map<string, Sid>();
+  for (const [name, sd] of Object.entries(j.sids ?? {})) {
+    sd.legs.forEach((l) => check(l.fix, name));
+    if (!runways.has(sd.runway)) throw new Error(`Unknown runway ${sd.runway} in ${name}`);
+    sids.set(name, { name, ...sd });
+  }
   const holds = new Map<string, Hold>(Object.entries(j.holds));
   const entries = new Map<string, Entry>(Object.entries(j.entries).map(([fix, e]) => [fix, { fix, ...e }]));
   for (const r of runways.values()) [r.faf.fix, r.missed.fix].forEach((f) => check(f, r.id));
@@ -152,6 +192,8 @@ export function loadAirspace(json: unknown): Airspace {
     holds,
     entries,
     transitions,
+    sids,
+    sidInitialFL: j.sidInitialFL ?? 70,
     tma: j.tma.map(toVec),
     mva: j.mva.map((m) => ({ alt: m.alt, poly: m.poly.map(toVec) })),
   };

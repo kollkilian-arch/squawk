@@ -1,3 +1,4 @@
+import { sidLabel } from '../../sim/airspace';
 import type { Aircraft } from '../../sim/types';
 import type { World } from '../../sim/world';
 
@@ -6,7 +7,8 @@ type Section = 'pending' | 'controlled' | 'transferred';
 interface StripRec {
   id: string;
   section: Section;
-  outcome: '' | 'LDG' | 'LEFT';
+  kind: 'arr' | 'dep';
+  outcome: '' | 'LDG' | 'XFR' | 'LEFT';
   finishedAt: number | null;
   alert: string;
   html: string;
@@ -68,13 +70,13 @@ export class StripBay {
       if (section === 'controlled' && !this.order.includes(ac.id)) this.order.push(ac.id);
       if (section !== 'controlled') this.order = this.order.filter((id) => id !== ac.id);
       const alert = ac.alerts.los || ac.alerts.stca || ac.alerts.wake ? 'alert' : ac.alerts.msaw ? 'warn' : '';
-      this.strips.set(ac.id, { id: ac.id, section, outcome: '', finishedAt: null, alert, html: this.stripHtml(ac) });
+      this.strips.set(ac.id, { id: ac.id, kind: ac.kind, section, outcome: '', finishedAt: null, alert, html: this.stripHtml(ac) });
     }
     for (const s of this.strips.values()) {
       if (live.has(s.id)) continue;
       if (s.finishedAt === null) {
         s.finishedAt = w.time;
-        s.outcome = s.section === 'transferred' ? 'LDG' : 'LEFT';
+        s.outcome = s.section !== 'transferred' ? 'LEFT' : s.kind === 'dep' ? 'XFR' : 'LDG';
         s.section = 'transferred';
         s.alert = '';
         this.order = this.order.filter((id) => id !== s.id);
@@ -92,12 +94,15 @@ export class StripBay {
     if (ac.lateral.kind === 'direct') clr.push(`DCT ${ac.lateral.fix}`);
     if (ac.lateral.kind === 'hold') clr.push(`HOLD ${ac.lateral.fix}`);
     if (ac.assignedSpeed !== null) clr.push(`S${ac.assignedSpeed}`);
-    const rwy = ac.approach ? `ILS ${ac.approach.runway}` : `<span class="exp">${ac.expectedRunway}</span>`;
+    const dep = ac.kind === 'dep';
+    const rwy = dep ? `DEP ${ac.expectedRunway}` : ac.approach ? `ILS ${ac.approach.runway}` : `<span class="exp">${ac.expectedRunway}</span>`;
+    const route = dep ? `${ac.dest} · ${ac.sid ? sidLabel(ac.sid) : ''}` : `${ac.origin} · ${ac.star}`;
+    if (dep && ac.rfl !== null) clr.unshift(`R${ac.rfl}`);
     return `
       <div class="s-cs">${ac.callsign}</div>
       <div class="s-type">${ac.type.icao}/${ac.type.wtc} <span class="recat">${ac.type.recat}</span></div>
       <div class="s-sq">${ac.squawk}</div>
-      <div class="s-route">${ac.origin} · ${ac.star}</div>
+      <div class="s-route">${route}</div>
       <div class="s-cfl">${cfl}</div>
       <div class="s-clr">${clr.join(' ')}</div>
       <div class="s-rwy">${rwy}</div>`;
@@ -111,7 +116,7 @@ export class StripBay {
       <div class="bay-section"><div class="bay-title">${title} <span>${list.length}</span></div>
       ${list
         .map((s) => {
-          const cls = ['strip', 'arr', section, s.id === this.selectedId ? 'selected' : '', s.alert, s.outcome ? 'done' : ''].join(' ');
+          const cls = ['strip', s.kind, section, s.id === this.selectedId ? 'selected' : '', s.alert, s.outcome ? 'done' : ''].join(' ');
           return `<div class="${cls}" data-id="${s.id}" data-section="${section}" draggable="${section === 'controlled'}">${s.html}${s.outcome ? `<div class="s-stamp">${s.outcome}</div>` : ''}</div>`;
         })
         .join('')}</div>`;

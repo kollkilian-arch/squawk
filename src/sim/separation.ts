@@ -22,9 +22,26 @@ export function wakeMinimum(leader: Recat, follower: Recat): number {
   return Math.max(RADAR_MIN_NM, RECAT_EU[leader][follower]);
 }
 
-/** Independent parallel approaches: both established on different runways of the arrival config. */
-function independentParallel(a: Aircraft, b: Aircraft): boolean {
-  return !!(a.approach?.locEstablished && b.approach?.locEstablished && a.approach.runway !== b.approach.runway);
+/** Departures count as on their runway's extended centreline until the first turn, within this distance of the departure end. */
+const DEP_CENTRELINE_NM = 6;
+
+/** Runway whose extended centreline the aircraft is flying: established on the ILS, or a departure before its first turn. */
+function parallelLine(ac: Aircraft, as: Airspace): string | null {
+  if (ac.approach?.locEstablished) return ac.approach.runway;
+  if (ac.kind === 'dep' && ac.lateral.kind === 'route' && ac.lateral.index === 0) {
+    const rwy = as.runways.get(ac.expectedRunway);
+    const der = rwy && as.runways.get(rwy.opposite);
+    if (der && dist(ac.pos, der.thr) < DEP_CENTRELINE_NM) return rwy.id;
+  }
+  return null;
+}
+
+/** Independent parallel operations (approaches and departures on the two parallel runways): exempt from radar separation. */
+function independentParallel(a: Aircraft, b: Aircraft, as: Airspace): boolean {
+  const ra = parallelLine(a, as);
+  const rb = parallelLine(b, as);
+  if (!ra || !rb || ra === rb) return false;
+  return as.runways.get(ra)!.opposite !== rb;
 }
 
 function predict(ac: Aircraft, t: number): { p: Vec; alt: number } {
@@ -81,7 +98,7 @@ export function checkSafety(list: Aircraft[], as: Airspace): SafetyResult {
         }
       }
 
-      if (independentParallel(a, b)) continue;
+      if (independentParallel(a, b, as)) continue;
 
       const lateral = dist(a.pos, b.pos);
       const vertical = Math.abs(a.alt - b.alt);
@@ -99,6 +116,7 @@ export function checkSafety(list: Aircraft[], as: Airspace): SafetyResult {
     if (a.control === 'transferred' || a.approach?.locCaptured) continue;
     const missed = a.lateral.kind === 'missed' || (a.lateral.kind === 'direct' && a.lateral.thenHold);
     if (missed && a.vs > 0) continue; // climbing out on the published missed approach
+    if (a.kind === 'dep' && a.vs > 0) continue; // climbing out on the SID
     const mva = mvaAt(as, a.pos);
     if (mva !== null && a.alt < mva - 50) {
       res.msaw.push(a);
