@@ -100,6 +100,8 @@ export class Controllers {
     const w = this.w;
     const phase = ac.local!.phase;
     if (phase === 'STAND' && !w.local!.canPush(ac)) return;
+    // Tower waits until the departure has stopped at the holding point before it applies release spacing.
+    if (phase === 'TAXI' && ac.local!.owner === 'TWR') return;
     if (phase === 'AIRBORNE' && ac.alt < w.airspace.elevation + 700) return;
     if (phase === 'MISSED' && ac.alt < w.airspace.elevation + 600) return;
     if (phase === 'SHORT' || phase === 'LINED') {

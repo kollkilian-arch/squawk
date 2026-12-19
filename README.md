@@ -98,6 +98,7 @@ Run `node scripts/import-eddm-surface.mjs` to refresh from the OSM map API, or p
 ## Playing with the mouse
 
 - **Click** an aircraft or its strip to select it. Its SID or STAR transition is drawn bright, with the fix names.
+- **Taxi routes:** typing or speaking `taxi via …` draws the route on the map as it is built, one taxiway at a time. The route must still be the assigned one, and the error names it.
 - **Views** (combined modes): `1` Surface, `2` Tower, `3` Radar with an empty command line. A mini map of the radar sits in the corner of Surface and Tower. Selecting a flight only switches view when it is not visible in the current one.
 - **Right-click** an aircraft or strip for the quick-action menu: accept, level, heading, speed, direct to, hold, cleared ILS, contact Tower or Center, go around.
 - **Shift-drag** a ruler. Started on an aircraft, it shows the wind-corrected heading to fly to the end point (a fix, an aircraft or anywhere) and the time to go, and the aircraft's menu then offers "Heading … (ruler)". Rulers stay on the map and follow the aircraft. Shift-click one to remove it; Shift-right-click removes all.

@@ -240,4 +240,83 @@ describe('Apron boundaries', () => {
     until(w, ac, () => ac.onFrequency, 60);
     expect(localActions(ac).map(([cmd]) => cmd)).toContain('TO');
   });
+
+  it('lets Tower clear a departure for takeoff while it is still taxiing into the holding point', () => {
+    const w = makeWorld({ station: 'ALL', config: '26' });
+    const ac = departureToHold(w, 'DLH444');
+    command(w, ac, 'ENTRY');
+    until(w, ac, () => localActions(ac).some(([cmd]) => cmd === 'GRD'));
+    transfer(w, ac, 'GRD');
+    command(w, ac, 'TAXI');
+    until(w, ac, () => localActions(ac).some(([cmd]) => cmd === 'TWR'));
+    command(w, ac, 'TWR');
+    for (let i = 0; i < 15 && ac.local!.pending; i++) w.step();
+    expect(localActions(ac).some(([cmd]) => cmd === 'TO')).toBe(false);
+    until(w, ac, () => localActions(ac).some(([cmd]) => cmd === 'TO'), 600);
+    expect(ac.local!.phase).toBe('TAXI');
+    command(w, ac, 'TO');
+    const phases = new Set<string>();
+    for (let i = 0; i < 400 && ac.local!.phase !== 'AIRBORNE'; i++) {
+      w.step();
+      phases.add(ac.local!.phase);
+    }
+    expect(ac.local!.phase).toBe('AIRBORNE');
+    expect(phases.has('SHORT') || phases.has('HOLDING')).toBe(false);
+    expect(phases.has('ENTERING') && phases.has('ROLL')).toBe(true);
+  });
+
+  it('accepts a typed taxi route only if it is the assigned one, and names it otherwise', () => {
+    const w = makeWorld({ station: 'ALL', config: '26' });
+    const ac = departureToHold(w, 'DLH555');
+    const plan = w.local!.route(ac, 'ENTRY')!;
+    expect(plan.via.length).toBeGreaterThan(0);
+    const wrong = w.issue('ENTRY VIA ' + plan.via.slice(1).join(' '), ac.id);
+    expect(wrong.ok).toBe(false);
+    expect(wrong.error).toContain(plan.via.join(' '));
+    expect(w.issue('ENTRY VIA ' + plan.via.slice(0, -1).join(' '), ac.id).ok).toBe(false);
+    expect(w.issue('ENTRY VIA ' + plan.via.join(' '), ac.id).ok).toBe(true);
+  });
+});
+
+describe('Tower line-up', () => {
+  function queue() {
+    const w = makeWorld({ station: 'TWR', config: '26' });
+    const make = (callsign: string) => {
+      const ac = w.traffic.placeDeparture(
+        { callsign, flightId: callsign.slice(3), tele: 'Lufthansa', type: 'A320', sid: w.traffic.sidFor('EDDH')!, dest: 'EDDH', rfl: 350 },
+        0,
+        w.aircraft,
+        1013,
+      )!;
+      w.local!.enter(ac);
+      return ac;
+    };
+    const first = make('DLH601');
+    const second = make('DLH602');
+    until(w, first, () => first.onFrequency);
+    return { w, first, second };
+  }
+  it('refuses line up and wait while the runway is occupied by an aircraft lined up', () => {
+    const { w, first, second } = queue();
+    command(w, first, 'LUAW');
+    until(w, first, () => first.local!.phase === 'LINED');
+    until(w, second, () => second.onFrequency);
+    expect(w.issue('LUAW', second.id).error).toMatch(/occupied/);
+  });
+  it('allows line up and wait behind a departure that is rolling and clear of the line-up point, but not takeoff', () => {
+    const { w, first, second } = queue();
+    command(w, first, 'TO');
+    until(w, second, () => second.onFrequency, 600);
+    until(w, first, () => first.local!.phase === 'ROLL', 300);
+    // At brake release the first aircraft is still at the line-up point.
+    expect(w.issue('LUAW', second.id).ok).toBe(false);
+    let accepted = false;
+    for (let i = 0; i < 60 && first.local!.phase === 'ROLL' && !accepted; i++) {
+      w.step();
+      accepted = w.issue('LUAW', second.id).ok;
+    }
+    expect(accepted).toBe(true);
+    expect(first.local!.phase).toBe('ROLL');
+    expect(w.issue('TO', second.id).ok).toBe(false);
+  });
 });

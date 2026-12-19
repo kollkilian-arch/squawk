@@ -1,4 +1,6 @@
-import { PushToTalk, hear } from '../ui/comms/speech';
+import { PushToTalk, hear, spokenTaxi } from '../ui/comms/speech';
+import { CALLSIGN_RE } from '../sim/commands';
+import { routeUpTo, viaProgress } from '../sim/routing';
 import type { Position } from '../sim/controllers';
 import { displayUnit, frequency, localActions, nextContact, sector, type LocalStation } from '../sim/aerodrome';
 import type { Metar } from '../sim/metar';
@@ -210,6 +212,51 @@ export class Session {
     if (show) this.mini.sweep();
   }
 
+  /**
+   * Show the taxi route as it is typed or spoken: the part named so far, and where it must continue.
+   * `via` is undefined when no taxiways have been named yet, which shows the whole assigned route.
+   */
+  private previewTaxi(ac: Aircraft | undefined, word: 'TAXI' | 'ENTRY', via?: string) {
+    const plan = ac?.local && this.world.staffed(ac) ? this.world.local?.route(ac, word) : undefined;
+    if (!plan) return this.clearTaxi();
+    const progress = via === undefined ? undefined : viaProgress(plan.via, via);
+    const omitted = plan.optionalLast && plan.via.at(-1) === plan.optionalLast ? 1 : 0;
+    const done = !progress || (progress.ok && !progress.partial && progress.matched >= plan.via.length - omitted);
+    const bad = !!progress && !progress.ok;
+    const matched = progress ? progress.matched : plan.via.length;
+    const next = plan.via[matched];
+    const label = bad ? `✕ route continues ${next ?? 'to the end'}` : done ? `✓ ${plan.via.join(' ') || 'direct'}` : `next ${next}`;
+    const path = done ? plan.path : routeUpTo(plan.path, plan.via, matched);
+    for (const s of this.scopes) s.setTaxiPreview({ path, label, bad });
+  }
+
+  private clearTaxi() {
+    for (const s of this.scopes) s.setTaxiPreview(null);
+  }
+
+  private previewTyped(text: string) {
+    const tokens = text.trim().toUpperCase().split(/\s+/).filter(Boolean);
+    let ac = this.world.get(this.selectedId) ?? undefined;
+    if (tokens.length && CALLSIGN_RE.test(tokens[0])) {
+      const found = this.world.resolveCallsign(tokens[0]).ac;
+      if (found) {
+        ac = found;
+        tokens.shift();
+      }
+    }
+    const word = tokens[0];
+    if (word !== 'TAXI' && word !== 'ENTRY') return this.clearTaxi();
+    const end = tokens.findIndex((t, i) => i > 0 && ['APR', 'GRD', 'TWR', 'DEP', 'APP'].includes(t));
+    const named = tokens.slice(1, end < 0 ? undefined : end);
+    this.previewTaxi(ac, word, named.length ? named.filter((t) => t !== 'VIA').join(' ') : undefined);
+  }
+
+  private previewSpoken(text: string, selected: string | null) {
+    const taxi = spokenTaxi(text, this.world.aircraft, selected);
+    if (!taxi) return this.clearTaxi();
+    this.previewTaxi(taxi.ac, taxi.word, taxi.via);
+  }
+
   private lastUnit = '';
   private follow(ac: Aircraft | undefined, selected = false) {
     const local = this.world.local;
@@ -369,6 +416,7 @@ export class Session {
 
   private bindCommandLine(input: HTMLInputElement, err: HTMLElement, sel: HTMLElement): CommandLine {
     const line: CommandLine = { input, err, sel, history: [], idx: -1 };
+    input.addEventListener('input', () => this.previewTyped(input.value));
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
@@ -379,10 +427,12 @@ export class Session {
           line.idx = -1;
           input.value = '';
         }
+        this.clearTaxi();
       } else if (e.key === 'Escape') {
         if (this.menu.isOpen) this.menu.close();
         else if (input.value) input.value = '';
         else this.select(null);
+        this.clearTaxi();
         err.textContent = '';
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
@@ -420,9 +470,11 @@ export class Session {
           (message) => {
             line.err.textContent = message;
             $('ptt').classList.toggle('on', this.ptt.active);
+            if (!this.ptt.active) this.clearTaxi();
           },
           (text, alternatives) => {
             $('ptt').classList.remove('on');
+            this.clearTaxi();
             const { cmd, text: heard, reason } = hear([text, ...alternatives], this.world.aircraft, selected, this.world);
             if (!cmd) {
               const message = 'Not sent · “' + text + '” · ' + reason;
@@ -436,6 +488,7 @@ export class Session {
               this.log.info('Heard “' + heard + '” → ' + cmd);
             } else this.log.error('Not sent · ' + heard + ' · ' + line.err.textContent);
           },
+          (heard) => this.previewSpoken(heard, selected),
         );
       } else if (VIEW_KEYS[e.key] && this.world.local?.linked && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && $('help').hidden) {
         const line = this.lineFor(win.document) ?? this.lines[0];

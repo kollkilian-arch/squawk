@@ -99,6 +99,8 @@ export class RadarScope {
   /** Range/bearing rulers (Shift+drag), kept on the map until removed. */
   private rulers: Ruler[] = [];
   private draft: Ruler | null = null;
+  /** A taxi route being built by typing or speaking, shown while the clearance is incomplete. */
+  private taxiPreview: { path: Vec[]; label: string; bad: boolean } | null = null;
   /** Predicted path of a clearance being considered (hovering a heading or direct-to in the menu). */
   private preview: { id: string; clr: PlanClearance; path: Vec[] } | null = null;
   private drag: null | { mode: 'pan' | 'label' | 'ruler'; id?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean } = null;
@@ -647,6 +649,8 @@ export class RadarScope {
       ctx.font = '12px ui-monospace, Menlo, monospace';
     }
 
+    if (this.view !== 'radar') this.drawTaxiPreview(ctx, false);
+
     for (const p of this.plots.values()) {
       const s = this.toScreen(this.displayPosition(p));
       let col = p.control === 'assumed' ? C.assumed : p.control === 'transferred' ? C.transferred : C.incoming;
@@ -717,6 +721,7 @@ export class RadarScope {
       this.labelRects.push({ id: p.id, x: lx, y: ly, w: lw, h: lh });
     }
 
+    if (this.view !== 'radar') this.drawTaxiPreview(ctx, true);
     this.drawPreview(ctx);
     for (const r of this.rulers) this.drawRuler(ctx, r);
     if (this.draft) this.drawRuler(ctx, this.draft);
@@ -1000,6 +1005,45 @@ export class RadarScope {
   setPreview(id: string | null, clr?: PlanClearance) {
     const ac = this.world.get(id);
     this.preview = ac && clr ? { id: ac.id, clr, path: predictPath(ac, this.world, clr) } : null;
+  }
+
+  setTaxiPreview(preview: { path: Vec[]; label: string; bad: boolean } | null) {
+    this.taxiPreview = preview;
+  }
+
+  private drawTaxiPreview(ctx: CanvasRenderingContext2D, labelOnly: boolean) {
+    const pv = this.taxiPreview;
+    if (!pv || !pv.path.length) return;
+    const pts = pv.path.map((p) => this.toScreen(p));
+    const end = pts.at(-1)!;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (!labelOnly) {
+      ctx.beginPath();
+      pts.forEach((s, i) => (i ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y)));
+      ctx.strokeStyle = '#0c1824';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+      ctx.strokeStyle = '#ffd24d';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = pv.bad ? '#ff5d5d' : '#ffd24d';
+      ctx.beginPath();
+      ctx.arc(end.x, end.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (pv.label) {
+      ctx.font = '12px ui-monospace, Menlo, monospace';
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(pv.label).width + 10;
+      const x = Math.min(Math.max(4, end.x + 10), this.w - w - 4);
+      const y = Math.min(Math.max(14, end.y - 16), this.h - 14);
+      ctx.fillStyle = '#0c1824f2';
+      ctx.fillRect(x, y - 10, w, 20);
+      ctx.fillStyle = pv.bad ? '#ff8d8d' : '#ffe08a';
+      ctx.fillText(pv.label, x + 5, y);
+    }
+    ctx.restore();
   }
 
   private drawPreview(ctx: CanvasRenderingContext2D) {

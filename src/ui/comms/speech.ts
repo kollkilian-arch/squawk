@@ -304,6 +304,22 @@ function interpret(text: string, traffic: Aircraft[], selected: string | null, w
 }
 
 /**
+ * While a taxi clearance is being spoken: which flight and instruction it is, and the taxiways named so far.
+ * `via` is undefined until the controller says "via".
+ */
+export function spokenTaxi(text: string, traffic: Aircraft[], selected: string | null) {
+  const words = tidy(normalize(text));
+  const { found } = scan(words.split(' ').filter(Boolean), traffic, normalize);
+  const ac = found?.ac ?? traffic.find((a) => a.id === selected);
+  if (!ac?.local) return;
+  const rest = identification(found ? found.rest.join(' ') : words);
+  if (!/^(?:continue |resume )?taxi\b/.test(rest)) return;
+  const [head, tail] = rest.split(/ via(?= |$)/);
+  const via = tail === undefined ? undefined : tail.replace(/ (?:and )?(?:at entry|contact)\b.*$/, '').replace(/\b(?:taxiway|line|then|and)\b/g, ' ');
+  return { ac, word: /\bentry\b/.test(head) ? ('ENTRY' as const) : ('TAXI' as const), via };
+}
+
+/**
  * Interpret one transmission, trying the recogniser's alternative transcripts in order.
  * The parse is all-or-nothing: nothing is sent unless the whole transmission is understood.
  */
@@ -362,7 +378,7 @@ export class PushToTalk {
     this.releaseCurrent?.();
   }
 
-  start(status: (s: string) => void, complete: (text: string, alternatives: string[]) => void) {
+  start(status: (s: string) => void, complete: (text: string, alternatives: string[]) => void, interim?: (text: string) => void) {
     if (this.active) return;
     const browser = window as Window & { SpeechRecognition?: Factory; webkitSpeechRecognition?: Factory };
     const Speech = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
@@ -421,7 +437,9 @@ export class PushToTalk {
         .join(' ')
         .trim();
       alternatives = rankedAlternatives(finals, final);
-      status(results.map((r) => r[0].transcript).join(' '));
+      const heard = results.map((r) => r[0].transcript).join(' ');
+      status(heard);
+      interim?.(heard);
     };
     mic.onerror = (e) => {
       reset();
