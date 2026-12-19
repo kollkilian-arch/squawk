@@ -1,3 +1,6 @@
+import { drawSurface } from './surface';
+import { layout } from '../../sim/surface';
+import { airborne, groundPath, displayUnit } from '../../sim/aerodrome';
 import { flFromAlt, procLabel, trueToMag } from '../../sim/airspace';
 import { dist, type Vec } from '../../sim/geo';
 import { mmss, planToPoint, predictPath, roundMag, type PlanClearance } from '../../sim/predict';
@@ -104,6 +107,18 @@ export class RadarScope {
   /** The window this scope lives in (the main window or a pop-out). */
   readonly win: Window;
 
+  view:'surface'|'tower'|'radar'='radar';
+  setMode(view:RadarScope['view']) {
+    this.view=view;
+    if(view==='radar') this.setView({x:0,y:0},100);
+    else if (view === 'tower') {
+      const offset = this.world.local?.linked ? 5 : 2;
+      this.setView({ x: this.world.config === '26' ? offset : -offset, y: 0 }, this.world.local?.linked ? 26 : 18);
+    }
+    else this.setView({x:0,y:0},3.8);
+    this.sweep();
+  }
+
   constructor(
     canvas: HTMLCanvasElement,
     private world: World,
@@ -113,6 +128,7 @@ export class RadarScope {
     this.win = canvas.ownerDocument.defaultView ?? window;
     this.ctx = canvas.getContext('2d')!;
     new (this.win as Window & typeof globalThis).ResizeObserver(() => this.resize()).observe(canvas);
+    if(world.local) this.setMode(world.local.station==='TWR'?'tower':world.local.linked&&!world.traffic.depInterval?'radar':'surface');
     this.resize();
     if (!interactive) return;
     canvas.addEventListener('pointerdown', (e) => this.pointerDown(e));
@@ -140,7 +156,9 @@ export class RadarScope {
     if (!this.wantView) return;
     const r = this.canvas.getBoundingClientRect();
     const { center, nmAcross } = this.wantView;
-    this.cam = { x: center.x, y: center.y, scale: Math.max(1, Math.min(r.width, r.height)) / nmAcross };
+    const surface = this.view === 'surface';
+    const scale = surface ? Math.min(r.width / nmAcross, r.height / 2.35) : Math.min(r.width, r.height) / nmAcross;
+    this.cam = { x: center.x, y: center.y, scale: Math.max(1, scale) };
     this.fitted = true;
     this.mapDirty = true;
   }
@@ -184,7 +202,11 @@ export class RadarScope {
     const tl = w.transitionLevel;
     const seen = new Set<string>();
     for (const ac of w.aircraft) {
-      if (ac.done) continue;
+      if(ac.done || ac.local?.phase==='QUEUED' || ac.local?.phase==='DONE') continue;
+      if(w.local?.linked) {
+        if(this.view==='radar' && !airborne(ac))continue;
+        if(this.view==='tower' && !airborne(ac) && ac.local?.owner!=='TWR')continue;
+      } else if (ac.local && !ac.onFrequency) continue;
       seen.add(ac.id);
       const hist = this.history.get(ac.id) ?? [];
       const prev = this.plots.get(ac.id);
@@ -200,7 +222,7 @@ export class RadarScope {
         this.plots.delete(id);
         this.history.delete(id);
         this.labelOffsets.delete(id);
-        if (this.selectedId === id) this.onSelect(null);
+        if (this.selectedId === id && !w.get(id)) this.onSelect(null);
       }
     }
   }
@@ -257,6 +279,13 @@ export class RadarScope {
       });
       if (close) ctx.closePath();
     };
+
+    if (this.view!=='radar') {
+      const active = this.world.arrivalRunways.map((id) => as.runways.get(id)!);
+      drawSurface(ctx, active, as.runways, S, this.cam.scale, this.view==='tower');
+      this.mapDirty = false;
+      return;
+    }
 
     if (this.opts.showRings) {
       ctx.strokeStyle = C.rings;
@@ -525,7 +554,15 @@ export class RadarScope {
     ctx.stroke();
   }
 
-  draw(realTimeMs: number) {
+  private progress=1;
+  private displayPosition(p:Plot) {
+    const prev=this.history.get(p.id)?.[0];
+    if(!prev || !this.world.local?.linked)return p.pos;
+    return {x:prev.x+(p.pos.x-prev.x)*this.progress,y:prev.y+(p.pos.y-prev.y)*this.progress};
+  }
+
+  draw(realTimeMs: number, progress=1) {
+    this.progress=progress;
     if (this.mapDirty) this.drawMap();
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -535,10 +572,51 @@ export class RadarScope {
     ctx.textBaseline = 'top';
     const flash = Math.floor(realTimeMs / 500) % 2 === 0;
     this.labelRects = [];
-    this.drawSelectedRoute(ctx);
+    if (this.view==='radar') this.drawSelectedRoute(ctx);
+    else {
+      const ac = this.world.get(this.selectedId);
+      if (ac?.local) {
+        const path = groundPath(ac, this.world.airspace.runways.get(ac.expectedRunway)!);
+        if (path.length) {
+          ctx.save();
+          ctx.beginPath();
+          const start = this.toScreen(ac.pos);
+          ctx.moveTo(start.x, start.y);
+          for (const pos of path) {
+            const p = this.toScreen(pos);
+            ctx.lineTo(p.x, p.y);
+          }
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#59e4c3';
+          ctx.stroke();
+          ctx.restore();
+          const map = layout(this.world.airspace.runways.get(ac.expectedRunway)!, ac.type);
+          const stand = map.stands.find((s) => s.name === ac.local!.stand);
+          if (stand) {
+            let route = ac.kind === 'dep' ? [stand.name, ...stand.outbound] : [...stand.inbound, stand.name];
+            const boundary = route.indexOf(ac.local.entry ?? '');
+            if (boundary >= 0) {
+              if (ac.local.remaining && ac.local.phase !== 'ENTRY') route = route.slice(0, boundary + 1);
+              else if (ac.local.phase === 'ENTRY') route = route.slice(boundary);
+            }
+            const text = ac.callsign + '   ' + route.join(' › ');
+            ctx.fillStyle = '#0c1824f2';
+            ctx.fillRect(6, this.h - 43, ctx.measureText(text).width + 8, 20);
+            ctx.fillStyle = '#59e4c3';
+            ctx.fillText(text, 10, this.h - 39, this.w - 20);
+          }
+        }
+      }
+      ctx.fillStyle = '#0c1824f2';
+      ctx.fillRect(6, this.h - 23, 268, 20);
+      ctx.fillStyle = '#9db0bf';
+      ctx.font = '11px ui-monospace, Menlo, monospace';
+      ctx.fillText('© OpenStreetMap contributors · ODbL 1.0', 10, this.h - 19);
+      ctx.font = '12px ui-monospace, Menlo, monospace';
+    }
 
     for (const p of this.plots.values()) {
-      const s = this.toScreen(p.pos);
+      const s = this.toScreen(this.displayPosition(p));
       let col = p.control === 'assumed' ? C.assumed : p.control === 'transferred' ? C.transferred : C.incoming;
       if (p.control === 'incoming' && p.onFrequency && !flash) col = '#8a7430';
       if (p.alerts.msaw) col = C.msaw;
@@ -555,7 +633,7 @@ export class RadarScope {
       ctx.globalAlpha = 1;
 
       // Speed vector
-      if (this.opts.vectorMinutes > 0 && p.control !== 'transferred') {
+      if (this.view==='radar' && this.opts.vectorMinutes > 0 && p.control !== 'transferred') {
         const e = this.toScreen({ x: p.pos.x + p.vel.x * this.opts.vectorMinutes, y: p.pos.y + p.vel.y * this.opts.vectorMinutes });
         ctx.strokeStyle = col;
         ctx.lineWidth = 1;
@@ -594,6 +672,10 @@ export class RadarScope {
       ctx.moveTo(s.x, s.y);
       ctx.lineTo(ax, ay);
       ctx.stroke();
+      if (this.view!=='radar') {
+        ctx.fillStyle = '#0c1824f2';
+        ctx.fillRect(lx, ly, lw, lh);
+      }
       if (p.id === this.selectedId) {
         ctx.strokeStyle = C.select;
         ctx.strokeRect(lx - 1, ly - 1, lw + 2, lh + 2);
@@ -609,8 +691,13 @@ export class RadarScope {
   }
 
   private labelLines(p: Plot): string[] {
+    const ac = this.world.get(p.id);
+    if (ac?.local) {
+      const f = ac.local;
+      return [p.callsign + ' ' + (f.linked?displayUnit(ac)+' ':'')+ac.expectedRunway, [f.stand, f.phase==='ENTRY'?f.entry:f.intersection, f.pending ? f.pending + '…' : f.phase].filter(Boolean).join(' ')];
+    }
     const alert = p.alerts.los ? ' LOS' : p.alerts.stca ? ' STCA' : p.alerts.wake ? ' WAKE' : p.alerts.msaw ? ' MSAW' : '';
-    const l1 = p.callsign + alert;
+    const l1 = p.callsign + (ac&&this.world.local?.linked?' '+displayUnit(ac):'') + alert;
     const l2 = `${p.altLabel}${p.trend}${p.control === 'transferred' ? '' : ' ' + p.cfl}`;
     if (p.control === 'transferred') return [l1, l2];
     const l3 = `${p.gs} ${p.type}/${p.wtc}`;
@@ -637,7 +724,7 @@ export class RadarScope {
     let best: string | null = null;
     let bd = 10;
     for (const pl of this.plots.values()) {
-      const s = this.toScreen(pl.pos);
+      const s = this.toScreen(this.displayPosition(pl));
       const d = Math.hypot(s.x - p.x, s.y - p.y);
       if (d < bd) {
         bd = d;
@@ -744,7 +831,7 @@ export class RadarScope {
     const p = this.local(e);
     const before = this.toWorld(p);
     const f = Math.exp(-e.deltaY * 0.0015);
-    this.cam.scale = Math.min(60, Math.max(2.5, this.cam.scale * f));
+    this.cam.scale = Math.min(this.view!=='radar' ? 4200 : 60, Math.max(2.5, this.cam.scale * f));
     const after = this.toWorld(p);
     this.cam.x += before.x - after.x;
     this.cam.y += before.y - after.y;

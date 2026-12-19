@@ -1,5 +1,8 @@
+import { positions, type Position } from '../sim/controllers';
 /** Session settings, carried from the landing page to the game in the URL (shareable, e.g. play.html?seed=42). */
 export interface Settings {
+  position?: Position;
+  station?: import('../sim/aerodrome').LocalStation;
   /** Mean seconds between arrivals (0 = none). */
   arr: number;
   /** Mean seconds between departures (0 = none). */
@@ -42,9 +45,16 @@ export function readSettings(search: string): Settings {
     return v !== null && v !== '' && Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : d;
   };
   const rwy = q.get('rwy');
+  const position = positions.find((p) => p === q.get('position')?.toUpperCase());
+  const station = q.get('station')?.toUpperCase();
   const seed = q.get('seed');
   const voice = q.get('voice');
   return {
+    ...(position
+      ? { position }
+      : station === 'ALL' || station === 'APR' || station === 'DEL' || station === 'GRD' || station === 'TWR'
+        ? { station }
+        : {}),
     voice: voice === 'neural' || voice === 'browser' || voice === 'off' ? voice : defaultVoice(),
     arr: num('arr', DEFAULTS.arr),
     dep: num('dep', DEFAULTS.dep),
@@ -56,6 +66,8 @@ export function readSettings(search: string): Settings {
 
 export function settingsQuery(s: Settings): string {
   const q = new URLSearchParams({ arr: String(s.arr), dep: String(s.dep), rwy: s.rwy, wx: s.wx, voice: s.voice });
+  if (s.position) q.set('position', s.position);
+  else if (s.station) q.set('station', s.station);
   if (s.seed !== null) q.set('seed', String(s.seed));
   return q.toString();
 }

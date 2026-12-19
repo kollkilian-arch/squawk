@@ -1,12 +1,12 @@
 # SQUAWK
 
-A browser air traffic control game focused on realism. You work **Munich Approach (EDDM)**, arrivals and departures, under ICAO/EU procedures, built on data digitised from the German AIP:
+A browser air traffic control game focused on realism. Work all stations at **Munich (EDDM)** in one continuous session or practise a single position. Radar procedures are digitised from the German AIP.
 
 - Center hands you arrivals approaching the four clearance limits: **ROKIL** (NW), **LANDU** (NE), **NAPSA** (SE) and **BETOS** (SW).
 - Each arrival is on its STAR (e.g. ROKIL 1B) and flies the RNAV transition behind it onto the downwind.
 - You descend and vector it onto the ILS for 26L/26R (or 08L/08R) and keep it separated: 3 NM / 1000 ft, plus RECAT-EU wake minima on final.
 - You hand it to the Tower frequency for its runway.
-- Departures come from Tower airborne and fly their **AIP SID** (e.g. GIVMI 6S, ALG 2S) climbing to FL70. You climb them through the arrival flows and hand them to Center (`CTR`).
+- After takeoff, departures fly their **AIP SID** (e.g. GIVMI 6S, ALG 2S) climbing to FL70. You climb them through the arrival flows and hand them to Center (`CTR`).
 
 ```bash
 npm install
@@ -18,6 +18,82 @@ npm run build    # static build in dist/
 Press **F1** in the game for the command reference. Example command: `DLH4AB R170 A50 S180`, then `4AB R230 ILS26R`, then `4AB TWR` once the aircraft is established on the localizer. For a departure: `EWG1655 F150 D EVIVA`, then `EWG1655 CTR` once it is at least 15 NM out.
 
 The landing page (`index.html`) shows the live Munich weather and sets up the session: arrival and departure rates (either can be off), runway direction (from the wind, or forced 26/08), live or random weather, and an optional seed. **Start** opens the game (`play.html`) with those settings in the URL.
+
+## Continuous operations
+
+Select **All stations · Continuous** on the start page or open `play.html?station=ALL`. You work every position. Select a strip to follow the aircraft between Surface, Tower and Radar. Its station and frequency appear at the top. Each handoff keeps the same aircraft, flight plan and squawk. After the readback, allow five simulated seconds for retuning plus any radio queue before giving the next instruction.
+
+- **Departures** — Issue `CLR` at Delivery, then `APR`. Approve `PUSH`, wait for ready to taxi, then issue `ENTRY`. Transfer to `GRD` near the apron boundary and issue `TAXI`. At the holding point use `TWR`, optionally `LUAW`, then `TO`. After liftoff use `DEP`, climb the flight on its SID and hand it to `CTR`.
+- **Arrivals** — Vector from the STAR to the ILS. Issue `TWR` once established on the localizer, then `LAND` before 1 NM. After rollout and runway vacation use `GRD`, then `ENTRY`. Transfer to `APR` near the boundary and issue `TAXI` to park at the assigned stand. For a missed approach, transfer back to `APP`.
+- **Apron boundary** — The next station becomes available within 0.16 NM of the entry. Issue `TAXI` after check-in while still rolling for uninterrupted movement. Otherwise the pilot holds at the entry. Apron frequencies are selected by stand area, with one Apron handoff per flight. If no compatible bay is free, the arrival waits clear of the runway until one becomes available.
+
+## Work selected stations with AI controllers
+
+Choose **Staffed positions · AI colleagues** on the start page or use `play.html?position=TWR`. Available positions are `DEL`, `APR`, `GRD`, `TWR`, `APP`, `DEP`, `APP/DEP` and `APR/GRD/TWR`. The simulation runs ahead to the first flight for your position, up to 30 simulated minutes. Work the same clearances and transfers as in continuous mode. Only your frequencies play on the radio. Other traffic remains on the map, and the strip bay retains recent handoffs.
+
+**Apron / Ground / Tower** puts all three stations on your strip bay and radio. AI handles Delivery, Approach and Departure. Open `play.html?position=APR/GRD/TWR` to go straight to this mode. Transfer aircraft between your stations and wait for each pilot to check in. Selecting a flight switches between the surface and Tower views. Open Radar 2 to keep both visible.
+
+Rule-based controllers handle upstream and downstream flights through the same command and readback system as the player. They meter inbound traffic, fly STARs, vector onto parallel ILS approaches, manage runway releases, coordinate pushbacks and taxi queues, and check projected SID climbs against arrivals. A missed approach can return to Approach for another attempt. The simulation uses approximate timing, spacing and conflict predictions. At high traffic rates, aircraft may have to wait at their stands or queue for the runway. Radar separation penalties apply to conflicts involving your position.
+
+## Push to talk
+
+Select an aircraft or include its callsign. Leave the command line empty, hold **Space**, speak one or more compatible instructions in English for the same aircraft and release to transmit. **Esc** cancels. Allow microphone access if prompted. Typed commands still accept spaces, and **Ctrl+Space** toggles pause. The VOICE button controls pilot playback independently.
+
+| Say | Instruction |
+| --- | --- |
+| “Lufthansa one two three, cleared as filed” | `DLH123 CLR` |
+| “Contact Munich apron” | `APR` |
+| “Pushback approved” | `PUSH` |
+| “Taxi to entry” or “Continue taxi” | `ENTRY` or `TAXI` |
+| “Runway two six right, cleared for takeoff” | `TO` after a runway check |
+| “Turn left heading two seven zero” | `L270` |
+| “Climb flight level one five zero” | `FL150` |
+| “Cleared ILS approach runway zero eight left” | `ILS08L` |
+| “Contact tower” or “Cleared to land” | `TWR` or `LAND` |
+
+### Multi-instruction transmissions
+
+Give the callsign once and put any frequency change last. Use airline names or ICAO letters, individual digits and the phonetic alphabet. For example, “Speedbird four alpha bravo” addresses BAW4AB. The command line shows a suggested transmission when you select a local flight. The following examples require the matching runway, route, sector and phase.
+
+- “Lufthansa one two three, turn left heading two three zero, descend altitude five thousand feet, reduce speed to one eight zero knots, cleared ILS approach runway two six right.”
+- “Taxi to entry November four via Whiskey two, Delta one. At entry November four, contact Munich Ground one two one decimal niner eight zero.”
+- “Taxi to holding point Alpha one five runway two six right via November, Alpha one five, hold short of runway two six right.”
+- “Runway two six right, cleared for takeoff. When airborne contact Munich Radar one two three decimal niner zero five.”
+
+The simulator accepts a subset of [European radiotelephony phraseology](https://www.easa.europa.eu/sites/default/files/dfu/Easy_Access_Rules_for_Standardised_European_Rules_of_the_Air__SERA_.pdf#page=159). Spoken taxiways must match the planned clearance segment in order. Alternate taxi paths cannot be assigned by voice. A wrong runway side, stand, frequency or unrecognized clause rejects the transmission. The simulator uses a fictional Center frequency.
+
+Compatible local pairs also work as typed commands. Use `CLR APR`, `ENTRY GRD`, `TAXI TWR`, `TO DEP` outbound and `LAND GRD`, `ENTRY APR` inbound. The pilot reads back both instructions and changes frequency at the clearance limit, after liftoff or after vacating as appropriate. For an immediate transfer near an apron entry, issue the contact instruction separately.
+
+Speech uses the [browser SpeechRecognition API](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) on localhost or HTTPS. Browser support varies and the browser may send audio to its recognition service. Only recognized phrases are sent, with the same validation as typed commands. Check the radio log for the interpreted command or rejection. Keyboard and menu controls work without a microphone.
+
+## Single-position practice
+
+Select a position on the start page or use `?station=DEL`, `?station=APR`, `?station=GRD` or `?station=TWR` on the play URL. Omitting the station opens APP/DEP practice. Right-click a strip for available commands, or select a flight and type one instruction at a time. Wait for the pilot’s readback.
+
+| Position | Departures | Arrivals |
+| --- | --- | --- |
+| Delivery | `CLR` issues the filed destination, SID, runway, initial level and squawk. Transfer with `GRD`. | Departures only |
+| Apron | `PUSH`, then `ENTRY`, then transfer to `GRD`. | `TAXI` from the entry to the stand. |
+| Ground | `PUSH`, then `TAXI` when ready, then `TWR` at the holding point. | `TAXI` to the assigned stand. Use `HOLD` and `TAXI` to stop and resume either flow. |
+| Tower | Optional `LUAW` to line up, `TO` for takeoff, then `DEP` once airborne. | `LAND` before 1 NM final, then `GRD` after vacating. Use `GA` for a go-around and `APP` to transfer it. |
+
+Ground includes apron operations. Select a flight to highlight its planned taxi route and zoom in to read stand numbers. Ground reserves shared nodes during movement, including pending clearances. Tower reserves each runway independently from clearance until the departing aircraft lifts off or the arrival vacates. Local positions use these occupancy checks in place of radar separation alerts. Transfers end the flight in that session. Delivery and Ground frequencies follow [VATSIM Germany’s position list](https://vatsim-germany.org/controllers/restricted).
+
+### Munich surface data
+
+The offline [airport map](src/data/eddm/surface.json) is derived from [OpenStreetMap](https://www.openstreetmap.org/copyright) and uses the same geographic projection as the AIP runways. It includes apron polygons, terminal and hangar outlines, 603 taxiway ways and 231 parking lead-ins. Of 195 numbered positions, 183 connect to the taxiway network. The remaining 12 and the unnamed lead-ins are shown for context. Alternate positions in the same numbered bay share one reservation.
+
+### Taxi procedures and parking
+
+In standalone Ground practice only, Ground combines apron and ground control. Use `ENTRY` for a clearance as far as the apron boundary, followed by `TAXI` to continue. A single `TAXI` clears the full route. The strip shows the apron entry and runway intersection. Select the flight to see its route and zoom in for the orange and blue guidance lines.
+
+Routing follows the [VATSIM Germany apron](https://knowledgebase.vatsim-germany.org/books/sops-fir-munchen/page/apron) and [ground](https://knowledgebase.vatsim-germany.org/books/sops-fir-munchen/page/ground) procedures. On 08 operations, passenger departures use N1/N3 or S5/S7 and arrivals use N2/N4 or S6/S8. On 26 operations those flows reverse. Aircraft over the N2 wingspan limit use N1. M and T are preferred in the runway direction, N and S in the opposite direction. Turnoffs follow the [Munich HIRO arrival briefing](https://portalpasha.ru/charts/filecharts/Germany/EDDM.pdf#page=8). Each aircraft category uses one planned departure intersection and one exit per runway.
+
+[Station data](src/data/eddm/operations.json) groups aircraft by wingspan and assigns airline and equipment preferences. Terminal choices draw on [Munich Airport’s airline directory](https://www.munich-airport.com/_b/0000000000000027589260bb6718b5d0/flugplan.pdf), [Terminal 1 handling agents](https://www.munich-airport.com/abfertigungsagenten-20018329) and [2026 terminal information](https://www.munich-airport.com/_b/0000000000000044083042bb6acf43f9/2026-mediadata-advertising-munich-airport2.pdf#page=7). Turkish Airlines, for example, uses Terminal 1 despite its alliance membership. Regional flights at Terminal 2 prefer remote stands. Stand pools are simulation estimates informed by the [Munich pilot briefing](https://flightcharts.w4f.eu/Charts/EDDM/Pilot_Briefing_EDDM_EN.pdf#page=5), [IFATC gate classes](https://ifatc.org/gates?code=EDDM) and [A380 parking guidance](https://www.nextsimflight.com/airport-overview/EDDM). The simulator uses 113X, 247, 250, 317 and 318 for A380s. The map lacks an unsuffixed 224 position.
+
+Assignments exclude unavailable bays, estimated adjacent wing conflicts and stands without a compatible mapped route. A flight is skipped if its eligible stands are all occupied. The simulator does not have the airport operator’s live allocation system, closures, individual airframe clearances or performance calculations. Wingspan classes, taxi costs, pushback distances and wing clearances are approximations for gameplay.
+
+Run `node scripts/import-eddm-surface.mjs` to refresh from the OSM map API, or pass a saved map JSON file as the first argument. Review changes in connectivity and run `npm test` before using a new snapshot. See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution and licensing.
 
 ## Playing with the mouse
 

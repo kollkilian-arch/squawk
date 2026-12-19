@@ -130,7 +130,7 @@ export function aircraftMenu(
         const on = ac.approach?.runway === rwy;
         items.push({ label: `Cleared ILS ${rwy}`, hint: on ? 'cleared' : rwy === ac.expectedRunway ? 'expected' : '', current: on, action: () => issue(ac, `ILS${rwy}`) });
       }
-      items.push({ label: 'Contact Tower', hint: 'TWR', disabled: !ac.approach, action: () => issue(ac, 'TWR') });
+      items.push({ label: 'Contact Tower', hint: 'TWR', disabled: !ac.approach || (world.local?.linked && !ac.approach.locEstablished), action: () => issue(ac, 'TWR') });
       if (ac.approach) items.push({ label: 'Go around', hint: 'GA', action: () => issue(ac, 'GA') });
     } else {
       items.push({ label: '', separator: true }, { label: 'Contact Center', hint: 'CTR', action: () => issue(ac, 'CTR') });

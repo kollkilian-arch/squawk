@@ -1,3 +1,4 @@
+import { displayUnit } from '../../sim/aerodrome';
 import { procLabel } from '../../sim/airspace';
 import type { Aircraft } from '../../sim/types';
 import type { World } from '../../sim/world';
@@ -8,7 +9,7 @@ interface StripRec {
   id: string;
   section: Section;
   kind: 'arr' | 'dep';
-  outcome: '' | 'LDG' | 'XFR' | 'LEFT';
+  outcome: '' | 'PARK' | 'LDG' | 'XFR' | 'LEFT';
   finishedAt: number | null;
   alert: string;
   html: string;
@@ -74,6 +75,18 @@ export class StripBay {
     const w = this.world;
     const live = new Set<string>();
     for (const ac of w.aircraft) {
+      if (!w.local?.linked && ac.local && ac.control === 'incoming' && !ac.onFrequency) continue;
+      if (!w.staffed(ac)) {
+        const old = this.strips.get(ac.id);
+        if (old && old.finishedAt === null) {
+          old.section = 'transferred';
+          old.outcome = 'XFR';
+          old.finishedAt = w.time;
+          old.html = this.stripHtml(ac);
+          this.order = this.order.filter((id) => id !== ac.id);
+        }
+        continue;
+      }
       live.add(ac.id);
       const section: Section = ac.control === 'incoming' ? 'pending' : ac.control === 'assumed' ? 'controlled' : 'transferred';
       if (section === 'controlled' && !this.order.includes(ac.id)) this.order.push(ac.id);
@@ -85,7 +98,16 @@ export class StripBay {
       if (live.has(s.id)) continue;
       if (s.finishedAt === null) {
         s.finishedAt = w.time;
-        s.outcome = s.section !== 'transferred' ? 'LEFT' : s.kind === 'dep' ? 'XFR' : 'LDG';
+        s.outcome =
+          s.section !== 'transferred'
+            ? 'LEFT'
+            : s.kind === 'dep'
+              ? 'XFR'
+              : w.local && w.local.station !== 'TWR'
+                ? 'PARK'
+                : w.local
+                  ? 'XFR'
+                  : 'LDG';
         s.section = 'transferred';
         s.alert = '';
         this.order = this.order.filter((id) => id !== s.id);
@@ -102,21 +124,39 @@ export class StripBay {
    *   type/wake cat | procedure             | clearances    | squawk
    */
   private stripHtml(ac: Aircraft): string {
-    const cfl = ac.clearedIsFL && ac.clearedFL !== null ? `FL${String(ac.clearedFL).padStart(3, '0')}` : `A${Math.round(ac.clearedAlt / 100)}`;
+    const cfl =
+      ac.clearedIsFL && ac.clearedFL !== null ? `FL${String(ac.clearedFL).padStart(3, '0')}` : `A${Math.round(ac.clearedAlt / 100)}`;
     const clr: string[] = [];
     if (ac.assignedHeadingMag !== null) clr.push(`H${String(ac.assignedHeadingMag).padStart(3, '0')}`);
     if (ac.lateral.kind === 'direct') clr.push(`DCT ${ac.lateral.fix}`);
     if (ac.lateral.kind === 'hold') clr.push(`HOLD ${ac.lateral.fix}`);
     if (ac.assignedSpeed !== null) clr.push(`S${ac.assignedSpeed}`);
     const dep = ac.kind === 'dep';
-    const rwy = dep ? `<span class="tag">DEP</span>${ac.expectedRunway}` : ac.approach ? `<span class="tag">ILS</span>${ac.approach.runway}` : `<span class="exp">${ac.expectedRunway}</span>`;
+    const rwy = dep
+      ? `<span class="tag">DEP</span>${ac.expectedRunway}`
+      : ac.approach
+        ? `<span class="tag">ILS</span>${ac.approach.runway}`
+        : `<span class="exp">${ac.expectedRunway}</span>`;
     const place = dep ? `<span class="tag">TO</span>${ac.dest}` : `<span class="tag">FROM</span>${ac.origin}`;
     if (dep && ac.rfl !== null) clr.unshift(`<span class="tag">RFL</span>${ac.rfl}`);
-    const proc = procLabel(this.world.airspace, ac);
-    return `
+    const proc =
+      ac.local && ac.local.owner !== 'DEL'
+        ? [ac.local.entry, ac.local.intersection].filter(Boolean).join(' / ')
+        : procLabel(this.world.airspace, ac);
+    if (ac.local)
+      clr.splice(
+        0,
+        clr.length,
+        ac.local.pending ? ac.local.pending + '…' : ac.local.nextContact ? ac.local.phase + '→' + ac.local.nextContact : ac.local.phase,
+      );
+    const unit = displayUnit(ac);
+    const owner = this.world.local?.linked
+      ? `<div class="s-unit">${unit}${!ac.onFrequency && ac.control === 'incoming' ? ' …' : ''}</div>`
+      : '';
+    return `${owner}
       <div class="s-cs">${ac.callsign}</div>
       <div class="s-place">${place}</div>
-      <div class="s-cfl">${cfl}</div>
+      <div class="s-cfl">${ac.local?.stand || (ac.local && !dep ? Math.round(ac.gs) + 'KT' : cfl)}</div>
       <div class="s-rwy">${rwy}</div>
       <div class="s-type">${ac.type.icao}/${ac.type.wtc} <span class="recat">${ac.type.recat}</span></div>
       <div class="s-proc">${proc}</div>

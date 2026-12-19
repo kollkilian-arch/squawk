@@ -17,7 +17,7 @@ export interface ParseResult {
   error: string | null;
 }
 
-const CALLSIGN_RE = /^([A-Z]{3}[0-9][A-Z0-9]{0,3}|[0-9][A-Z0-9]{0,3})$/;
+export const CALLSIGN_RE = /^([A-Z]{3}[0-9][A-Z0-9]{0,3}|[0-9][A-Z0-9]{0,3})$/;
 const FIX_RE = /^[A-Z][A-Z0-9]{1,5}$/;
 
 function parseToken(tok: string, next: () => string | undefined): Command | string {

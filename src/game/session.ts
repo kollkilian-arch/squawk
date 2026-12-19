@@ -1,3 +1,6 @@
+import { PushToTalk, spokenCommand } from '../ui/comms/speech';
+import type { Position } from '../sim/controllers';
+import { displayUnit, frequency, localActions, nextContact, sector, type LocalStation } from '../sim/aerodrome';
 import type { Metar } from '../sim/metar';
 import { lowVisibility } from '../sim/metar';
 import type { PlanClearance } from '../sim/predict';
@@ -18,6 +21,8 @@ const PANE_TITLE: Record<Pane, string> = { strips: 'Flight strips', log: 'Radio'
 const FIELD_TITLE: Record<LabelField, string> = { callsign: '', level: 'Level', speed: 'Speed', lateral: 'Heading or direct' };
 
 export interface SessionOptions {
+  position?: Position;
+  station?: LocalStation;
   seed: number;
   meanInterval: number;
   depInterval?: number;
@@ -44,6 +49,7 @@ export class Session {
   private scopes: RadarScope[] = [];
   private strips: StripBay;
   private log: CommsLog;
+  private ptt = new PushToTalk();
   private voices: PilotVoices;
   private menu = new ContextMenu();
   private paused = false;
@@ -59,6 +65,8 @@ export class Session {
   constructor(opts: SessionOptions) {
     this.voices = new PilotVoices(opts.voice ?? 'browser');
     this.world = new World({
+      station: opts.station,
+      position: opts.position,
       seed: opts.seed,
       meanInterval: opts.meanInterval,
       depInterval: opts.depInterval ?? 0,
@@ -66,6 +74,13 @@ export class Session {
       metar: opts.metar ?? null,
       startUtc: opts.startUtc,
     });
+    // Populate upstream traffic before opening the position, stopping at its first handoff.
+    if (opts.position) {
+      const w = this.world;
+      while (w.time < 1800 && !w.aircraft.some((ac) => w.staffed(ac))) w.step();
+      w.score.points = 0;
+      this.last = performance.now();
+    }
     this.menu.onPreviewEnd = () => this.scopes.forEach((s) => s.setPreview(null));
     const main = new RadarScope($<HTMLCanvasElement>('scope'), this.world);
     this.wireScope(main);
@@ -78,22 +93,48 @@ export class Session {
     this.log.onSelect = select;
 
     this.world.onTransmission((tx) => {
+      const ac = this.world.get(tx.acId);
+      if (ac && !this.world.staffed(ac)) return;
       this.log.transmission(tx);
-      if (tx.from === 'PILOT' && tx.spoken && this.warp <= 2 && !this.paused) this.voices.speak(tx.callsign ?? '', tx.spoken);
+      if (!this.ptt.active && tx.from === 'PILOT' && tx.spoken && this.warp <= 2 && !this.paused)
+        this.voices.speak(tx.callsign ?? '', tx.spoken);
     });
-    this.world.onEvent((e) => this.log.event(e));
+    this.world.onEvent((e) => {
+      const ac = this.world.get(e.acId);
+      const team = opts.position?.split('/');
+      if (!ac || this.world.staffed(ac) || (e.handoff && (team?.includes(e.handoff.from) || team?.includes(e.handoff.to))))
+        this.log.event(e);
+    });
 
     this.lines.push(this.bindCommandLine($<HTMLInputElement>('cmd'), $('cmd-err'), $('sel')));
     this.bindKeys(window);
     this.bindHud();
     this.staticHud();
+    const local = this.world.local;
+    if (local) {
+      document.title = 'SQUAWK | Munich ' + (opts.position ?? local.station);
+      $('approach-help').hidden = !local.linked;
+      $('linked-help').hidden = !local.linked;
+      $('practice-help').hidden = local.linked;
+      $('view-controls').hidden = !local.linked;
+      if (local.linked) {
+        for (const view of ['surface', 'tower', 'radar'] as const) $('view-' + view).onclick = () => this.showView(view);
+        const p = opts.position;
+        this.showView(!p ? main.view : p.includes('APP') || p === 'DEP' ? 'radar' : p === 'TWR' ? 'tower' : 'surface');
+        this.follow(undefined);
+      }
+      $('local-help').hidden = false;
+      if (!local.linked) for (const id of ['vec', 'star', 'sid', 'air', 'mva', 'rings']) $('btn-' + id).hidden = true;
+      $<HTMLInputElement>('cmd').placeholder =
+        'Select a flight or enter its callsign and instructions. Right-click for actions, F1 for help.';
+    }
     this.welcome(opts);
     this.sweepAll();
 
     // The simulation runs on a timer, not on animation frames, so it keeps going while you work in a pop-out window.
     setInterval(() => this.tick(), 100);
     const frame = (t: number) => {
-      main.draw(t);
+      main.draw(t, this.progress());
       $('hud-utc').textContent = this.world.utcString();
       requestAnimationFrame(frame);
     };
@@ -106,6 +147,7 @@ export class Session {
   private welcome(opts: SessionOptions) {
     const w = this.world;
     const parts = [`Position open, information ${w.atis}.`];
+    if (opts.position) parts.push('You control ' + opts.position + '. AI covers the other stations. Only your frequencies are audible.');
     if (w.traffic.meanInterval > 0) parts.push(`Arrivals ${w.arrivalRunways.join(' and ')}.`);
     if (w.traffic.depInterval > 0) parts.push(`Departures ${w.departureRunways.join(' and ')}.`);
     if (w.metar) parts.push(`Weather from the ${w.metar.station} METAR.`);
@@ -115,6 +157,57 @@ export class Session {
   }
 
   // ------------------------------------------------------------ loop
+
+  private progress() {
+    return Math.min(1, this.acc + (this.paused ? 0 : ((performance.now() - this.last) * this.warp) / 1000));
+  }
+
+  private showView(view: RadarScope['view']) {
+    const main = this.scopes[0];
+    if (main.view !== view) main.setMode(view);
+    for (const mode of ['surface', 'tower', 'radar']) $('view-' + mode).classList.toggle('on', view === mode);
+    for (const id of ['vec', 'star', 'sid', 'air', 'mva', 'rings']) $('btn-' + id).hidden = view !== 'radar';
+  }
+
+  private lastUnit = '';
+  private follow(ac: Aircraft | undefined, selected = false) {
+    const local = this.world.local;
+    if (local) {
+      let hint = 'Select a flight or enter its callsign and instructions. Right-click for actions, F1 for help.';
+      if (ac?.local && this.world.staffed(ac)) {
+        const key = localActions(ac).find(([key]) => key !== 'GA' && key !== 'HOLD')?.[0];
+        if (ac.local.nextContact) hint = 'Automatic transfer · ' + local.instruction(ac, ac.local.nextContact).text;
+        else if (key) {
+          const next = nextContact(ac, key);
+          const parts = [local.instruction(ac, key).text];
+          if (next) parts.push(next.when, local.instruction(ac, next.to).text);
+          hint = 'Say “' + parts.filter(Boolean).join(', ') + '”';
+        } else if (!ac.onFrequency) hint = 'Wait for check-in';
+      }
+      for (const line of this.lines) line.input.placeholder = hint;
+    }
+    if (!local?.linked) return;
+    const role = this.world.controllers?.position;
+    if (role) {
+      const own = ac && this.world.staffed(ac) && ac.control !== 'transferred';
+      if (role === 'APR/GRD/TWR') {
+        const unit = own ? displayUnit(ac) : '';
+        if (unit && this.scopes.length === 1 && (selected || this.lastUnit !== unit)) this.showView(unit === 'TWR' ? 'tower' : 'surface');
+        this.lastUnit = unit;
+        $('hud-station').textContent = 'EDDM ' + (unit || role);
+      } else $('hud-station').textContent = 'EDDM ' + role;
+      $('hud-freq').textContent = own ? frequency(ac, this.world).freq : 'AI CREW';
+      return;
+    }
+    const unit = ac ? displayUnit(ac) : '';
+    if (ac && (selected || this.lastUnit !== unit)) {
+      this.showView(!ac.local ? 'radar' : unit === 'TWR' ? 'tower' : 'surface');
+    }
+    this.lastUnit = unit;
+    $('hud-station').textContent = 'EDDM ' + (unit || 'ALL');
+    $('hud-freq').textContent =
+      !ac || unit === 'PARK' ? '' : (unit === 'CTR' ? this.world.airspace.stations.center : frequency(ac, this.world)).freq;
+  }
 
   private tick() {
     const now = performance.now();
@@ -128,9 +221,10 @@ export class Session {
       this.acc -= 1;
       steps++;
     }
-    const sweep = Math.floor(this.world.time / SWEEP_S);
+    const sweep = Math.floor(this.world.time / (this.world.local ? 1 : SWEEP_S));
     if (sweep !== this.lastSweep) {
       this.lastSweep = sweep;
+      this.follow(this.world.get(this.selectedId));
       this.sweepAll();
       this.strips.update();
       this.dynamicHud();
@@ -163,6 +257,7 @@ export class Session {
     for (const s of this.scopes) s.selectedId = id;
     this.strips.setSelected(id);
     const ac = this.world.get(id);
+    this.follow(ac, true);
     if (ac && ac.control === 'incoming') this.world.assume(ac.id);
     for (const l of this.lines) {
       l.sel.textContent = ac ? ac.callsign : 'no selection';
@@ -178,7 +273,22 @@ export class Session {
     const ac = this.world.get(id);
     if (!ac) return;
     const doc = (e.target as Node).ownerDocument ?? document;
+    if (!this.world.staffed(ac)) {
+      this.menu.open(doc, e.clientX, e.clientY, ac.callsign, [{ label: 'AI · ' + displayUnit(ac), disabled: true }]);
+      return;
+    }
     const issue = (a: Aircraft, cmd: string) => this.send(`${a.callsign} ${cmd}`, doc);
+    if (ac.local) {
+      const items = localActions(ac).map(([hint, label]) => ({ hint, label, action: () => issue(ac, hint) }));
+      this.menu.open(
+        doc,
+        e.clientX,
+        e.clientY,
+        ac.callsign + ' · ' + ac.local.phase,
+        items.length ? items : [{ label: ac.local.pending ? 'Awaiting readback' : 'Wait for pilot', disabled: true }],
+      );
+      return;
+    }
     const preview = (a: Aircraft, clr: PlanClearance) => this.scopes.forEach((s) => s.setPreview(a.id, clr));
     const f = field ?? (labelField && labelField !== 'callsign' ? labelField : null);
     if (f) {
@@ -249,8 +359,42 @@ export class Session {
     const unlock = () => this.voices.unlock();
     win.addEventListener('pointerdown', unlock, true);
     win.addEventListener('keydown', unlock, true);
+    win.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') this.ptt.release();
+    });
+    win.addEventListener('blur', () => this.ptt.cancel());
+    win.addEventListener('pagehide', () => this.ptt.cancel());
     win.addEventListener('keydown', (e) => {
-      if (e.key === 'F1') {
+      if (e.key === 'Escape' && this.ptt.active) {
+        this.ptt.cancel();
+      } else if (e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && $('help').hidden) {
+        const line = this.lineFor(win.document) ?? this.lines[0];
+        if (line.input.value || this.menu.isOpen) return;
+        e.preventDefault();
+        if (e.repeat || this.ptt.active) return;
+        const selected = this.selectedId;
+        this.voices.stop();
+        this.ptt.start(
+          (message) => {
+            line.err.textContent = message;
+            $('ptt').classList.toggle('on', this.ptt.active);
+          },
+          (text) => {
+            $('ptt').classList.remove('on');
+            const cmd = spokenCommand(text, this.world.aircraft, selected, this.world);
+            if (!cmd) {
+              line.err.textContent = 'Not sent · ' + text;
+              this.log.info('Not sent · ' + text);
+              return;
+            }
+            if (this.send(cmd, win.document)) {
+              line.history.unshift(cmd);
+              line.idx = -1;
+              this.log.info('Heard “' + text + '” → ' + cmd);
+            } else this.log.error('Not sent · ' + text + ' · ' + line.err.textContent);
+          },
+        );
+      } else if (e.key === 'F1') {
         e.preventDefault();
         this.toggleHelp();
       } else if (e.code === 'Space' && e.ctrlKey) {
@@ -299,7 +443,8 @@ export class Session {
     d.body.className = 'game popout';
     const bar = d.createElement('footer');
     bar.className = 'cmdbar';
-    bar.innerHTML = '<span class="sel none">no selection</span><input autocomplete="off" spellcheck="false" placeholder="Callsign and instructions" /><span class="cmd-err"></span>';
+    bar.innerHTML =
+      '<span class="sel none">no selection</span><input autocomplete="off" spellcheck="false" placeholder="Callsign and instructions" /><span class="cmd-err"></span>';
     d.body.append(bar);
     const line = this.bindCommandLine(bar.querySelector('input')!, bar.querySelector('.cmd-err')!, bar.querySelector('.sel')!);
     this.lines.push(line);
@@ -317,7 +462,11 @@ export class Session {
       open.focus();
       return;
     }
-    const w = this.openWindow(`squawk-${pane}`, PANE_TITLE[pane], pane === 'strips' ? 'popup,width=460,height=900' : 'popup,width=560,height=700');
+    const w = this.openWindow(
+      `squawk-${pane}`,
+      PANE_TITLE[pane],
+      pane === 'strips' ? 'popup,width=460,height=900' : 'popup,width=560,height=700',
+    );
     if (!w) return;
     const el = $(`pane-${pane}`);
     w.document.body.prepend(w.document.adoptNode(el));
@@ -361,14 +510,16 @@ export class Session {
     const thr = this.world.arrivalRunways.map((id) => as.runways.get(id)!);
     const c = thr.reduce((p, r) => ({ x: p.x + r.thr.x / thr.length, y: p.y + r.thr.y / thr.length }), { x: 0, y: 0 });
     const out = thr[0].course * (Math.PI / 180);
-    scope.setView({ x: c.x - Math.sin(out) * 9, y: c.y - Math.cos(out) * 9 }, 26);
+    if (this.world.controllers?.position === 'APR/GRD/TWR') scope.setMode(this.scopes[0].view === 'tower' ? 'surface' : 'tower');
+    else if (this.world.local?.linked) scope.setMode(this.scopes[0].view === 'radar' ? 'surface' : 'radar');
+    else if (!this.world.local) scope.setView({ x: c.x - Math.sin(out) * 9, y: c.y - Math.cos(out) * 9 }, 26);
     this.wireScope(scope);
     scope.sweep();
     this.radarWindows.add(w);
     let alive = true;
     const frame = (t: number) => {
       if (!alive) return;
-      scope.draw(t);
+      scope.draw(t, this.progress());
       w.requestAnimationFrame(frame);
     };
     w.requestAnimationFrame(frame);
@@ -446,6 +597,18 @@ export class Session {
     const freqs: string[] = [];
     if (arrs) freqs.push(kv('APP', st.approach.freq));
     if (deps) freqs.push(kv('DEP N', st.departure.N.freq), kv('DEP S', st.departure.S.freq));
+    if (w.local) {
+      const code = w.local.station;
+      $('hud-station').textContent = 'EDDM ' + code;
+      freqs.length = 0;
+      if (code === 'APR') freqs.push(...Object.entries(st.apron).map(([id, a]) => kv(id, a.freq)));
+      else if (code === 'DEL') freqs.push(kv('DEL', st.delivery.freq));
+      else if (!w.local.linked)
+        for (const id of w.arrivalRunways) {
+          const r = w.airspace.runways.get(id)!;
+          freqs.push(kv(sector(r), code === 'GRD' ? st.ground[sector(r)].freq : r.tower.freq));
+        }
+    }
     $('hud-freq').innerHTML = freqs.join('');
     $('hud-atis').textContent = w.atis;
     const rwy: string[] = [];
@@ -470,17 +633,21 @@ export class Session {
   private dynamicHud() {
     const s = this.world.score;
     $('hud-score').textContent = String(s.points);
+    const radar = !this.world.local || this.world.local.linked;
     const stats: [string, number, boolean][] = [
-      ['LDG', s.landed, this.world.traffic.meanInterval > 0],
+      [['GRD', 'APR'].includes(this.world.local?.station ?? '') ? 'PARK' : 'LDG', s.landed, this.world.traffic.meanInterval > 0],
       ['DEP', s.departed, this.world.traffic.depInterval > 0],
-      ['GA', s.goArounds, true],
-      ['LOS', s.losEvents, true],
-      ['WAKE', s.wakeEvents, true],
-      ['MSAW', s.msawEvents, true],
+      ['GA', s.goArounds, radar || this.world.local?.station === 'TWR'],
+      ['LOS', s.losEvents, radar],
+      ['WAKE', s.wakeEvents, radar],
+      ['MSAW', s.msawEvents, radar],
     ];
     $('hud-stats').innerHTML = stats
       .filter(([, , on]) => on)
-      .map(([k, v]) => `<span class="stat${v && k !== 'LDG' && k !== 'DEP' ? ' bad' : ''}"><span class="k">${k}</span><span class="v">${v}</span></span>`)
+      .map(
+        ([k, v]) =>
+          `<span class="stat${v && k !== 'LDG' && k !== 'DEP' ? ' bad' : ''}"><span class="k">${k}</span><span class="v">${v}</span></span>`,
+      )
       .join('');
   }
 }

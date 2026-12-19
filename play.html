@@ -40,6 +40,11 @@
         <canvas id="scope"></canvas>
         <div class="scope-info" id="hud-wx" hidden><span class="k" id="hud-wx-k">METAR</span> <span id="hud-metar"></span></div>
         <div class="scope-tools">
+          <span id="view-controls" hidden>
+            <button id="view-surface">SURFACE</button>
+            <button id="view-tower">TOWER</button>
+            <button id="view-radar">RADAR</button>
+          </span>
           <button id="btn-tts" class="on" title="Pilot voices">VOICE</button>
           <button id="btn-vec" title="Speed vector length">VEC 1</button>
           <span class="gap"></span>
@@ -67,12 +72,36 @@
     <footer id="cmdbar">
       <span id="sel" class="sel">no selection</span>
       <input id="cmd" autocomplete="off" spellcheck="false" placeholder="Callsign and instructions, for example DLH4AB L250 A50 S210. Enter transmits, arrow up recalls, Esc clears." />
-      <span id="cmd-err"></span>
+      <span id="ptt" title="Hold Space with an empty command line. Browser speech recognition may send audio to its provider.">SPACE · TALK</span>
+      <span id="cmd-err" role="status"></span>
     </footer>
 
     <div id="help" class="overlay" hidden>
       <div class="panel">
         <h2>How to play</h2>
+        <p><b>Push to talk</b> Select a flight or say its callsign. With an empty command line, hold Space, speak compatible instructions in English for one aircraft and release to transmit. Esc cancels. Allow microphone access when prompted. Browser speech recognition may send audio to its provider.</p>
+        <p>Try “Lufthansa one two three, contact Munich ground”, “pushback approved”, “taxi to entry”, “continue taxi”, “line up and wait”, “cleared for takeoff”, “cleared to land”, “turn left heading two seven zero” or “climb flight level one five zero”.</p>
+        <p>Combine instructions in one call. Try “Lufthansa one two three, turn left heading two three zero, descend five thousand feet, reduce speed to one eight zero knots.” Give the callsign once and the frequency change last.</p>
+        <div id="local-help" hidden>
+          <p><b>Taxi and transfer</b> Say the mapped taxiways in order. For example, “Taxi to entry November four via Whiskey two, Delta one. At entry November four contact Munich Ground one two one decimal niner eight zero.” Use the entry and channel for your flight. The pilot reads back both instructions and switches at the entry.</p>
+          <p>Compatible pairs include <code>CLR APR</code>, <code>ENTRY GRD</code>, <code>TAXI TWR</code>, <code>TO DEP</code>, <code>LAND GRD</code> and <code>ENTRY APR</code>. For example, “Runway two six right, cleared to land. When vacated contact Munich Ground.”</p>
+
+          <p>Right-click a flight or strip for available actions. Select a flight or prefix one command with its callsign. Wait for the pilot’s readback before the next instruction.</p>
+          <div id="linked-help" hidden>
+            <p><b>Combined Apron / Ground / Tower</b> You work all three stations. AI covers Delivery, Approach and Departure. Select a flight to see its station and a suggested transmission. Radar 2 keeps Surface and Tower open together.</p>
+            <p><b>Continuous operations</b> In single-position mode AI works all other frequencies. Your strip bay shows your traffic and recent transfers. In All stations mode you control each flight throughout its journey. Each strip shows the controlling position. Select a flight to follow it across views. Wait for the next check-in after each transfer. Radar 2 opens the other view. At the apron boundary, issue <code>TAXI</code> after check-in while still rolling to continue without stopping. Otherwise the aircraft holds at the entry.</p>
+            <p><b>Outbound</b> Issue <code>CLR</code>, then <code>APR</code>. Approve <code>PUSH</code> and clear to <code>ENTRY</code>. Transfer to <code>GRD</code> near the boundary and use <code>TAXI</code> to continue. At the holding point issue <code>TWR</code>, then <code>TO</code>. Transfer to <code>DEP</code> after liftoff. Climb and hand to <code>CTR</code>.</p>
+            <p><b>Inbound</b> Vector to the ILS, then <code>TWR</code> once established. Issue <code>LAND</code> before 1 NM. After vacating, use <code>GRD</code>, then <code>ENTRY</code>. Transfer to <code>APR</code> near the entry and <code>TAXI</code> to the stand. After a go-around, transfer to <code>APP</code>.</p>
+          </div>
+          <div id="practice-help">
+          <p><b>APR</b> Approve <code>PUSH</code>, then <code>ENTRY</code> for departures and transfer to <code>GRD</code>. Taxi inbound flights from their entry to the stand with <code>TAXI</code>.</p>
+          <p><b>DEL</b> Issue <code>CLR</code> for the filed destination, SID, runway, initial level and squawk, then transfer to <code>GRD</code>.</p>
+          <p><b>GRD</b> Approve <code>PUSH</code>, then <code>TAXI</code> to the holding point. Transfer to <code>TWR</code> when holding short. Give arrivals <code>TAXI</code> to their assigned stand. Use <code>HOLD</code> to stop and <code>TAXI</code> to resume. Select a flight to preview its route. Use <code>ENTRY</code> instead of a full taxi clearance to stop at the apron boundary, then <code>TAXI</code> to continue. Strips show the apron entry and runway intersection. Aircraft with overlapping routes must wait until the shared section is clear.</p>
+          <p><b>TWR</b> Use <code>LUAW</code> to line up and wait or <code>TO</code> to clear for takeoff. Transfer airborne traffic to <code>DEP</code>. Give <code>LAND</code> before 1 NM final, then <code>GRD</code> once vacated. Use <code>GA</code> for a go-around and transfer to <code>APP</code>.</p>
+          </div>
+          <p>Yellow labels are incoming flights. Click to accept, drag to move a label and scroll to zoom. Zoom in for stand numbers and taxiway names. North and south share one controller. Surface data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL 1.0).</p>
+        </div>
+        <div id="approach-help">
         <p>
           You are Munich Approach. Center hands you <b>arrivals</b> on their STARs towards the four clearance limits ROKIL (northwest),
           LANDU (northeast), NAPSA (southeast) and BETOS (southwest). Each flies its RNAV transition onto the downwind and then maintains
@@ -80,7 +109,7 @@
           and hand them to Tower before 2 NM final. Missed approaches follow the published procedure to MIQ or OTT and hold there.
         </p>
         <p>
-          <b>Departures</b> (blue strips) come from Tower airborne just past the end of the runway and fly their SID climbing to FL70.
+          <b>Departures</b> (blue strips) check in with Departure after liftoff and fly their SID climbing to FL70.
           Northern exits depart from the north runway, everything else from the south runway. Climb them through the arrival flows,
           shortcut them to a SID fix and hand them to Center once they are at least 15 NM out and climbing above FL100.
         </p>
@@ -112,6 +141,7 @@
         <p>The selected aircraft's procedure is highlighted on the map. <b>Pop out</b> moves the strip bay or the radio log into its own window, and <b>RADAR 2</b> opens a second scope, for example zoomed on the finals on another screen.</p>
         <h3>Label</h3>
         <p>Callsign, then level (flight level, or A for altitude) with its trend and cleared level, then ground speed in tens of knots with type and wake category, then the current clearance. Yellow is calling you, white is yours, grey has been transferred, red is a conflict (STCA, loss of separation or wake) and orange is below the minimum vectoring altitude.</p>
+        </div>
         <p class="note">Procedures and airspace from AIP Germany (DFS), AIRAC effective 26 NOV 2026. Weather from the latest METAR when available. The MVA sectors, the Center frequency and the destination flows are simplified. Not for real-world navigation.</p>
         <button id="help-close">Close</button>
       </div>

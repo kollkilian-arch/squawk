@@ -10,6 +10,8 @@ const seed = settings.seed ?? Math.floor(Math.random() * 1e9);
 const now = new Date();
 const session = new Session({
   seed,
+  station: settings.station,
+  position: settings.position,
   meanInterval: settings.arr,
   depInterval: settings.dep,
   config,

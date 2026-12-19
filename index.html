@@ -28,11 +28,10 @@
 
     <header class="hero">
       <div class="pitch">
-        <p class="eyebrow">EDDM Munich Approach</p>
-        <h1>Work the Munich approach radar.</h1>
+        <p class="eyebrow">EDDM Munich</p>
+        <h1>Control traffic at Munich Airport.</h1>
         <p class="lede">
-          SQUAWK is an air traffic control simulator in your browser. Vector arrivals onto the ILS, climb departures out on
-          their SIDs and keep everyone separated, with procedures from the German AIP and today's weather from the live METAR.
+          SQUAWK is an air traffic control simulator in your browser. Issue IFR clearances, guide aircraft on the ground, manage both runways or work approach and departure radar with procedures from the German AIP and live METAR weather.
         </p>
         <p class="cta-row">
           <a class="btn primary" href="#setup">Open position</a>
@@ -47,6 +46,28 @@
           <code id="wx-raw">Loading the latest Munich METAR</code>
           <dl id="wx-decoded"></dl>
         </div>
+        <label>Station
+          <select id="opt-station">
+            <option value="ALL">All stations · Continuous</option>
+            <optgroup label="Staffed positions · AI colleagues">
+              <option value="AI-DEL">DEL · Delivery</option>
+              <option value="AI-APR/GRD/TWR">Apron / Ground / Tower</option>
+              <option value="AI-APR">APR · Apron</option>
+              <option value="AI-GRD">GRD · Ground</option>
+              <option value="AI-TWR">TWR · Tower</option>
+              <option value="AI-APP">APP · Approach</option>
+              <option value="AI-DEP">DEP · Departure</option>
+              <option value="AI-APP/DEP">APP / DEP · Radar</option>
+            </optgroup>
+            <optgroup label="Isolated practice">
+            <option value="">Approach / Departure</option>
+            <option value="DEL">DEL · Delivery</option>
+            <option value="APR">APR · Apron</option>
+            <option value="GRD">GRD · Ground</option>
+            <option value="TWR">TWR · Tower</option>
+            </optgroup>
+          </select>
+        </label>
         <label>Arrivals <select id="opt-arr"></select></label>
         <label>Departures <select id="opt-dep"></select></label>
         <label>Runways
@@ -108,6 +129,8 @@
 
       <section id="how" class="how">
         <h2>How to play</h2>
+        <p>Choose All stations to follow flights from gate to departure and approach to gate, work one station alongside AI controllers, or practise in isolation. Right-click a strip for the next instruction, or press F1 for the station commands.</p>
+        <h3>Approach and departure radar</h3>
         <ol>
           <li>
             <h3>Accept</h3>

@@ -4,6 +4,8 @@ const MAX_LINES = 250;
 
 /** Short tag in the sender column for game events. */
 const EVENT_TAG: Record<GameEvent['kind'], string> = {
+  parked: 'PARKED',
+  handoff: 'HANDOFF',
   landed: 'LANDED',
   departed: 'HANDOFF',
   lowHandoff: 'LOW',
@@ -49,14 +51,14 @@ export class CommsLog {
   }
 
   transmission(tx: Transmission) {
-    // The controller speaks as Approach (arrivals) or Departure (departures).
-    const station = this.world.get(tx.acId)?.kind === 'dep' ? 'DEP' : 'APP';
-    const who = tx.from === 'ATC' ? station : tx.from === 'PILOT' ? tx.callsign ?? '' : 'SYS';
-    this.add(tx.from.toLowerCase(), this.world.utcString().slice(0, 5), who, tx.text, tx.acId);
+    const station = tx.unit ?? (this.world.get(tx.acId)?.kind === 'dep' ? 'DEP' : 'APP');
+    const who = tx.from === 'ATC' ? station : tx.from === 'PILOT' ? (tx.callsign ?? '') : 'SYS';
+    const prefix=this.world.local?.linked && tx.from==='PILOT'?'['+station+'] ':'';
+    this.add(tx.from.toLowerCase(), this.world.utcString().slice(0, 5), who, prefix+tx.text, tx.acId);
   }
 
   event(e: GameEvent) {
-    const cls = e.kind === 'landed' || e.kind === 'departed' ? 'good' : e.kind === 'stca' || e.kind === 'lateContact' ? 'warn' : 'bad';
+    const cls = ['landed', 'departed', 'parked', 'handoff'].includes(e.kind) ? 'good' : e.kind === 'stca' || e.kind === 'lateContact' ? 'warn' : 'bad';
     this.add(`event ${cls}`, this.world.utcString().slice(0, 5), EVENT_TAG[e.kind], e.text, e.acId);
   }
 

@@ -42,6 +42,7 @@ export interface Alerts {
 }
 
 export interface Aircraft {
+  local?: import('./aerodrome').LocalFlight;
   id: string;
   callsign: string;
   tele: string; // telephony designator, e.g. "Lufthansa"

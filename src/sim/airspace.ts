@@ -120,7 +120,7 @@ export interface Airspace {
   elevation: number;
   magVar: number;
   transitionAltitude: number;
-  stations: { approach: Station; departure: { N: Station; S: Station }; center: Station };
+  stations: { apron: Record<string, Station>; delivery: Station; ground: { N: Station; S: Station }; approach: Station; departure: { N: Station; S: Station }; center: Station };
   runways: Map<string, RunwayEnd>;
   runwayPairs: [RunwayEnd, RunwayEnd][];
   configs: Record<string, RunwayConfig>;

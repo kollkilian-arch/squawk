@@ -66,6 +66,8 @@ export class TrafficGenerator {
     public meanInterval = 110,
     /** Mean seconds between departures (0 = no departures). */
     public depInterval = 0,
+    /** Local positions place flights at their stands or holding points and control runway use themselves. */
+    private local = false,
   ) {}
 
   /** Returns a new departure (airborne, just transferred by Tower) if one is due and the runway is free. */
@@ -124,7 +126,7 @@ export class TrafficGenerator {
   placeDeparture(spec: DepartureSpec, time: number, existing: Aircraft[], qnh: number): Aircraft | null {
     const sid = this.airspace.sids.get(spec.sid)!;
     const rwy = this.airspace.runways.get(sid.runway)!;
-    if (time - (this.lastDeparture.get(rwy.id) ?? -Infinity) < DEP_RUNWAY_GAP_S) return null;
+    if (!this.local && time - (this.lastDeparture.get(rwy.id) ?? -Infinity) < DEP_RUNWAY_GAP_S) return null;
     const der = this.airspace.runways.get(rwy.opposite)!.thr;
     const u = dirVec(rwy.course);
     const pos = { x: der.x + u.x * DEP_HANDOFF_NM, y: der.y + u.y * DEP_HANDOFF_NM };
@@ -132,7 +134,7 @@ export class TrafficGenerator {
     // Tower holds the release if anything is close above the departure end (parallel departures are independent).
     const parallelDep = (a: Aircraft) => a.kind === 'dep' && a.expectedRunway !== rwy.id && a.lateral.kind === 'route' && a.lateral.index === 0;
     const live = existing.filter((a) => !a.done && !parallelDep(a));
-    if (live.some((a) => dist(a.pos, pos) < 2 && Math.abs(a.alt - alt) < 1500)) return null;
+    if (!this.local && live.some((a) => dist(a.pos, pos) < 2 && Math.abs(a.alt - alt) < 1500)) return null;
     this.lastDeparture.set(rwy.id, time);
     const fl = this.airspace.sidInitialFL;
     return {

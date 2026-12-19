@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { readSettings, settingsQuery } from '../src/game/settings';
+import type { Aircraft } from '../src/sim/types';
+import { World } from '../src/sim/world';
+import type { LocalStation } from '../src/sim/aerodrome';
+
+function flight(station: LocalStation, kind: 'arr' | 'dep', config = '26') {
+  const w = new World({ seed: 39, station, config, meanInterval: kind === 'arr' ? 100 : 0, depInterval: kind === 'dep' ? 100 : 0 });
+  for (let i = 0; i < 100 && !w.aircraft.length; i++) w.step();
+  w.spawnEnabled = false;
+  const ac = w.aircraft[0];
+  expect(ac.kind).toBe(kind);
+  return { w, ac };
+}
+
+function wait(w: World, ac: Aircraft, phase: string) {
+  for (let i = 0; i < 600 && ac.local?.phase !== phase; i++) w.step();
+  expect(ac.local?.phase).toBe(phase);
+}
+
+function issue(w: World, ac: Aircraft, cmd: string) {
+  expect(w.issue(cmd, ac.id)).toMatchObject({ ok: true });
+  for (let i = 0; i < 30 && ac.local?.pending; i++) w.step();
+  expect(ac.local?.pending).toBeUndefined();
+}
+
+describe('Munich local stations', () => {
+  it('round-trips the selected position and ignores unknown stations', () => {
+    for (const station of ['DEL', 'GRD', 'TWR']) {
+      const settings = readSettings('?station=' + station);
+      expect(readSettings(settingsQuery(settings)).station).toBe(station);
+    }
+    expect(readSettings('?station=unknown').station).toBeUndefined();
+  });
+
+  it('Delivery clears the filed SID and squawk before releasing to Ground', () => {
+    const { w, ac } = flight('DEL', 'dep');
+    const radio: string[] = [];
+    w.onTransmission((t) => radio.push(t.text));
+    expect(w.issue('GRD', ac.id).ok).toBe(false);
+    expect(w.issue('H180', ac.id).ok).toBe(false);
+    expect(w.issue(ac.callsign + ' clr', null).ok).toBe(true);
+    expect(w.issue('CLR', ac.id).ok).toBe(false);
+    wait(w, ac, 'CLEARED');
+    expect(radio.filter((t) => t.includes(ac.squawk))).toHaveLength(2);
+    expect(radio.join(' ')).toContain(ac.dest);
+    issue(w, ac, 'GRD');
+    expect(radio.join(' ')).toContain('Munich Ground');
+    expect(w.score.departed).toBe(1);
+    expect(w.issue('GRD', ac.id).ok).toBe(false);
+  });
+
+  it('does not apply airborne departure spacing to traffic at stands', () => {
+    const w = new World({ seed: 39, station: 'GRD' });
+    for (let i = 0; i < 12; i++) w.step();
+    expect(w.aircraft.map((a) => a.local?.phase)).toEqual(['INBOUND', 'STAND']);
+  });
+
+  it('Ground can pause and resume taxi to the holding point', () => {
+    const { w, ac } = flight('GRD', 'dep');
+    expect(w.issue('TAXI', ac.id).ok).toBe(false);
+    issue(w, ac, 'PUSH');
+    wait(w, ac, 'READY');
+    issue(w, ac, 'TAXI');
+    issue(w, ac, 'HOLD');
+    const pos = { ...ac.pos };
+    for (let i = 0; i < 10; i++) w.step();
+    expect(ac.pos).toEqual(pos);
+    issue(w, ac, 'TAXI');
+    wait(w, ac, 'HOLDING');
+    issue(w, ac, 'TWR');
+    expect(w.score.departed).toBe(1);
+  });
+
+  it('Ground parks an inbound flight', () => {
+    const { w, ac } = flight('GRD', 'arr', '08');
+    issue(w, ac, 'TAXI');
+    wait(w, ac, 'DONE');
+    expect(w.score.landed).toBe(1);
+    expect(w.score.losEvents).toBe(0);
+  });
+
+  it.each(['08', '26'])('Tower clears a landing and transfers after rollout on %s', (config) => {
+    const { w, ac } = flight('TWR', 'arr', config);
+    issue(w, ac, 'LAND');
+    expect(w.issue('GRD', ac.id).ok).toBe(false);
+    wait(w, ac, 'VACATED');
+    expect(w.score.landed).toBe(1);
+    issue(w, ac, 'GRD');
+    expect(ac.control).toBe('transferred');
+  });
+
+  it('Tower sends an uncleared arrival around for Approach', () => {
+    const { w, ac } = flight('TWR', 'arr');
+    wait(w, ac, 'MISSED');
+    expect(w.score.goArounds).toBe(1);
+    issue(w, ac, 'APP');
+    expect(w.score.points).toBe(-150);
+  });
+
+  it('Tower reserves the runway during readback and transfers after liftoff', () => {
+    const { w, ac } = flight('TWR', 'dep');
+    const arrival = flight('TWR', 'arr').ac;
+    arrival.expectedRunway = ac.expectedRunway;
+    w.local!.enter(arrival);
+    while (!arrival.onFrequency && w.time < 40) w.step();
+    expect(arrival.onFrequency).toBe(true);
+    expect(w.issue('LUAW', ac.id).ok).toBe(true);
+    expect(w.issue('LAND', arrival.id).ok).toBe(false);
+    wait(w, ac, 'LINED');
+    expect(w.issue('DEP', ac.id).ok).toBe(false);
+    issue(w, ac, 'TO');
+    wait(w, ac, 'AIRBORNE');
+    issue(w, ac, 'DEP');
+    expect(w.score.departed).toBe(1);
+    issue(w, arrival, 'LAND');
+    issue(w, arrival, 'GA');
+    expect(arrival.local?.phase).toBe('MISSED');
+  });
+});

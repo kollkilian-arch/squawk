@@ -255,3 +255,16 @@ body.popout .radar-pane { display: block; min-height: 0; }
 .panel h3 { margin: 16px 0 4px; font: 600 13px var(--mono); color: #e8eef5; }
 .panel .note { color: var(--dim); font-size: 11px; }
 .panel.boot { font-family: var(--mono); color: var(--dim); }
+
+.strip:has(.s-unit) { padding-left: 52px; }
+.strip .s-unit {
+  position: absolute;
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #23384b;
+  font: bold 11px var(--mono);
+}
+#ptt { font: bold 11px var(--mono); color: var(--accent); white-space: nowrap; padding: 5px 7px; border: 1px solid var(--line); border-radius: 3px; }
+#ptt.on { background: var(--accent); color: #0b1117; }
+@media (max-width: 700px) { #ptt { display: none; } }

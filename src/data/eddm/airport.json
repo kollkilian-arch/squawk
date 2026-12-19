@@ -10,6 +10,16 @@
  "magVar": 3,
  "transitionAltitude": 5000,
  "stations": {
+  "apron": {
+   "1": { "callsign": "Munich Apron", "freq": "121.780" },
+   "2": { "callsign": "Munich Apron", "freq": "121.710" },
+   "3": { "callsign": "Munich Apron", "freq": "121.930" }
+  },
+  "delivery": { "callsign": "Munich Delivery", "freq": "121.730" },
+  "ground": {
+   "N": { "callsign": "Munich Ground", "freq": "121.980" },
+   "S": { "callsign": "Munich Ground", "freq": "121.830" }
+  },
   "approach": {
    "callsign": "Munich Arrival",
    "freq": "118.830"

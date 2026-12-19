@@ -253,7 +253,7 @@ export function initialCall(ac: Aircraft, ctx: PilotContext, atis: string): Phra
 }
 
 /** "GIVMI 6S" → "GIVMI six sierra". */
-function spokenSid(label: string): string {
+export function spokenSid(label: string): string {
   const [fix, code] = label.split(' ');
   if (!code) return spokenFix(fix);
   return `${spokenFix(fix)} ${spokenDigits(code.slice(0, -1))} ${spellChars(code.slice(-1))}`;

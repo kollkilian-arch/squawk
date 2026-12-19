@@ -26,3 +26,12 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 
 Aeronautical data (runways, procedures, frequencies) was digitised from AIP Germany published by DFS Deutsche
 Flugsicherung GmbH (BasicIFR, effective 26 NOV 2026). Simplified for a game; not for navigation.
+
+## OpenStreetMap (Munich airport surface)
+
+The database in [surface.json](src/data/eddm/surface.json) contains information from
+[OpenStreetMap](https://www.openstreetmap.org/copyright) © OpenStreetMap contributors,
+available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+The adapted database is provided under the same license. The [importer](scripts/import-eddm-surface.mjs)
+extracts airport features, indexes shared geographic coordinates and orients parking lines.
+The data is a community mapping snapshot, for simulation only.

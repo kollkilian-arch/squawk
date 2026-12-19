@@ -16,11 +16,30 @@ for (const key of ['arr', 'dep'] as const) {
 
 $<HTMLSelectElement>('opt-voice').value = defaultVoice();
 
+const station = $<HTMLSelectElement>('opt-station');
+const arrivals = $<HTMLSelectElement>('opt-arr');
+const departures = $<HTMLSelectElement>('opt-dep');
+function updateTraffic() {
+  const delivery = station.value === 'DEL';
+  const needsDep = delivery || ['AI-DEL', 'AI-DEP'].includes(station.value);
+  const needsArr = station.value === 'AI-APP';
+  if (needsArr && arrivals.value === '0') arrivals.value = String(DEFAULTS.arr);
+  arrivals.options[0].disabled = needsArr;
+  arrivals.disabled = delivery;
+  if (needsDep && departures.value === '0') departures.value = String(DEFAULTS.dep);
+  departures.options[0].disabled = needsDep;
+}
+station.addEventListener('change', updateTraffic);
+updateTraffic();
+
 $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
   e.preventDefault();
   const seed = $<HTMLInputElement>('opt-seed').value.trim();
   const s: Settings = {
-    arr: Number($<HTMLSelectElement>('opt-arr').value),
+    ...(station.value.startsWith('AI-')
+      ? { position: station.value.slice(3) as Settings['position'] }
+      : { station: (station.value || undefined) as Settings['station'] }),
+    arr: arrivals.disabled ? 0 : Number(arrivals.value),
     dep: Number($<HTMLSelectElement>('opt-dep').value),
     rwy: $<HTMLSelectElement>('opt-rwy').value as Settings['rwy'],
     wx: $<HTMLSelectElement>('opt-wx').value as Settings['wx'],
