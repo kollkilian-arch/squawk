@@ -1,4 +1,4 @@
-import { sidLabel } from '../../sim/airspace';
+import { procLabel } from '../../sim/airspace';
 import type { Aircraft } from '../../sim/types';
 import type { World } from '../../sim/world';
 
@@ -23,6 +23,8 @@ export class StripBay {
   private dragging: string | null = null;
   selectedId: string | null = null;
   onSelect: (id: string) => void = () => {};
+  /** Right-click on a strip: quick actions, like a click on the radar label. */
+  onContext: (id: string, e: MouseEvent) => void = () => {};
 
   constructor(
     private root: HTMLElement,
@@ -31,6 +33,13 @@ export class StripBay {
     root.addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('.strip');
       if (el?.dataset.id && this.world.get(el.dataset.id)) this.onSelect(el.dataset.id);
+    });
+    root.addEventListener('contextmenu', (e) => {
+      const el = (e.target as HTMLElement).closest<HTMLElement>('.strip');
+      if (!el?.dataset.id || !this.world.get(el.dataset.id)) return;
+      e.preventDefault();
+      this.onSelect(el.dataset.id);
+      this.onContext(el.dataset.id, e);
     });
     root.addEventListener('dragstart', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('.strip');
@@ -87,6 +96,11 @@ export class StripBay {
     if (!this.dragging) this.render();
   }
 
+  /**
+   * Strip layout (4 columns, 2 rows):
+   *   callsign      | origin or destination | cleared level | runway
+   *   type/wake cat | procedure             | clearances    | squawk
+   */
   private stripHtml(ac: Aircraft): string {
     const cfl = ac.clearedIsFL && ac.clearedFL !== null ? `FL${String(ac.clearedFL).padStart(3, '0')}` : `A${Math.round(ac.clearedAlt / 100)}`;
     const clr: string[] = [];
@@ -95,25 +109,27 @@ export class StripBay {
     if (ac.lateral.kind === 'hold') clr.push(`HOLD ${ac.lateral.fix}`);
     if (ac.assignedSpeed !== null) clr.push(`S${ac.assignedSpeed}`);
     const dep = ac.kind === 'dep';
-    const rwy = dep ? `DEP ${ac.expectedRunway}` : ac.approach ? `ILS ${ac.approach.runway}` : `<span class="exp">${ac.expectedRunway}</span>`;
-    const route = dep ? `${ac.dest} · ${ac.sid ? sidLabel(ac.sid) : ''}` : `${ac.origin} · ${ac.star}`;
-    if (dep && ac.rfl !== null) clr.unshift(`R${ac.rfl}`);
+    const rwy = dep ? `<span class="tag">DEP</span>${ac.expectedRunway}` : ac.approach ? `<span class="tag">ILS</span>${ac.approach.runway}` : `<span class="exp">${ac.expectedRunway}</span>`;
+    const place = dep ? `<span class="tag">TO</span>${ac.dest}` : `<span class="tag">FROM</span>${ac.origin}`;
+    if (dep && ac.rfl !== null) clr.unshift(`<span class="tag">RFL</span>${ac.rfl}`);
+    const proc = procLabel(this.world.airspace, ac);
     return `
       <div class="s-cs">${ac.callsign}</div>
-      <div class="s-type">${ac.type.icao}/${ac.type.wtc} <span class="recat">${ac.type.recat}</span></div>
-      <div class="s-sq">${ac.squawk}</div>
-      <div class="s-route">${route}</div>
+      <div class="s-place">${place}</div>
       <div class="s-cfl">${cfl}</div>
+      <div class="s-rwy">${rwy}</div>
+      <div class="s-type">${ac.type.icao}/${ac.type.wtc} <span class="recat">${ac.type.recat}</span></div>
+      <div class="s-proc">${proc}</div>
       <div class="s-clr">${clr.join(' ')}</div>
-      <div class="s-rwy">${rwy}</div>`;
+      <div class="s-sq">${ac.squawk}</div>`;
   }
 
   private render() {
     const by = (sec: Section) => [...this.strips.values()].filter((s) => s.section === sec);
     const controlled = this.order.map((id) => this.strips.get(id)).filter((s): s is StripRec => !!s);
     const transferred = by('transferred').reverse();
-    const sec = (title: string, list: StripRec[], section: Section) => `
-      <div class="bay-section"><div class="bay-title">${title} <span>${list.length}</span></div>
+    const sec = (title: string, hint: string, list: StripRec[], section: Section) => `
+      <div class="bay-section"><div class="bay-title"><span class="name">${title}</span><span class="count">${list.length}</span>${hint ? `<span class="hint">${hint}</span>` : ''}</div>
       ${list
         .map((s) => {
           const cls = ['strip', s.kind, section, s.id === this.selectedId ? 'selected' : '', s.alert, s.outcome ? 'done' : ''].join(' ');
@@ -121,7 +137,9 @@ export class StripBay {
         })
         .join('')}</div>`;
     this.root.innerHTML =
-      sec('PENDING', by('pending'), 'pending') + sec('CONTROLLED · sequence', controlled, 'controlled') + sec('TRANSFERRED', transferred, 'transferred');
+      sec('Pending', 'calling or about to call', by('pending'), 'pending') +
+      sec('Controlled', 'drag to set the sequence', controlled, 'controlled') +
+      sec('Transferred', '', transferred, 'transferred');
   }
 
   setSelected(id: string | null) {

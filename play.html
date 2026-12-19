@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SQUAWK | Munich Approach</title>
+    <meta name="theme-color" content="#0e141b" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body class="game">
+    <header id="hud">
+      <a class="hud-brand" href="./" title="Back to the start page"><img src="/icon.svg" alt="" width="20" height="20" />SQUAWK</a>
+      <div class="hud-group station">
+        <b id="hud-station">EDDM APP</b>
+        <span id="hud-freq" class="freqs"></span>
+      </div>
+      <div class="hud-group"><span class="k">UTC</span><span id="hud-utc" class="v big"></span></div>
+      <div class="hud-group"><span class="k">ATIS</span><span id="hud-atis" class="v"></span></div>
+      <div class="hud-group" id="hud-rwy"></div>
+      <div class="hud-group"><span class="k">QNH</span><span id="hud-qnh" class="v"></span></div>
+      <div class="hud-group"><span class="k">TL</span><span id="hud-tl" class="v"></span></div>
+      <div class="hud-group"><span class="k">WIND</span><span id="hud-wind" class="v"></span></div>
+      <div class="hud-spacer"></div>
+      <div class="hud-group score"><span class="k">SCORE</span><span id="hud-score" class="v big"></span></div>
+      <div class="hud-group stats" id="hud-stats"></div>
+      <div class="hud-group controls">
+        <button id="btn-pause" title="Pause (Ctrl+Space)">PAUSE</button>
+        <button data-warp="1" class="on" title="Real time">1×</button>
+        <button data-warp="2" title="Double speed">2×</button>
+        <button data-warp="4" title="Four times speed">4×</button>
+        <button id="btn-help" title="Help (F1)">HELP</button>
+      </div>
+    </header>
+
+    <main>
+      <section id="scope-wrap">
+        <canvas id="scope"></canvas>
+        <div class="scope-info" id="hud-wx" hidden><span class="k" id="hud-wx-k">METAR</span> <span id="hud-metar"></span></div>
+        <div class="scope-tools">
+          <button id="btn-tts" class="on" title="Pilot voices">VOICE</button>
+          <button id="btn-vec" title="Speed vector length">VEC 1</button>
+          <span class="gap"></span>
+          <button id="btn-sid" class="on" title="SIDs of the departure runways">SID</button>
+          <button id="btn-star" class="on" title="STARs and transitions of the arrival runways">STAR</button>
+          <button id="btn-air" class="on" title="Airspace: München CTR (class D) and TMA sectors A to E (class C)">AIRSP</button>
+          <button id="btn-mva" title="Minimum vectoring altitudes">MVA</button>
+          <button id="btn-rings" class="on" title="Range rings">RINGS</button>
+          <span class="gap"></span>
+          <button id="btn-radar2" title="Open a second radar in a new window">RADAR 2</button>
+        </div>
+      </section>
+      <aside id="side">
+        <section class="pane" id="pane-strips">
+          <header class="pane-head"><span class="pane-title">Flight strips</span><button data-pop="strips" title="Move the strip bay to its own window">Pop out</button></header>
+          <div id="strips" class="pane-body"></div>
+        </section>
+        <section class="pane" id="pane-log">
+          <header class="pane-head"><span class="pane-title">Radio</span><button data-pop="log" title="Move the radio log to its own window">Pop out</button></header>
+          <div id="log" class="pane-body"></div>
+        </section>
+      </aside>
+    </main>
+
+    <footer id="cmdbar">
+      <span id="sel" class="sel">no selection</span>
+      <input id="cmd" autocomplete="off" spellcheck="false" placeholder="Callsign and instructions, for example DLH4AB L250 A50 S210. Enter transmits, arrow up recalls, Esc clears." />
+      <span id="cmd-err"></span>
+    </footer>
+
+    <div id="help" class="overlay" hidden>
+      <div class="panel">
+        <h2>How to play</h2>
+        <p>
+          You are Munich Approach. Center hands you <b>arrivals</b> on their STARs towards the four clearance limits ROKIL (northwest),
+          LANDU (northeast), NAPSA (southeast) and BETOS (southwest). Each flies its RNAV transition onto the downwind and then maintains
+          track, expecting vectors. Descend them, turn them onto the ILS, keep them at least 3 NM apart (more behind heavies under RECAT-EU)
+          and hand them to Tower before 2 NM final. Missed approaches follow the published procedure to MIQ or OTT and hold there.
+        </p>
+        <p>
+          <b>Departures</b> (blue strips) come from Tower airborne just past the end of the runway and fly their SID climbing to FL70.
+          Northern exits depart from the north runway, everything else from the south runway. Climb them through the arrival flows,
+          shortcut them to a SID fix and hand them to Center once they are at least 15 NM out and climbing above FL100.
+        </p>
+        <table>
+          <tr><td><code>H270</code> <code>L270</code> <code>R270</code></td><td>Fly heading, turn left or turn right onto a heading (magnetic)</td></tr>
+          <tr><td><code>A50</code> <code>A4000</code></td><td>Altitude on QNH, up to the 5000 ft transition altitude</td></tr>
+          <tr><td><code>F80</code> <code>FL120</code></td><td>Flight level</td></tr>
+          <tr><td><code>S210</code> <code>S-</code></td><td>Speed, or resume normal speed</td></tr>
+          <tr><td><code>D DM425</code></td><td>Proceed direct to a fix</td></tr>
+          <tr><td><code>HOLD ROKIL</code></td><td>Hold at a fix, as published where a holding exists</td></tr>
+          <tr><td><code>ILS26R</code> <code>C26L</code></td><td>Cleared ILS approach (intercept the localizer at 30° or less)</td></tr>
+          <tr><td><code>TWR</code></td><td>Arrivals: contact Tower once established, before 2 NM final</td></tr>
+          <tr><td><code>CTR</code></td><td>Departures: contact Center</td></tr>
+          <tr><td><code>GA</code></td><td>Instruct a go-around</td></tr>
+        </table>
+        <p>Start with a callsign, either in full or its last characters (<code>4AB</code>), or select an aircraft first. Several instructions can go in one transmission: <code>4AB L230 A50 S180 ILS26R</code>.</p>
+        <h3>Mouse</h3>
+        <table>
+          <tr><td>Click a label or strip</td><td>Select it, and accept the aircraft when it is calling</td></tr>
+          <tr><td>Right-click a label, target or strip</td><td>Quick actions: level, heading, speed, direct-to, hold, approach, transfer</td></tr>
+          <tr><td>Click the level, speed or heading in a label</td><td>Open that menu directly</td></tr>
+          <tr><td>Drag a label</td><td>Move it; Alt-click rotates it around the target</td></tr>
+          <tr><td>Drag the background, wheel</td><td>Pan and zoom</td></tr>
+          <tr><td>Shift-drag</td><td>Range and bearing line</td></tr>
+          <tr><td>Drag strips</td><td>Set your landing sequence</td></tr>
+        </table>
+        <p>The selected aircraft's procedure is highlighted on the map. <b>Pop out</b> moves the strip bay or the radio log into its own window, and <b>RADAR 2</b> opens a second scope, for example zoomed on the finals on another screen.</p>
+        <h3>Label</h3>
+        <p>Callsign, then level (flight level, or A for altitude) with its trend and cleared level, then ground speed in tens of knots with type and wake category, then the current clearance. Yellow is calling you, white is yours, grey has been transferred, red is a conflict (STCA, loss of separation or wake) and orange is below the minimum vectoring altitude.</p>
+        <p class="note">Procedures and airspace from AIP Germany (DFS), AIRAC effective 26 NOV 2026. Weather from the latest METAR when available. The MVA sectors, the Center frequency and the destination flows are simplified. Not for real-world navigation.</p>
+        <button id="help-close">Close</button>
+      </div>
+    </div>
+
+    <div id="boot" class="overlay"><div class="panel boot">Opening position</div></div>
+
+    <script type="module" src="/src/play.ts"></script>
+  </body>
+</html>

@@ -3,6 +3,9 @@ name: Deploy to Firebase Hosting
 on:
   push:
     branches: [main]
+  # METARs for EDDM are issued at :20 and :50; redeploy shortly after so the game's live weather stays current.
+  schedule:
+    - cron: '27,57 * * * *'
   workflow_dispatch:
 
 concurrency:
@@ -22,6 +25,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+      - run: npm run metar
       - run: npm run build
       - uses: FirebaseExtended/action-hosting-deploy@v0.12.0
         with:

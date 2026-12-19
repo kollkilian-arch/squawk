@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { flFromAlt } from '../src/sim/airspace';
-import { angleDiff, dist } from '../src/sim/geo';
+import airport from '../src/data/eddm/airport.json';
+import { flFromAlt, loadAirspace, starLabel } from '../src/sim/airspace';
+import { angleDiff, dist, pointInPolygon } from '../src/sim/geo';
 import { World } from '../src/sim/world';
 import { makeAircraft, makeWorld } from './helpers';
 
@@ -48,8 +49,8 @@ describe('EDDM AIP data', () => {
           const tr = w.airspace.transitions.get(a.star)!;
           expect(tr.config).toBe(config);
           const ent = w.airspace.entries.get(tr.entry)!;
-          expect(a.clearedFL).toBe(ent.crossMaxFL);
-          expect(Math.round(flFromAlt(a.alt, w.qnh))).toBeGreaterThan(ent.crossMaxFL);
+          expect(a.clearedFL).toBe(tr.crossMaxFL ?? ent.crossMaxFL);
+          expect(Math.round(flFromAlt(a.alt, w.qnh))).toBeGreaterThan(tr.crossMaxFL ?? ent.crossMaxFL);
         }
       }
       expect(seen.size).toBeGreaterThan(10);
@@ -85,5 +86,23 @@ describe('EDDM AIP data', () => {
     expect(ac.lateral.kind === 'hold' && ac.lateral.fix).toBe('MIQ');
     expect(ac.lateral.kind === 'hold' && ac.lateral.inbound).toBeCloseTo(83, 0); // 080° M + 3° E
     expect(ac.clearedAlt).toBe(5000);
+  });
+  it('publishes per-direction STARs with their crossing restrictions (AD 2 EDDM 3-1-2 / 3-1-4)', () => {
+    const as = loadAirspace(airport);
+    expect(as.transitions.get('ROKIL26')!.star).toBe('ROKIL1B');
+    expect(as.transitions.get('ROKIL26')!.crossMaxFL).toBe(130);
+    expect(as.transitions.get('ROKIL08')!.crossMaxFL).toBe(100);
+    expect(as.transitions.get('LANDU08')!.maxIas).toBe(280);
+    expect(starLabel(as, 'NAPSA08')).toBe('NAPSA 4A');
+    for (const t of as.transitions.values()) expect(as.fixes.has(t.starTo!)).toBe(true);
+  });
+
+  it('includes the München CTR and TMA sectors around the airport', () => {
+    const as = loadAirspace(airport);
+    const ctr = as.airspaces.find((a) => a.kind === 'CTR')!;
+    expect(pointInPolygon({ x: 0, y: 0 }, ctr.poly)).toBe(true);
+    const tmaA = as.airspaces.find((a) => a.name === 'TMA A')!;
+    expect(pointInPolygon({ x: 0, y: 0 }, tmaA.poly)).toBe(true);
+    expect(as.airspaces.filter((a) => a.kind === 'TMA')).toHaveLength(5);
   });
 });

@@ -1,3 +1,4 @@
+import type { Aircraft } from './types';
 import { bearing, makeProjection, norm360, pointInPolygon, type LatLon, type Vec } from './geo';
 
 export interface Station {
@@ -50,6 +51,12 @@ export interface Transition {
   entry: string;
   runway: string;
   fixes: string[];
+  /** Published STAR of this runway direction that leads to the clearance limit, e.g. ROKIL1B (ends at the holding starTo). */
+  star?: string;
+  starTo?: string;
+  /** Crossing restriction at the clearance limit for this runway direction (overrides the entry's default). */
+  crossMaxFL?: number;
+  maxIas?: number;
 }
 
 export interface SidLeg {
@@ -71,9 +78,35 @@ export interface Sid {
   legs: SidLeg[];
 }
 
+/** A published airspace volume (AIP ENR 2.1 / AD 2.17 / ENR 5.1), drawn on the radar map. */
+export interface AirspaceVolume {
+  name: string;
+  /** CTR, TMA (with its class), restricted/danger area, or a neighbouring aerodrome's CTR. */
+  kind: 'CTR' | 'TMA' | 'R' | 'D' | 'TMZ' | 'RMZ';
+  cls: string | null;
+  /** As published, e.g. "GND", "1500 ft MSL", "FL100". */
+  lower: string;
+  upper: string;
+  poly: Vec[];
+  /** Where the label goes (top-left of its text block). */
+  label?: Vec;
+}
+
 export interface RunwayConfig {
   arrivals: string[];
   departures: { north: string; south: string };
+}
+
+/** STAR designator of an arrival's transition as printed on the chart, e.g. "ROKIL 1B"; falls back to the transition name. */
+export function starLabel(as: Airspace, transition: string): string {
+  const t = as.transitions.get(transition);
+  return t?.star ? sidLabel(t.star) : transition;
+}
+
+/** Procedure an aircraft is cleared on, as shown on strips and labels: its SID, or the STAR of its transition. */
+export function procLabel(as: Airspace, ac: Aircraft): string {
+  if (ac.kind === 'dep') return ac.sid ? sidLabel(ac.sid) : '';
+  return starLabel(as, ac.star);
 }
 
 /** "GIVMI6S" → "GIVMI 6S" (as printed on the chart). */
@@ -100,7 +133,7 @@ export interface Airspace {
   sids: Map<string, Sid>;
   /** Initial climb of all SIDs (FL). */
   sidInitialFL: number;
-  tma: Vec[];
+  airspaces: AirspaceVolume[];
   mva: { alt: number; poly: Vec[] }[];
 }
 
@@ -129,7 +162,7 @@ interface AirportJson {
   transitions: Record<string, Omit<Transition, 'name'>>;
   sids: Record<string, Omit<Sid, 'name'>>;
   sidInitialFL: number;
-  tma: [number, number][];
+  airspaces?: (Omit<AirspaceVolume, 'poly' | 'label'> & { poly: [number, number][]; label?: [number, number] })[];
   mva: { alt: number; poly: [number, number][] }[];
 }
 
@@ -165,6 +198,7 @@ export function loadAirspace(json: unknown): Airspace {
   const transitions = new Map<string, Transition>();
   for (const [name, t] of Object.entries(j.transitions)) {
     t.fixes.forEach((f) => check(f, name));
+    if (t.starTo) check(t.starTo, name);
     transitions.set(name, { name, ...t });
   }
   const sids = new Map<string, Sid>();
@@ -194,7 +228,12 @@ export function loadAirspace(json: unknown): Airspace {
     transitions,
     sids,
     sidInitialFL: j.sidInitialFL ?? 70,
-    tma: j.tma.map(toVec),
+    // Airspace polygons are published as lat/lon vertices.
+    airspaces: (j.airspaces ?? []).map((a) => ({
+      ...a,
+      poly: a.poly.map(([lat, lon]) => proj({ lat, lon })),
+      label: a.label ? proj({ lat: a.label[0], lon: a.label[1] }) : undefined,
+    })),
     mva: j.mva.map((m) => ({ alt: m.alt, poly: m.poly.map(toVec) })),
   };
 }

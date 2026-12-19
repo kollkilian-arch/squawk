@@ -3,3 +3,4 @@ dist
 .DS_Store
 .firebase
 firebase-debug.log
+public/weather/

@@ -1,0 +1,16 @@
+:root {
+  --bg: #0e141b;
+  --panel: #18212c;
+  --panel2: #1e2935;
+  --line: #2a3644;
+  --text: #c9d4df;
+  --dim: #7b8a99;
+  --accent: #4fc3f7;
+  --warn: #ff9f40;
+  --bad: #ff4d4d;
+  --good: #6fd58a;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+* { box-sizing: border-box; }

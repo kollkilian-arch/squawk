@@ -3,108 +3,137 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SQUAWK · Munich Approach</title>
-    <link rel="stylesheet" href="/src/style.css" />
+    <title>SQUAWK | Munich Approach ATC simulator</title>
+    <meta name="description" content="Air traffic control in your browser: work Munich Approach with real AIP procedures, live METAR weather and ICAO phraseology." />
+    <meta name="theme-color" content="#0e141b" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:title" content="SQUAWK | Munich Approach ATC simulator" />
+    <meta property="og:description" content="Vector arrivals onto the ILS, climb departures out on their SIDs and keep everyone separated." />
+    <meta property="og:image" content="/icon-512.png" />
   </head>
-  <body>
-    <header id="hud">
-      <div class="hud-group station"><b id="hud-station">EDDM ARR</b> <span id="hud-freq"></span></div>
-      <div class="hud-group"><span class="k">UTC</span> <span id="hud-utc" class="v big"></span></div>
-      <div class="hud-group"><span class="k">ATIS</span> <span id="hud-atis" class="v"></span></div>
-      <div class="hud-group"><span class="k">RWY</span> <span id="hud-rwy" class="v"></span></div>
-      <div class="hud-group"><span class="k">QNH</span> <span id="hud-qnh" class="v"></span></div>
-      <div class="hud-group"><span class="k">TL</span> <span id="hud-tl" class="v"></span></div>
-      <div class="hud-group"><span class="k">WIND</span> <span id="hud-wind" class="v"></span></div>
-      <div class="hud-spacer"></div>
-      <div class="hud-group score"><span class="k">SCORE</span> <span id="hud-score" class="v big"></span> <span id="hud-stats" class="sub"></span></div>
-      <div class="hud-group controls">
-        <button id="btn-pause" title="Pause (Ctrl+Space)">⏸</button>
-        <button data-warp="1" class="on">1×</button>
-        <button data-warp="2">2×</button>
-        <button data-warp="4">4×</button>
+  <body class="landing">
+    <div class="demo" aria-hidden="true"><canvas id="demo"></canvas></div>
+
+    <nav class="top">
+      <a class="brand" href="./"><img src="/icon.svg" alt="" width="28" height="28" /> SQUAWK</a>
+      <div class="links">
+        <a href="#features">Features</a>
+        <a href="#how">How to play</a>
+        <a href="#data">Data</a>
+        <a href="https://github.com/kollkilian-arch/squawk" rel="noopener">GitHub</a>
       </div>
-      <div class="hud-group controls">
-        <button id="btn-tts" class="on" title="Pilot voices">VOICE</button>
-        <button id="btn-vec" title="Speed vector length">VEC 1</button>
-        <button id="btn-sid" class="on" title="SIDs of the departure runways">SID</button>
-        <button id="btn-mva" title="Minimum vectoring altitudes">MVA</button>
-        <button id="btn-rings" class="on" title="Range rings">RINGS</button>
-        <button id="btn-help" title="Help (F1)">?</button>
+    </nav>
+
+    <header class="hero">
+      <div class="pitch">
+        <p class="eyebrow">EDDM Munich Approach</p>
+        <h1>Work the Munich approach radar.</h1>
+        <p class="lede">
+          SQUAWK is an air traffic control simulator in your browser. Vector arrivals onto the ILS, climb departures out on
+          their SIDs and keep everyone separated, with procedures from the German AIP and today's weather from the live METAR.
+        </p>
+        <p class="cta-row">
+          <a class="btn primary" href="#setup">Open position</a>
+          <a class="btn" href="#how">How to play</a>
+        </p>
       </div>
+
+      <form id="setup" class="setup" autocomplete="off">
+        <h2>Open position</h2>
+        <div id="wx" class="wx" aria-live="polite">
+          <div class="wx-head"><span class="k">Live weather</span><span id="wx-age" class="age"></span></div>
+          <code id="wx-raw">Loading the latest Munich METAR</code>
+          <dl id="wx-decoded"></dl>
+        </div>
+        <label>Arrivals <select id="opt-arr"></select></label>
+        <label>Departures <select id="opt-dep"></select></label>
+        <label>Runways
+          <select id="opt-rwy">
+            <option value="auto">From the wind</option>
+            <option value="26">26L and 26R (westerly)</option>
+            <option value="08">08L and 08R (easterly)</option>
+          </select>
+        </label>
+        <label>Weather
+          <select id="opt-wx">
+            <option value="live">Live METAR</option>
+            <option value="random">Generated</option>
+          </select>
+        </label>
+        <label>Seed <input id="opt-seed" type="text" inputmode="numeric" pattern="\d*" placeholder="random" /></label>
+        <button type="submit" class="btn primary wide">Open position</button>
+        <p class="hint">Opens the radar. Press F1 in the game for the command reference.</p>
+      </form>
     </header>
 
     <main>
-      <section id="scope-wrap">
-        <canvas id="scope"></canvas>
+      <section id="features" class="features">
+        <h2>Built like the real position</h2>
+        <div class="grid">
+          <article>
+            <h3>Real procedures</h3>
+            <p>STARs, RNAV transitions, continuous descent arrivals, holds, ILS approaches, missed approaches and 62 SIDs, digitised from AIP Germany for the current AIRAC cycle.</p>
+          </article>
+          <article>
+            <h3>A radar that behaves like one</h3>
+            <p>A four-second sweep, history trails, EU-style labels, short-term conflict and minimum safe altitude alerts, the München CTR and the TMA sectors from the AIP.</p>
+          </article>
+          <article>
+            <h3>Live weather</h3>
+            <p>Wind and QNH come from the current Munich METAR, and the runway direction follows the wind: westerly means 26, easterly means 08.</p>
+          </article>
+          <article>
+            <h3>ICAO phraseology</h3>
+            <p>Type a clearance and hear the pilot read it back. Pilots call in, ask again if you ignore them and say "unable" when you ask too much.</p>
+          </article>
+          <article>
+            <h3>Electronic strips on any screen</h3>
+            <p>Pending, controlled and transferred bays. Drag strips into your landing sequence and pop the strip bay, the radio log or a second radar out onto another monitor.</p>
+          </article>
+          <article>
+            <h3>Scored like a shift</h3>
+            <p>Landings and clean handoffs earn points. Losses of separation, wake infringements, go-arounds and missed handoffs cost them.</p>
+          </article>
+        </div>
       </section>
-      <aside id="side">
-        <div id="strips"></div>
-        <div id="log"></div>
-      </aside>
+
+      <section id="how" class="how">
+        <h2>How to play</h2>
+        <ol>
+          <li>
+            <h3>Accept</h3>
+            <p>When a pilot calls in, click the flashing label. Arrivals come from four clearance limits, departures straight off the runway.</p>
+          </li>
+          <li>
+            <h3>Instruct</h3>
+            <p>Type instructions such as <code>DLH4AB L250 A50 S210</code> or right-click a label for quick actions: levels, headings, speeds, direct-to and approach clearances.</p>
+          </li>
+          <li>
+            <h3>Hand off</h3>
+            <p>Arrivals go to Tower once established on the localizer with <code>TWR</code>. Departures go to Center with <code>CTR</code> once they are climbing and clear of the arrivals.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section id="data" class="data">
+        <h2>Where the data comes from</h2>
+        <p>
+          Runways, procedures, waypoints and airspace come from <a href="https://aip.dfs.de/BasicIFR/" rel="noopener">AIP Germany</a>
+          published by DFS Deutsche Flugsicherung. Waypoint coordinates were cross-checked against
+          <a href="https://github.com/openscope/openscope" rel="noopener">openscope</a> (MIT licence). Weather is the latest METAR from
+          <a href="https://aviationweather.gov/" rel="noopener">aviationweather.gov</a>, refreshed every 30 minutes.
+        </p>
+        <p class="warn">Simplified for a game. Not for real-world navigation.</p>
+      </section>
     </main>
 
-    <footer id="cmdbar">
-      <span id="sel" class="sel">—</span>
-      <input id="cmd" autocomplete="off" spellcheck="false" placeholder="e.g.  DLH4AB L250 A50 S210   ·   ILS26R TWR   ·   D DM425   (Enter to transmit, ↑ history, Esc clear)" />
-      <span id="cmd-err"></span>
+    <footer class="bottom">
+      <span>SQUAWK</span>
+      <a href="https://github.com/kollkilian-arch/squawk" rel="noopener">Source on GitHub</a>
     </footer>
 
-    <div id="help" class="overlay" hidden>
-      <div class="panel">
-        <h2>SQUAWK · Munich Approach · how to play</h2>
-        <p>Center hands you arrivals approaching the four clearance limits <b>ROKIL</b> (NW) and <b>LANDU</b> (NE), usually for the north runway (26R/08L), and <b>NAPSA</b> (SE) and <b>BETOS</b> (SW), usually for the south runway (26L/08R). Each flies its RNAV transition onto the downwind (e.g. ROKIL26 → DM421 → DM422…DM429) and then maintains track, expecting vectors. Accept them by clicking the flashing label. Descend them (5000 ft is the published intercept altitude at the FAF) and turn them in from the downwind onto the ILS. Sequence them at least 3 NM apart, more behind heavies (RECAT-EU), and hand them to Tower (north 118.705 / south 120.505) before 2 NM final. Missed approaches follow the published procedure to MIQ or OTT and hold there.</p>
-        <p><b>Departures</b> (blue strips): Tower transfers them airborne just past the departure end. North and north-east exits (GIVMI, INPUD, EVIVA, ANKER, AKINI) depart from the north runway (26R/08L), all others from the south runway (26L/08R). They call Munich Radar (north 123.905 / south 127.955) and fly the RNAV track of their AIP SID (e.g. GIVMI 6S: DM052 → DM055 → GIVMI) climbing to FL70, the initial climb of every EDDM SID. Climb them above the arrival traffic (FL100+, towards their requested level R…), shortcut them with <code>D</code> to a SID fix, and hand them to Center with <code>CTR</code> once at least 15 NM out. Handing one over still level at FL70 costs points; letting one leave without a handoff costs more.</p>
-        <table>
-          <tr><td><code>H270</code> <code>L270</code> <code>R270</code></td><td>fly heading / turn left / turn right (magnetic)</td></tr>
-          <tr><td><code>A50</code> <code>A4000</code></td><td>altitude 5000 / 4000 ft on QNH (at or below transition altitude 5000 ft)</td></tr>
-          <tr><td><code>F80</code> <code>FL120</code></td><td>flight level</td></tr>
-          <tr><td><code>S210</code> <code>S-</code></td><td>speed / resume normal speed</td></tr>
-          <tr><td><code>D DM425</code></td><td>proceed direct to a fix</td></tr>
-          <tr><td><code>HOLD ROKIL</code></td><td>hold at a fix: published pattern at ROKIL/LANDU/NAPSA/BETOS/MIQ/OTT, otherwise right-hand, 1 min legs</td></tr>
-          <tr><td><code>ILS26R</code> <code>C26L</code></td><td>cleared ILS approach (needs an intercept heading ≤ 30–45°)</td></tr>
-          <tr><td><code>TWR</code></td><td>arrivals: contact Tower (do it once established, before 2 NM final)</td></tr>
-          <tr><td><code>CTR</code></td><td>departures: contact Center (at least 15 NM from the airport, ideally climbing above FL100)</td></tr>
-          <tr><td><code>GA</code></td><td>instruct go-around</td></tr>
-        </table>
-        <p>Start with a callsign (full or the end of it, e.g. <code>4AB</code>) or click a label/strip to select first. Combine: <code>4AB L230 A50 S180 ILS26R</code>.</p>
-        <p><b>Mouse:</b> click label = select / accept · drag label = move it · right-click label = rotate it · drag background = pan · wheel = zoom · Shift+drag = range/bearing line · drag strips to set your landing sequence. SID button = show/hide the SIDs.</p>
-        <p><b>Label:</b> callsign · level (FL or A=altitude) + trend + cleared level · ground speed (tens of kt) type/wake · assigned instructions. Yellow = incoming, white = yours, grey = with Tower, red = conflict (STCA/LoS/wake), orange = below MVA.</p>
-        <p class="note">Procedures digitised from AIP Germany (DFS), AIRAC effective 26 NOV 2026: runways, RNAV transitions, holds, ILS and missed approaches, SIDs (GPS/FMS RNAV overlay tracks, speed limits, initial climb FL70). The Center frequency, destination-to-exit flows and runway allocation rules are simplified. The TMA boundary and MVA sectors are approximations. Simplified game data, not for real-world navigation.</p>
-        <button id="help-close">Close</button>
-      </div>
-    </div>
-
-    <div id="start" class="overlay">
-      <div class="panel">
-        <h1>SQUAWK</h1>
-        <p class="sub">Munich Approach (EDDM) · ICAO / EU procedures · AIP data</p>
-        <label>Arrivals
-          <select id="opt-traffic">
-            <option value="160">Light (~22/h)</option>
-            <option value="110" selected>Medium (~33/h)</option>
-            <option value="75">Busy (~48/h)</option>
-          </select>
-        </label>
-        <label>Departures
-          <select id="opt-deps">
-            <option value="0">None (arrivals only)</option>
-            <option value="150">Light (~24/h)</option>
-            <option value="100" selected>Medium (~36/h)</option>
-            <option value="70">Busy (~51/h)</option>
-          </select>
-        </label>
-        <label>Runway configuration
-          <select id="opt-config">
-            <option value="26" selected>26L / 26R (westerly wind)</option>
-            <option value="08">08L / 08R (easterly wind)</option>
-          </select>
-        </label>
-        <label>Seed <input id="opt-seed" type="number" value="" placeholder="random" /></label>
-        <button id="start-btn">Open position</button>
-        <p class="note">Press F1 or "?" for commands. Voice readbacks use your browser's speech synthesis.</p>
-      </div>
-    </div>
-
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/landing.ts"></script>
   </body>
 </html>

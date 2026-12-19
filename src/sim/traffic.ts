@@ -178,7 +178,7 @@ export class TrafficGenerator {
 
   /** Returns a new arrival if one is due and can be placed without conflict. */
   maybeSpawn(time: number, existing: Aircraft[], qnh: number): Aircraft | null {
-    if (time < this.nextSpawn) return null;
+    if (this.meanInterval <= 0 || time < this.nextSpawn) return null;
     const spec = this.randomSpec(existing);
     const ac = spec ? this.place(spec, time, existing, qnh) : null;
     this.nextSpawn = time + (ac ? this.rng.range(0.6, 1.4) * this.meanInterval : 20);
@@ -199,13 +199,14 @@ export class TrafficGenerator {
       type: this.rng.pick(airline.types),
       origin,
       star,
-      fl: this.airspace.entries.get(entry)!.crossMaxFL + this.rng.pick([10, 20, 30]),
+      fl: (this.airspace.transitions.get(star)!.crossMaxFL ?? this.airspace.entries.get(entry)!.crossMaxFL) + this.rng.pick([10, 20, 30]),
     };
   }
 
   place(spec: SpawnSpec, time: number, existing: Aircraft[], qnh: number): Aircraft | null {
     const tr = this.airspace.transitions.get(spec.star)!;
-    const ent = this.airspace.entries.get(tr.entry)!;
+    const base = this.airspace.entries.get(tr.entry)!;
+    const ent = { ...base, crossMaxFL: tr.crossMaxFL ?? base.crossMaxFL, maxIas: tr.maxIas ?? base.maxIas };
     const limit = this.airspace.fixes.get(tr.entry)!;
     const hdg = norm360(ent.inbound + this.airspace.magVar); // inbound course, true
     const back = dirVec(hdg + 180);

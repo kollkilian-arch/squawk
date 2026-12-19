@@ -1,4 +1,4 @@
-import { flFromAlt, sidLabel, trueToMag } from '../../sim/airspace';
+import { flFromAlt, procLabel, trueToMag } from '../../sim/airspace';
 import type { Vec } from '../../sim/geo';
 import type { Aircraft, ControlState, Alerts } from '../../sim/types';
 import type { World } from '../../sim/world';
@@ -21,9 +21,18 @@ interface Plot {
   alerts: Alerts;
 }
 
+/** Which part of a label was clicked: opens that field's menu directly. */
+export type LabelField = 'callsign' | 'level' | 'speed' | 'lateral';
+
 const C = {
   bg: '#141c26',
   tma: '#2c3a4a',
+  ctr: '#3b4f66',
+  restricted: '#4a2f36',
+  restrictedText: '#7a5560',
+  airspaceText: '#4d6278',
+  route: '#4fc3f7',
+  routeText: '#9fdcf7',
   mva: '#3a3422',
   mvaText: '#6b5f3a',
   rings: '#1f2a37',
@@ -51,6 +60,8 @@ export interface ScopeOptions {
   showMva: boolean;
   showRings: boolean;
   showSids: boolean;
+  showStars: boolean;
+  showAirspace: boolean;
 }
 
 export class RadarScope {
@@ -68,17 +79,26 @@ export class RadarScope {
   private dpr = 1;
   private fitted = false;
   selectedId: string | null = null;
-  opts: ScopeOptions = { vectorMinutes: 1, showMva: false, showRings: true, showSids: true };
+  opts: ScopeOptions = { vectorMinutes: 1, showMva: false, showRings: true, showSids: true, showStars: true, showAirspace: true };
   onSelect: (id: string | null) => void = () => {};
+  /** Right-click on a target or label (field = the label line under the cursor). */
+  onContext: (id: string, field: LabelField | null, e: MouseEvent) => void = () => {};
+  /** Left-click on the level, speed or clearance line of a selected label. */
+  onField: (id: string, field: LabelField, e: MouseEvent) => void = () => {};
+  /** The window this scope lives in (the main window or a pop-out). */
+  readonly win: Window;
 
   constructor(
     canvas: HTMLCanvasElement,
     private world: World,
+    { interactive = true }: { interactive?: boolean } = {},
   ) {
     this.canvas = canvas;
+    this.win = canvas.ownerDocument.defaultView ?? window;
     this.ctx = canvas.getContext('2d')!;
-    new ResizeObserver(() => this.resize()).observe(canvas);
+    new (this.win as Window & typeof globalThis).ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
+    if (!interactive) return;
     canvas.addEventListener('pointerdown', (e) => this.pointerDown(e));
     canvas.addEventListener('pointermove', (e) => this.pointerMove(e));
     canvas.addEventListener('pointerup', (e) => this.pointerUp(e));
@@ -91,14 +111,33 @@ export class RadarScope {
     this.mapDirty = true;
   }
 
+  /** Centre and scale, e.g. to put a second scope on the finals. */
+  setView(center: Vec, nmAcross: number) {
+    this.wantView = { center, nmAcross };
+    this.applyView();
+  }
+
+  /** A requested view is kept through window resizes until the user pans or zooms. */
+  private wantView: { center: Vec; nmAcross: number } | null = null;
+
+  private applyView() {
+    if (!this.wantView) return;
+    const r = this.canvas.getBoundingClientRect();
+    const { center, nmAcross } = this.wantView;
+    this.cam = { x: center.x, y: center.y, scale: Math.max(1, Math.min(r.width, r.height)) / nmAcross };
+    this.fitted = true;
+    this.mapDirty = true;
+  }
+
   private resize() {
-    this.dpr = window.devicePixelRatio || 1;
+    this.dpr = this.win.devicePixelRatio || 1;
     const r = this.canvas.getBoundingClientRect();
     this.canvas.width = Math.max(1, Math.round(r.width * this.dpr));
     this.canvas.height = Math.max(1, Math.round(r.height * this.dpr));
     this.map.width = this.canvas.width;
     this.map.height = this.canvas.height;
     this.mapDirty = true;
+    this.applyView();
     if (!this.fitted && r.width > 50 && r.height > 50) {
       // First layout: fit the sector (≈ 48 NM around the field, where arrivals appear) into the view.
       this.cam.scale = Math.min(r.width, r.height) / (2 * 48);
@@ -162,7 +201,7 @@ export class RadarScope {
     else if (ac.lateral.kind === 'heading' && ac.assignedHeadingMag !== null) assigned.push(`H${String(ac.assignedHeadingMag).padStart(3, '0')}`);
     else if (ac.lateral.kind === 'direct') assigned.push(`→${ac.lateral.fix}`);
     else if (ac.lateral.kind === 'hold') assigned.push(`HLD ${ac.lateral.fix}`);
-    else if (ac.lateral.kind === 'route') assigned.push(ac.kind === 'dep' && ac.sid ? sidLabel(ac.sid) : ac.star);
+    else if (ac.lateral.kind === 'route') assigned.push(procLabel(this.world.airspace, ac).replace(' ', ''));
     else if (ac.lateral.kind === 'missed') assigned.push('MISSED');
     if (ac.assignedSpeed !== null) assigned.push(`S${ac.assignedSpeed}`);
     return {
@@ -230,10 +269,7 @@ export class RadarScope {
       }
     }
 
-    ctx.strokeStyle = C.tma;
-    ctx.lineWidth = 1.5;
-    poly(as.tma);
-    ctx.stroke();
+    if (this.opts.showAirspace) this.drawAirspaces(ctx, poly);
 
     // Extended centrelines for arrival runways, ticks every NM, larger every 5 NM.
     for (const id of this.world.arrivalRunways) {
@@ -266,10 +302,18 @@ export class RadarScope {
     ctx.lineWidth = 1;
     ctx.setLineDash([2, 4]);
     for (const t of as.transitions.values()) {
-      if (t.config !== this.world.config) continue;
+      if (!this.opts.showStars || t.config !== this.world.config) continue;
       poly(t.fixes.map((f) => as.fixes.get(f)!), false);
       ctx.stroke();
       t.fixes.forEach((f) => shown.add(f));
+    }
+    // The STARs themselves: IAF → holding (OTT/MIQ), drawn finer so the CDO transition stays the dominant line.
+    ctx.setLineDash([1, 5]);
+    for (const t of as.transitions.values()) {
+      if (!this.opts.showStars || t.config !== this.world.config || !t.starTo) continue;
+      poly([as.fixes.get(t.entry)!, as.fixes.get(t.starTo)!], false);
+      ctx.stroke();
+      shown.add(t.starTo);
     }
     // SIDs off the departure runways of the active configuration (RNAV overlay tracks), labelled at the exit points.
     const quiet = new Set<string>();
@@ -352,6 +396,86 @@ export class RadarScope {
     this.mapDirty = false;
   }
 
+  /** Published airspace: TMA sectors (solid), CTRs (dashed), restricted and danger areas (red). Labels show class and limits. */
+  private drawAirspaces(ctx: CanvasRenderingContext2D, poly: (pts: Vec[], close?: boolean) => void) {
+    const as = this.world.airspace;
+    ctx.font = '10px ui-monospace, Menlo, monospace';
+    for (const a of as.airspaces) {
+      const red = a.kind === 'R' || a.kind === 'D';
+      ctx.strokeStyle = red ? C.restricted : a.kind === 'TMA' ? C.tma : C.ctr;
+      ctx.lineWidth = a.kind === 'TMA' ? 1.5 : 1;
+      ctx.setLineDash(a.kind === 'CTR' ? [5, 3] : red ? [3, 3] : a.kind === 'TMZ' || a.kind === 'RMZ' ? [1, 4] : []);
+      poly(a.poly);
+      ctx.stroke();
+      if (red) {
+        ctx.fillStyle = 'rgba(122, 40, 56, 0.08)';
+        ctx.fill();
+      }
+    }
+    ctx.setLineDash([]);
+    // Labels (name, class, upper / lower limit), only when zoomed in enough to read them.
+    if (this.cam.scale < 9) return;
+    for (const a of as.airspaces) {
+      if (a.kind === 'TMZ' || a.kind === 'RMZ') continue;
+      // Published label position, else the vertex centroid.
+      const c = a.label ?? a.poly.reduce((m, p) => ({ x: m.x + p.x / a.poly.length, y: m.y + p.y / a.poly.length }), { x: 0, y: 0 });
+      const s = this.toScreen(c);
+      ctx.fillStyle = a.kind === 'R' || a.kind === 'D' ? C.restrictedText : C.airspaceText;
+      ctx.fillText(a.name, s.x + 4, s.y + 12);
+      ctx.fillText(`${a.cls ? a.cls + '  ' : ''}${a.upper} / ${a.lower}`, s.x + 4, s.y + 24);
+    }
+  }
+
+  /** Procedure of the selected aircraft: the part still to fly, bright, with fix names. */
+  private drawSelectedRoute(ctx: CanvasRenderingContext2D) {
+    const ac = this.world.get(this.selectedId);
+    const p = this.selectedId ? this.plots.get(this.selectedId) : undefined;
+    if (!ac || !p) return;
+    const as = this.world.airspace;
+    const names = this.procedureFixes(ac);
+    if (!names.length) return;
+    const pts = [p.pos, ...names.map((n) => as.fixes.get(n)!)];
+    ctx.save();
+    ctx.strokeStyle = C.route;
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([8, 5]);
+    ctx.beginPath();
+    pts.forEach((q, i) => {
+      const s = this.toScreen(q);
+      if (i === 0) ctx.moveTo(s.x, s.y);
+      else ctx.lineTo(s.x, s.y);
+    });
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    // Fix names drawn brighter over the map's own labels (same font and position).
+    ctx.font = '10px ui-monospace, Menlo, monospace';
+    ctx.textBaseline = 'alphabetic';
+    for (const n of names) {
+      const s = this.toScreen(as.fixes.get(n)!);
+      ctx.fillStyle = C.bg;
+      ctx.fillRect(s.x + 5, s.y - 6, ctx.measureText(n).width + 2, 12);
+      ctx.fillStyle = C.routeText;
+      ctx.fillText(n, s.x + 6, s.y + 3);
+    }
+    ctx.restore();
+  }
+
+  /** Fixes still ahead on the aircraft's current procedure or clearance. */
+  private procedureFixes(ac: Aircraft): string[] {
+    const as = this.world.airspace;
+    const lat = ac.lateral;
+    if (lat.kind === 'route') return lat.fixes.slice(lat.index);
+    if (lat.kind === 'direct' || lat.kind === 'hold') {
+      const proc = ac.kind === 'dep' && ac.sid ? as.sids.get(ac.sid)?.legs.map((l) => l.fix) : as.transitions.get(ac.star)?.fixes;
+      const i = proc ? proc.indexOf(lat.fix) : -1;
+      return i >= 0 && lat.kind === 'direct' ? proc!.slice(i) : [lat.fix];
+    }
+    if (lat.kind === 'missed') return [lat.fix];
+    return [];
+  }
+
   /** Racetrack holding pattern: 1-minute legs, inbound course true, turn direction from the AIP. */
   private drawHold(ctx: CanvasRenderingContext2D, fix: Vec, inbound: number, turn: 'L' | 'R') {
     const r = 1.5; // NM (≈ 180 kt standard-rate turn)
@@ -395,6 +519,7 @@ export class RadarScope {
     ctx.textBaseline = 'top';
     const flash = Math.floor(realTimeMs / 500) % 2 === 0;
     this.labelRects = [];
+    this.drawSelectedRoute(ctx);
 
     for (const p of this.plots.values()) {
       const s = this.toScreen(p.pos);
@@ -546,6 +671,7 @@ export class RadarScope {
     } else if (this.drag.mode === 'label' && this.drag.id) {
       this.labelOffsets.set(this.drag.id, { dx: this.drag.ox + dx, dy: this.drag.oy + dy });
     } else if (this.drag.mode === 'pan') {
+      this.wantView = null;
       this.cam.x = this.drag.ox - dx / this.cam.scale;
       this.cam.y = this.drag.oy + dy / this.cam.scale;
       this.mapDirty = true;
@@ -558,22 +684,41 @@ export class RadarScope {
     this.rbl = null;
     if (!d || d.moved) return;
     if (d.mode === 'label' && d.id) {
+      const field = this.labelFieldAt(d.id, { x: d.sx, y: d.sy });
       if (e.button === 2) {
-        // Right click cycles the label position around the target.
-        const order = [{ dx: 24, dy: -40 }, { dx: 24, dy: 12 }, { dx: -90, dy: 12 }, { dx: -90, dy: -40 }];
-        const cur = this.labelOffsets.get(d.id) ?? order[0];
-        const i = order.findIndex((o) => o.dx === cur.dx && o.dy === cur.dy);
-        this.labelOffsets.set(d.id, order[(i + 1) % order.length]);
+        this.onSelect(d.id);
+        this.onContext(d.id, field, e);
+      } else if (e.altKey) {
+        this.rotateLabel(d.id);
+      } else if (field && field !== 'callsign' && d.id === this.selectedId) {
+        this.onField(d.id, field, e);
       } else {
         this.onSelect(d.id);
       }
-    } else {
+    } else if (e.button !== 2) {
       this.onSelect(null);
     }
   }
 
+  /** Cycles the label position around the target. */
+  rotateLabel(id: string) {
+    const order = [{ dx: 24, dy: -40 }, { dx: 24, dy: 12 }, { dx: -90, dy: 12 }, { dx: -90, dy: -40 }];
+    const cur = this.labelOffsets.get(id) ?? order[0];
+    const i = order.findIndex((o) => o.dx === cur.dx && o.dy === cur.dy);
+    this.labelOffsets.set(id, order[(i + 1) % order.length]);
+  }
+
+  /** Label line under a screen point: callsign, level, speed/type or clearance. */
+  private labelFieldAt(id: string, p: Vec): LabelField | null {
+    const r = this.labelRects.find((x) => x.id === id);
+    if (!r || p.x < r.x || p.x > r.x + r.w || p.y < r.y || p.y > r.y + r.h) return null;
+    const row = Math.floor((p.y - r.y - 3) / 14);
+    return (['callsign', 'level', 'speed', 'lateral'] as const)[Math.max(0, Math.min(3, row))];
+  }
+
   private wheel(e: WheelEvent) {
     e.preventDefault();
+    this.wantView = null;
     const p = this.local(e);
     const before = this.toWorld(p);
     const f = Math.exp(-e.deltaY * 0.0015);

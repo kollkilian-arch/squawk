@@ -17,6 +17,7 @@ import {
   unableReason,
   type PilotContext,
 } from './pilot';
+import type { Metar } from './metar';
 import { Rng } from './rng';
 import { checkSafety } from './separation';
 import { TrafficGenerator } from './traffic';
@@ -82,6 +83,8 @@ export interface WorldOptions {
   qnh?: number;
   wind?: { dir: number; speed: number };
   startUtc?: number; // seconds since midnight
+  /** Live weather: surface wind and QNH come from this METAR (overrides wind/qnh). */
+  metar?: Metar | null;
 }
 
 interface RadioItem {
@@ -108,6 +111,7 @@ export class World implements PilotContext {
   readonly atis: string;
   readonly config: string;
   readonly startUtc: number;
+  readonly metar: Metar | null;
   aircraft: Aircraft[] = [];
   score: Score = {
     points: 0, landed: 0, departed: 0, lowHandoffs: 0, goArounds: 0, losEvents: 0, losSeconds: 0,
@@ -129,12 +133,17 @@ export class World implements PilotContext {
     this.rng = new Rng(opts.seed ?? 1);
     this.airspace = loadAirspace(airportJson);
     this.config = opts.config ?? '26';
-    this.qnh = opts.qnh ?? this.rng.int(1003, 1023);
-    // Wind consistent with the runway configuration (westerly for 26, easterly for 08).
-    const w = opts.wind ?? { dir: (this.config === '08' ? this.rng.int(6, 11) : this.rng.int(24, 29)) * 10, speed: this.rng.int(5, 15) };
+    this.metar = opts.metar ?? null;
+    const mw = this.metar?.wind;
+    this.qnh = this.metar?.qnh ?? opts.qnh ?? this.rng.int(1003, 1023);
+    // Wind from the METAR, else consistent with the runway configuration (westerly for 26, easterly for 08).
+    const w = mw
+      ? { dir: mw.dir ?? this.rng.int(0, 35) * 10, speed: mw.speed }
+      : opts.wind ?? { dir: (this.config === '08' ? this.rng.int(6, 11) : this.rng.int(24, 29)) * 10, speed: this.rng.int(5, 15) };
     this.wind = new Wind(w.dir, w.speed);
     this.atis = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[this.rng.int(0, 25)];
-    this.startUtc = opts.startUtc ?? 14 * 3600;
+    const mt = this.metar?.time;
+    this.startUtc = opts.startUtc ?? (mt ? mt.hour * 3600 + mt.minute * 60 + 5 * 60 : 14 * 3600);
     this.traffic = new TrafficGenerator(this.rng, this.airspace, this.config, opts.meanInterval ?? 110, opts.depInterval ?? 0);
     this.spawnEnabled = opts.spawn ?? true;
   }

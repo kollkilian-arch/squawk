@@ -4,13 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/fetch-metar.mjs; vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "deploy": "firebase deploy --only hosting",
-    "deploy:preview": "firebase hosting:channel:deploy preview --expires 7d"
+    "deploy:preview": "firebase hosting:channel:deploy preview --expires 7d",
+    "metar": "node scripts/fetch-metar.mjs"
   },
   "devDependencies": {
     "firebase-tools": "^16.0.1",

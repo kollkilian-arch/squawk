@@ -2,6 +2,20 @@ import type { GameEvent, Transmission, World } from '../../sim/world';
 
 const MAX_LINES = 250;
 
+/** Short tag in the sender column for game events. */
+const EVENT_TAG: Record<GameEvent['kind'], string> = {
+  landed: 'LANDED',
+  departed: 'HANDOFF',
+  lowHandoff: 'LOW',
+  goAround: 'GO ARND',
+  los: 'LOS',
+  wake: 'WAKE',
+  msaw: 'MSAW',
+  stca: 'STCA',
+  left: 'LEFT',
+  lateContact: 'NO REPLY',
+};
+
 /** Radio + system message log. */
 export class CommsLog {
   onSelect: (id: string) => void = () => {};
@@ -35,16 +49,22 @@ export class CommsLog {
   }
 
   transmission(tx: Transmission) {
-    const who = tx.from === 'ATC' ? 'APP' : tx.from === 'PILOT' ? tx.callsign ?? '' : 'SYS';
+    // The controller speaks as Approach (arrivals) or Departure (departures).
+    const station = this.world.get(tx.acId)?.kind === 'dep' ? 'DEP' : 'APP';
+    const who = tx.from === 'ATC' ? station : tx.from === 'PILOT' ? tx.callsign ?? '' : 'SYS';
     this.add(tx.from.toLowerCase(), this.world.utcString().slice(0, 5), who, tx.text, tx.acId);
   }
 
   event(e: GameEvent) {
-    const cls = e.kind === 'landed' ? 'good' : e.kind === 'stca' ? 'warn' : 'bad';
-    this.add(`event ${cls}`, this.world.utcString().slice(0, 5), '●', e.text, e.acId);
+    const cls = e.kind === 'landed' || e.kind === 'departed' ? 'good' : e.kind === 'stca' || e.kind === 'lateContact' ? 'warn' : 'bad';
+    this.add(`event ${cls}`, this.world.utcString().slice(0, 5), EVENT_TAG[e.kind], e.text, e.acId);
+  }
+
+  info(text: string) {
+    this.add('info', this.world.utcString().slice(0, 5), 'SYS', text);
   }
 
   error(text: string) {
-    this.add('err', this.world.utcString().slice(0, 5), '!', text);
+    this.add('err', this.world.utcString().slice(0, 5), 'SYS', text);
   }
 }

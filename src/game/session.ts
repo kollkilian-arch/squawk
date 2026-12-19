@@ -1,38 +1,76 @@
+import type { Metar } from '../sim/metar';
+import { lowVisibility } from '../sim/metar';
+import type { Aircraft } from '../sim/types';
 import { World } from '../sim/world';
-import { RadarScope } from '../ui/radar/scope';
+import { RadarScope, type LabelField, type ScopeOptions } from '../ui/radar/scope';
 import { StripBay } from '../ui/strips/bay';
 import { CommsLog } from '../ui/comms/log';
 import { PilotVoices } from '../ui/comms/tts';
+import { ContextMenu } from '../ui/menu';
+import { aircraftMenu, fieldMenu, menuTitle } from '../ui/quick-actions';
 
 const SWEEP_S = 4; // radar rotation period
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-/** Wires the simulation to the UI and runs the real-time loop. */
+type Pane = 'strips' | 'log';
+const PANE_TITLE: Record<Pane, string> = { strips: 'Flight strips', log: 'Radio' };
+const FIELD_TITLE: Record<LabelField, string> = { callsign: '', level: 'Level', speed: 'Speed', lateral: 'Heading or direct' };
+
+export interface SessionOptions {
+  seed: number;
+  meanInterval: number;
+  depInterval?: number;
+  config: string;
+  metar?: Metar | null;
+  startUtc?: number;
+  /** Live weather was requested (to explain a fallback to generated weather). */
+  wantedLive?: boolean;
+}
+
+/** A command line: the main one under the radar, or the one at the bottom of a pop-out window. */
+interface CommandLine {
+  input: HTMLInputElement;
+  err: HTMLElement;
+  sel: HTMLElement;
+  history: string[];
+  idx: number;
+}
+
+/** Wires the simulation to the UI (main window and pop-outs) and runs the real-time loop. */
 export class Session {
   readonly world: World;
-  private scope: RadarScope;
+  private scopes: RadarScope[] = [];
   private strips: StripBay;
   private log: CommsLog;
   private voices = new PilotVoices();
+  private menu = new ContextMenu();
   private paused = false;
   private warp = 1;
   private acc = 0;
   private last = performance.now();
   private lastSweep = -1;
   private selectedId: string | null = null;
-  private history: string[] = [];
-  private histIdx = -1;
-  private input = $<HTMLInputElement>('cmd');
+  private lines: CommandLine[] = [];
+  private popups = new Map<Pane, Window>();
+  private radarWindows = new Set<Window>();
 
-  constructor(opts: { seed: number; meanInterval: number; depInterval?: number; config: string }) {
-    this.world = new World({ seed: opts.seed, meanInterval: opts.meanInterval, depInterval: opts.depInterval ?? 0, config: opts.config });
-    this.scope = new RadarScope($<HTMLCanvasElement>('scope'), this.world);
+  constructor(opts: SessionOptions) {
+    this.world = new World({
+      seed: opts.seed,
+      meanInterval: opts.meanInterval,
+      depInterval: opts.depInterval ?? 0,
+      config: opts.config,
+      metar: opts.metar ?? null,
+      startUtc: opts.startUtc,
+    });
+    const main = new RadarScope($<HTMLCanvasElement>('scope'), this.world);
+    this.wireScope(main);
     this.strips = new StripBay($('strips'), this.world);
     this.log = new CommsLog($('log'), this.world);
 
     const select = (id: string | null) => this.select(id);
-    this.scope.onSelect = select;
     this.strips.onSelect = select;
+    this.strips.onContext = (id, e) => this.openMenu(id, e, null);
     this.log.onSelect = select;
 
     this.world.onTransmission((tx) => {
@@ -41,85 +79,164 @@ export class Session {
     });
     this.world.onEvent((e) => this.log.event(e));
 
-    this.bindInput();
+    this.lines.push(this.bindCommandLine($<HTMLInputElement>('cmd'), $('cmd-err'), $('sel')));
+    this.bindKeys(window);
     this.bindHud();
     this.staticHud();
-    this.log.error(`Position open. ATIS ${this.world.atis}, runways ${this.world.arrivalRunways.join('/')} for arrivals. Press F1 for help.`);
-    this.scope.sweep();
-    requestAnimationFrame((t) => this.frame(t));
+    this.welcome(opts);
+    this.sweepAll();
+
+    // The simulation runs on a timer, not on animation frames, so it keeps going while you work in a pop-out window.
+    setInterval(() => this.tick(), 100);
+    const frame = (t: number) => {
+      main.draw(t);
+      $('hud-utc').textContent = this.world.utcString();
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+    window.addEventListener('pagehide', () => {
+      for (const w of [...this.popups.values(), ...this.radarWindows]) w.close();
+    });
+  }
+
+  private welcome(opts: SessionOptions) {
+    const w = this.world;
+    const parts = [`Position open, information ${w.atis}.`];
+    if (w.traffic.meanInterval > 0) parts.push(`Arrivals ${w.arrivalRunways.join(' and ')}.`);
+    if (w.traffic.depInterval > 0) parts.push(`Departures ${w.departureRunways.join(' and ')}.`);
+    if (w.metar) parts.push(`Weather from the ${w.metar.station} METAR.`);
+    else if (opts.wantedLive) parts.push('No current METAR, using generated weather.');
+    parts.push('Press F1 for help.');
+    this.log.info(parts.join(' '));
+  }
+
+  // ------------------------------------------------------------ loop
+
+  private tick() {
+    const now = performance.now();
+    const dt = Math.min(1.5, (now - this.last) / 1000);
+    this.last = now;
+    if (this.paused) return;
+    this.acc += dt * this.warp;
+    let steps = 0;
+    while (this.acc >= 1 && steps < 8) {
+      this.world.step(1);
+      this.acc -= 1;
+      steps++;
+    }
+    const sweep = Math.floor(this.world.time / SWEEP_S);
+    if (sweep !== this.lastSweep) {
+      this.lastSweep = sweep;
+      this.sweepAll();
+      this.strips.update();
+      this.dynamicHud();
+      if (this.selectedId && !this.world.get(this.selectedId)) this.select(null);
+    }
+  }
+
+  private sweepAll() {
+    for (const s of this.scopes) s.sweep();
+  }
+
+  // ------------------------------------------------------------ selection, commands and menus
+
+  private wireScope(scope: RadarScope) {
+    scope.selectedId = this.selectedId;
+    scope.onSelect = (id) => this.select(id);
+    scope.onContext = (id, field, e) => this.openMenu(id, e, null, scope, field);
+    scope.onField = (id, field, e) => this.openMenu(id, e, field, scope);
+    // Keep keyboard focus on that window's command line after mouse work on the scope.
+    scope.canvas.addEventListener('pointerup', () =>
+      setTimeout(() => {
+        if (!this.menu.isOpen) this.lineFor(scope.canvas.ownerDocument)?.input.focus();
+      }, 0),
+    );
+    this.scopes.push(scope);
   }
 
   private select(id: string | null) {
     this.selectedId = id;
-    this.scope.selectedId = id;
+    for (const s of this.scopes) s.selectedId = id;
     this.strips.setSelected(id);
     const ac = this.world.get(id);
     if (ac && ac.control === 'incoming') this.world.assume(ac.id);
-    $('sel').textContent = ac ? ac.callsign : '—';
-    this.input.focus();
-  }
-
-  private frame(now: number) {
-    const dt = Math.min(0.25, (now - this.last) / 1000);
-    this.last = now;
-    if (!this.paused) {
-      this.acc += dt * this.warp;
-      let steps = 0;
-      while (this.acc >= 1 && steps < 8) {
-        this.world.step(1);
-        this.acc -= 1;
-        steps++;
-      }
-      const sweep = Math.floor(this.world.time / SWEEP_S);
-      if (sweep !== this.lastSweep) {
-        this.lastSweep = sweep;
-        this.scope.sweep();
-        this.strips.update();
-        this.dynamicHud();
-        if (this.selectedId && !this.world.get(this.selectedId)) this.select(null);
-      }
+    for (const l of this.lines) {
+      l.sel.textContent = ac ? ac.callsign : 'no selection';
+      l.sel.classList.toggle('none', !ac);
     }
-    $('hud-utc').textContent = this.world.utcString();
-    this.scope.draw(now);
-    requestAnimationFrame((t) => this.frame(t));
   }
 
-  private submit() {
-    const text = this.input.value.trim();
-    const err = $('cmd-err');
-    if (!text) return;
+  /**
+   * Quick actions: `field` set = that field's list (left-click on a label line);
+   * otherwise a right-click, which jumps to the list of the label line under the cursor or opens the full menu.
+   */
+  private openMenu(id: string, e: MouseEvent, field: LabelField | null, scope?: RadarScope, labelField?: LabelField | null) {
+    const ac = this.world.get(id);
+    if (!ac) return;
+    const doc = (e.target as Node).ownerDocument ?? document;
+    const issue = (a: Aircraft, cmd: string) => this.send(`${a.callsign} ${cmd}`, doc);
+    const f = field ?? (labelField && labelField !== 'callsign' ? labelField : null);
+    if (f) {
+      const items = fieldMenu(this.world, ac, f, issue);
+      if (items) {
+        this.menu.open(doc, e.clientX, e.clientY, `${ac.callsign}  ${FIELD_TITLE[f]}`, items);
+        return;
+      }
+      if (field) return;
+    }
+    const items = aircraftMenu(this.world, ac, issue, { rotateLabel: scope ? () => scope.rotateLabel(id) : undefined });
+    this.menu.open(doc, e.clientX, e.clientY, menuTitle(this.world, ac), items);
+  }
+
+  /** Transmit a command line text; errors show on the command line of the window it came from. */
+  private send(text: string, doc: Document = document): boolean {
+    const line = this.lineFor(doc) ?? this.lines[0];
     const r = this.world.issue(text, this.selectedId);
     if (!r.ok) {
-      err.textContent = r.error ?? 'Error';
-      return;
+      line.err.textContent = r.error ?? 'Error';
+      return false;
     }
-    err.textContent = '';
-    this.history.unshift(text);
-    this.histIdx = -1;
-    this.input.value = '';
+    line.err.textContent = '';
     if (r.acId) this.select(r.acId);
     this.strips.update();
+    return true;
   }
 
-  private bindInput() {
-    this.input.addEventListener('keydown', (e) => {
+  private lineFor(doc: Document) {
+    return this.lines.find((l) => l.input.ownerDocument === doc);
+  }
+
+  private bindCommandLine(input: HTMLInputElement, err: HTMLElement, sel: HTMLElement): CommandLine {
+    const line: CommandLine = { input, err, sel, history: [], idx: -1 };
+    input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
         e.preventDefault();
-        this.submit();
+        const text = input.value.trim();
+        if (!text) return;
+        if (this.send(text, input.ownerDocument)) {
+          line.history.unshift(text);
+          line.idx = -1;
+          input.value = '';
+        }
       } else if (e.key === 'Escape') {
-        if (this.input.value) this.input.value = '';
+        if (this.menu.isOpen) this.menu.close();
+        else if (input.value) input.value = '';
         else this.select(null);
-        $('cmd-err').textContent = '';
+        err.textContent = '';
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        if (this.histIdx < this.history.length - 1) this.input.value = this.history[++this.histIdx];
+        if (line.idx < line.history.length - 1) input.value = line.history[++line.idx];
       } else if (e.key === 'ArrowDown') {
         e.preventDefault();
-        this.histIdx = Math.max(-1, this.histIdx - 1);
-        this.input.value = this.histIdx >= 0 ? this.history[this.histIdx] : '';
+        line.idx = Math.max(-1, line.idx - 1);
+        input.value = line.idx >= 0 ? line.history[line.idx] : '';
       }
     });
-    window.addEventListener('keydown', (e) => {
+    return line;
+  }
+
+  private bindKeys(win: Window) {
+    win.addEventListener('keydown', (e) => {
       if (e.key === 'F1') {
         e.preventDefault();
         this.toggleHelp();
@@ -128,21 +245,131 @@ export class Session {
         this.togglePause();
       }
     });
-    // Keep keyboard focus on the command line after mouse work on the scope.
-    $('scope').addEventListener('pointerup', () => setTimeout(() => this.input.focus(), 0));
   }
 
   private toggleHelp() {
     const h = $('help');
     h.hidden = !h.hidden;
-    if (h.hidden) this.input.focus();
+    if (h.hidden) $('cmd').focus();
   }
 
   private togglePause() {
     this.paused = !this.paused;
     $('btn-pause').classList.toggle('on', this.paused);
-    $('btn-pause').textContent = this.paused ? '▶' : '⏸';
+    $('btn-pause').textContent = this.paused ? 'RESUME' : 'PAUSE';
     if (this.paused) this.voices.stop();
+  }
+
+  // ------------------------------------------------------------ pop-out windows
+
+  /** An empty window that shares this page's stylesheets, with a command line at the bottom. */
+  private openWindow(name: string, title: string, features: string): Window | null {
+    const w = window.open('', name, features);
+    if (!w) {
+      this.log.error('The browser blocked the new window. Allow pop-ups for this site and try again.');
+      return null;
+    }
+    const d = w.document;
+    d.open();
+    d.write('<!doctype html><html lang="en"><head><meta charset="utf-8"><title></title></head><body></body></html>');
+    d.close();
+    d.title = `SQUAWK | ${title}`;
+    for (const n of document.querySelectorAll<HTMLLinkElement | HTMLStyleElement>('link[rel="stylesheet"], link[rel="icon"], style')) {
+      if (n instanceof HTMLLinkElement) {
+        const l = d.createElement('link');
+        l.rel = n.rel;
+        l.href = n.href; // absolute URL
+        if (n.type) l.type = n.type;
+        d.head.append(l);
+      } else d.head.append(d.importNode(n, true));
+    }
+    d.body.className = 'game popout';
+    const bar = d.createElement('footer');
+    bar.className = 'cmdbar';
+    bar.innerHTML = '<span class="sel none">no selection</span><input autocomplete="off" spellcheck="false" placeholder="Callsign and instructions" /><span class="cmd-err"></span>';
+    d.body.append(bar);
+    const line = this.bindCommandLine(bar.querySelector('input')!, bar.querySelector('.cmd-err')!, bar.querySelector('.sel')!);
+    this.lines.push(line);
+    this.select(this.selectedId);
+    this.bindKeys(w);
+    w.addEventListener('pagehide', () => {
+      this.lines = this.lines.filter((l) => l !== line);
+    });
+    return w;
+  }
+
+  private popOut(pane: Pane) {
+    const open = this.popups.get(pane);
+    if (open && !open.closed) {
+      open.focus();
+      return;
+    }
+    const w = this.openWindow(`squawk-${pane}`, PANE_TITLE[pane], pane === 'strips' ? 'popup,width=460,height=900' : 'popup,width=560,height=700');
+    if (!w) return;
+    const el = $(`pane-${pane}`);
+    w.document.body.prepend(w.document.adoptNode(el));
+    el.querySelector<HTMLButtonElement>('[data-pop]')!.textContent = 'Dock';
+    document.body.classList.add(`no-${pane}`);
+    this.popups.set(pane, w);
+    w.addEventListener('pagehide', () => this.dock(pane));
+  }
+
+  /** Brings a popped-out pane back into the side column (also when its window is closed). */
+  private dock(pane: Pane) {
+    const w = this.popups.get(pane);
+    if (!w) return;
+    this.popups.delete(pane);
+    const el = w.document.getElementById(`pane-${pane}`);
+    if (el) {
+      const node = document.adoptNode(el);
+      if (pane === 'strips') $('side').prepend(node);
+      else $('side').append(node);
+      node.querySelector<HTMLButtonElement>('[data-pop]')!.textContent = 'Pop out';
+    }
+    document.body.classList.remove(`no-${pane}`);
+    if (!w.closed) w.close();
+  }
+
+  /** A second radar in its own window, starting on the finals of the arrival runways. */
+  private openRadar() {
+    const n = this.radarWindows.size + 2;
+    const w = this.openWindow(`squawk-radar-${n}`, `Radar ${n}`, 'popup,width=1000,height=900');
+    if (!w) return;
+    const d = w.document;
+    const wrap = d.createElement('section');
+    wrap.className = 'pane radar-pane';
+    const canvas = d.createElement('canvas');
+    canvas.className = 'scope';
+    wrap.append(canvas);
+    d.body.prepend(wrap);
+    const scope = new RadarScope(canvas, this.world);
+    for (const [k, v] of Object.entries(this.scopes[0].opts)) scope.setOption(k as keyof ScopeOptions, v as never);
+    const as = this.world.airspace;
+    const thr = this.world.arrivalRunways.map((id) => as.runways.get(id)!);
+    const c = thr.reduce((p, r) => ({ x: p.x + r.thr.x / thr.length, y: p.y + r.thr.y / thr.length }), { x: 0, y: 0 });
+    const out = thr[0].course * (Math.PI / 180);
+    scope.setView({ x: c.x - Math.sin(out) * 9, y: c.y - Math.cos(out) * 9 }, 26);
+    this.wireScope(scope);
+    scope.sweep();
+    this.radarWindows.add(w);
+    let alive = true;
+    const frame = (t: number) => {
+      if (!alive) return;
+      scope.draw(t);
+      w.requestAnimationFrame(frame);
+    };
+    w.requestAnimationFrame(frame);
+    w.addEventListener('pagehide', () => {
+      alive = false;
+      this.scopes = this.scopes.filter((s) => s !== scope);
+      this.radarWindows.delete(w);
+    });
+  }
+
+  // ------------------------------------------------------------ HUD
+
+  private setOption<K extends keyof ScopeOptions>(k: K, v: ScopeOptions[K]) {
+    for (const s of this.scopes) s.setOption(k, v);
   }
 
   private bindHud() {
@@ -161,47 +388,79 @@ export class Session {
       tts.classList.toggle('on', this.voices.enabled);
       if (!this.voices.enabled) this.voices.stop();
     };
+    const main = this.scopes[0];
     const vecSteps = [0, 1, 2, 3];
     $('btn-vec').onclick = () => {
-      const next = vecSteps[(vecSteps.indexOf(this.scope.opts.vectorMinutes) + 1) % vecSteps.length];
-      this.scope.setOption('vectorMinutes', next);
-      $('btn-vec').textContent = next ? `VEC ${next}` : 'VEC off';
+      const next = vecSteps[(vecSteps.indexOf(main.opts.vectorMinutes) + 1) % vecSteps.length];
+      this.setOption('vectorMinutes', next);
+      $('btn-vec').textContent = next ? `VEC ${next}` : 'VEC OFF';
     };
-    $('btn-sid').onclick = () => {
-      this.scope.setOption('showSids', !this.scope.opts.showSids);
-      $('btn-sid').classList.toggle('on', this.scope.opts.showSids);
+    const toggle = (btn: string, key: 'showSids' | 'showStars' | 'showAirspace' | 'showMva' | 'showRings') => {
+      $(btn).classList.toggle('on', main.opts[key]);
+      $(btn).onclick = () => {
+        this.setOption(key, !main.opts[key]);
+        $(btn).classList.toggle('on', main.opts[key]);
+      };
     };
-    $('btn-mva').onclick = () => {
-      this.scope.setOption('showMva', !this.scope.opts.showMva);
-      $('btn-mva').classList.toggle('on', this.scope.opts.showMva);
-    };
-    $('btn-rings').onclick = () => {
-      this.scope.setOption('showRings', !this.scope.opts.showRings);
-      $('btn-rings').classList.toggle('on', this.scope.opts.showRings);
-    };
+    toggle('btn-sid', 'showSids');
+    toggle('btn-star', 'showStars');
+    toggle('btn-air', 'showAirspace');
+    toggle('btn-mva', 'showMva');
+    toggle('btn-rings', 'showRings');
     $('btn-help').onclick = () => this.toggleHelp();
     $('help-close').onclick = () => this.toggleHelp();
+    $('btn-radar2').onclick = () => this.openRadar();
+    for (const b of document.querySelectorAll<HTMLButtonElement>('[data-pop]')) {
+      const pane = b.dataset.pop as Pane;
+      b.onclick = () => (this.popups.has(pane) ? this.dock(pane) : this.popOut(pane));
+    }
   }
 
   private staticHud() {
     const w = this.world;
     const st = w.airspace.stations;
     const deps = w.traffic.depInterval > 0;
-    $('hud-station').textContent = deps ? 'EDDM APP/DEP' : 'EDDM ARR';
-    $('hud-freq').textContent = deps ? `${st.approach.freq} · ${st.departure.N.freq} · ${st.departure.S.freq}` : st.approach.freq;
+    const arrs = w.traffic.meanInterval > 0;
+    $('hud-station').textContent = arrs && deps ? 'EDDM APP/DEP' : deps ? 'EDDM DEP' : 'EDDM APP';
+    const kv = (k: string, v: string) => `<span class="k">${k}</span><span class="v">${v}</span>`;
+    const freqs: string[] = [];
+    if (arrs) freqs.push(kv('APP', st.approach.freq));
+    if (deps) freqs.push(kv('DEP N', st.departure.N.freq), kv('DEP S', st.departure.S.freq));
+    $('hud-freq').innerHTML = freqs.join('');
     $('hud-atis').textContent = w.atis;
-    const d = w.airspace.configs[w.config].departures;
-    $('hud-rwy').textContent = deps ? `ARR ${w.arrivalRunways.join(' ')} · DEP ${d.north}(N) ${d.south}(S)` : w.arrivalRunways.join(' ');
+    const rwy: string[] = [];
+    if (arrs) rwy.push(kv('ARR', w.arrivalRunways.join(' ')));
+    if (deps) rwy.push(kv('DEP', w.departureRunways.join(' ')));
+    $('hud-rwy').innerHTML = rwy.join('');
     $('hud-qnh').textContent = String(w.qnh);
     $('hud-tl').textContent = `FL${String(w.transitionLevel).padStart(3, '0')}`;
     const sw = w.wind.at(0);
-    $('hud-wind').textContent = `${String(Math.round(sw.dir)).padStart(3, '0')}/${Math.round(sw.speed)}KT`;
+    const mw = w.metar?.wind;
+    const dir = mw && mw.dir === null ? 'VRB' : String(Math.round(sw.dir)).padStart(3, '0');
+    $('hud-wind').textContent = `${dir}/${String(Math.round(sw.speed)).padStart(2, '0')}${mw?.gust ? `G${mw.gust}` : ''}KT`;
+    if (w.metar) {
+      $('hud-wx').hidden = false;
+      $('hud-metar').textContent = w.metar.raw.replace(/^[A-Z]{4}\s+/, '');
+      $('hud-wx').title = `METAR ${w.metar.raw}`;
+      if (lowVisibility(w.metar)) $('hud-wx-k').textContent = 'LVP';
+    }
     this.dynamicHud();
   }
 
   private dynamicHud() {
     const s = this.world.score;
     $('hud-score').textContent = String(s.points);
-    $('hud-stats').textContent = `LDG ${s.landed} · DEP ${s.departed} · GA ${s.goArounds} · LoS ${s.losEvents} · WAKE ${s.wakeEvents} · MSAW ${s.msawEvents}`;
+    const stats: [string, number, boolean][] = [
+      ['LDG', s.landed, this.world.traffic.meanInterval > 0],
+      ['DEP', s.departed, this.world.traffic.depInterval > 0],
+      ['GA', s.goArounds, true],
+      ['LOS', s.losEvents, true],
+      ['WAKE', s.wakeEvents, true],
+      ['MSAW', s.msawEvents, true],
+    ];
+    $('hud-stats').innerHTML = stats
+      .filter(([, , on]) => on)
+      .map(([k, v]) => `<span class="stat${v && k !== 'LDG' && k !== 'DEP' ? ' bad' : ''}"><span class="k">${k}</span><span class="v">${v}</span></span>`)
+      .join('');
   }
 }
