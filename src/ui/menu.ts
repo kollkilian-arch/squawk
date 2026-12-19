@@ -11,12 +11,16 @@ export interface MenuItem {
   /** Marks the current value in a list. */
   current?: boolean;
   separator?: boolean;
+  /** Called while the pointer is on the item, e.g. to draw where a heading would take the aircraft. */
+  preview?: () => void;
 }
 
 export class ContextMenu {
   private el: HTMLElement | null = null;
   private sub: HTMLElement | null = null;
   private cleanup: (() => void) | null = null;
+  /** Called when no item with a preview is under the pointer any more (or the menu closes). */
+  onPreviewEnd: () => void = () => {};
 
   /** Opens the menu at a client position of `doc`'s window. A single list (e.g. a field menu) opens scrolled to its current item. */
   open(doc: Document, x: number, y: number, title: string, items: MenuItem[]) {
@@ -52,6 +56,7 @@ export class ContextMenu {
   }
 
   close() {
+    this.onPreviewEnd();
     this.cleanup?.();
     this.cleanup = null;
     this.el?.remove();
@@ -94,10 +99,18 @@ export class ContextMenu {
       }
       if (it.submenu) {
         const openSub = () => this.openSub(doc, row, it.submenu!());
-        row.addEventListener('pointerenter', openSub);
+        row.addEventListener('pointerenter', () => {
+          this.onPreviewEnd();
+          openSub();
+        });
         row.addEventListener('click', openSub);
       } else {
-        row.addEventListener('pointerenter', () => this.closeSub(el));
+        row.addEventListener('pointerenter', () => {
+          this.closeSub(el);
+          if (it.preview) it.preview();
+          else this.onPreviewEnd();
+        });
+        row.addEventListener('pointerleave', () => this.onPreviewEnd());
         row.addEventListener('click', () => {
           this.close();
           it.action?.();

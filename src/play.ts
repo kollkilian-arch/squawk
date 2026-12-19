@@ -17,6 +17,7 @@ const session = new Session({
   // With live weather the session clock starts at the real UTC time.
   startUtc: weather ? now.getUTCHours() * 3600 + now.getUTCMinutes() * 60 + now.getUTCSeconds() : undefined,
   wantedLive: settings.wx === 'live',
+  voice: settings.voice,
 });
 (window as unknown as { atc: Session }).atc = session; // handy for debugging in the console
 document.getElementById('boot')!.hidden = true;

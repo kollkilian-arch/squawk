@@ -1,5 +1,6 @@
 import { flFromAlt, procLabel, trueToMag } from '../../sim/airspace';
-import type { Vec } from '../../sim/geo';
+import { dist, type Vec } from '../../sim/geo';
+import { mmss, planToPoint, predictPath, roundMag, type PlanClearance } from '../../sim/predict';
 import type { Aircraft, ControlState, Alerts } from '../../sim/types';
 import type { World } from '../../sim/world';
 
@@ -53,6 +54,8 @@ const C = {
   stca: '#ff4d4d',
   msaw: '#ff9f40',
   select: '#4fc3f7',
+  ruler: '#c8a6ff',
+  preview: '#7ee0a1',
 };
 
 export interface ScopeOptions {
@@ -64,6 +67,15 @@ export interface ScopeOptions {
   showAirspace: boolean;
 }
 
+/** One end of a ruler: an aircraft (follows it), a fix, or a point on the map. */
+type Anchor = { ac: string } | { p: Vec; fix?: string };
+interface Ruler {
+  a: Anchor;
+  b: Anchor;
+}
+
+const MAX_RULERS = 8;
+
 export class RadarScope {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
@@ -74,8 +86,12 @@ export class RadarScope {
   private history = new Map<string, Vec[]>();
   private labelOffsets = new Map<string, { dx: number; dy: number }>();
   private labelRects: { id: string; x: number; y: number; w: number; h: number }[] = [];
-  private rbl: null | { a: Vec; b: Vec } = null;
-  private drag: null | { mode: 'pan' | 'label' | 'rbl'; id?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean } = null;
+  /** Range/bearing rulers (Shift+drag), kept on the map until removed. */
+  private rulers: Ruler[] = [];
+  private draft: Ruler | null = null;
+  /** Predicted path of a clearance being considered (hovering a heading or direct-to in the menu). */
+  private preview: { id: string; clr: PlanClearance; path: Vec[] } | null = null;
+  private drag: null | { mode: 'pan' | 'label' | 'ruler'; id?: string; sx: number; sy: number; ox: number; oy: number; moved: boolean } = null;
   private dpr = 1;
   private fitted = false;
   selectedId: string | null = null;
@@ -587,20 +603,9 @@ export class RadarScope {
       this.labelRects.push({ id: p.id, x: lx, y: ly, w: lw, h: lh });
     }
 
-    if (this.rbl) {
-      const { a, b } = this.rbl;
-      const t = this.bearingTool(a, b);
-      ctx.strokeStyle = C.select;
-      ctx.lineWidth = 1;
-      ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = C.select;
-      ctx.fillText(`${String(t.mag).padStart(3, '0')}° ${t.nm.toFixed(1)} NM`, b.x + 8, b.y + 4);
-    }
+    this.drawPreview(ctx);
+    for (const r of this.rulers) this.drawRuler(ctx, r);
+    if (this.draft) this.drawRuler(ctx, this.draft);
   }
 
   private labelLines(p: Plot): string[] {
@@ -644,10 +649,19 @@ export class RadarScope {
 
   private pointerDown(e: PointerEvent) {
     const p = this.local(e);
-    this.canvas.setPointerCapture(e.pointerId);
+    try {
+      this.canvas.setPointerCapture(e.pointerId);
+    } catch {
+      // Not an active pointer (e.g. a synthetic event): dragging still works inside the canvas.
+    }
     if (e.shiftKey) {
-      this.drag = { mode: 'rbl', sx: p.x, sy: p.y, ox: 0, oy: 0, moved: true };
-      this.rbl = { a: p, b: p };
+      if (e.button === 2) {
+        this.rulers = [];
+        return;
+      }
+      const start = this.anchorAt(p, true);
+      this.drag = { mode: 'ruler', sx: p.x, sy: p.y, ox: 0, oy: 0, moved: false };
+      this.draft = { a: start, b: { p: this.toWorld(p) } };
       return;
     }
     const id = this.hitLabel(p) ?? this.hitTarget(p);
@@ -666,8 +680,8 @@ export class RadarScope {
     const dy = p.y - this.drag.sy;
     if (Math.abs(dx) + Math.abs(dy) > 3) this.drag.moved = true;
     if (!this.drag.moved) return;
-    if (this.drag.mode === 'rbl' && this.rbl) {
-      this.rbl.b = p;
+    if (this.drag.mode === 'ruler' && this.draft) {
+      this.draft.b = this.anchorAt(p, false);
     } else if (this.drag.mode === 'label' && this.drag.id) {
       this.labelOffsets.set(this.drag.id, { dx: this.drag.ox + dx, dy: this.drag.oy + dy });
     } else if (this.drag.mode === 'pan') {
@@ -681,7 +695,15 @@ export class RadarScope {
   private pointerUp(e: PointerEvent) {
     const d = this.drag;
     this.drag = null;
-    this.rbl = null;
+    if (d?.mode === 'ruler') {
+      const draft = this.draft;
+      this.draft = null;
+      if (d.moved && draft) {
+        this.rulers.push(draft);
+        if (this.rulers.length > MAX_RULERS) this.rulers.shift();
+      } else this.removeRulerAt({ x: d.sx, y: d.sy });
+      return;
+    }
     if (!d || d.moved) return;
     if (d.mode === 'label' && d.id) {
       const field = this.labelFieldAt(d.id, { x: d.sx, y: d.sy });
@@ -729,11 +751,126 @@ export class RadarScope {
     this.mapDirty = true;
   }
 
-  /** Magnetic bearing and distance between two screen points (range/bearing line, Shift+drag). */
-  bearingTool(a: Vec, b: Vec) {
-    const wa = this.toWorld(a);
-    const wb = this.toWorld(b);
-    const brg = (Math.atan2(wb.x - wa.x, wb.y - wa.y) * 180) / Math.PI;
-    return { mag: Math.round(trueToMag(this.world.airspace, brg)) || 360, nm: Math.hypot(wb.x - wa.x, wb.y - wa.y) };
+  // ------------------------------------------------------------ rulers and planning
+
+  /** Aircraft (start only: target or label), fix (within 8 px) or free point under a screen position. */
+  private anchorAt(p: Vec, allowLabel: boolean): Anchor {
+    const id = (allowLabel ? this.hitLabel(p) : null) ?? this.hitTarget(p);
+    if (id) return { ac: id };
+    for (const f of this.world.airspace.fixInfo.values()) {
+      const s = this.toScreen(f.pos);
+      if (Math.hypot(s.x - p.x, s.y - p.y) < 8) return { p: f.pos, fix: f.name };
+    }
+    return { p: this.toWorld(p) };
   }
+
+  /** World position of an anchor (aircraft: where the radar shows it). */
+  private anchorPos(a: Anchor): Vec | null {
+    if ('ac' in a) return this.plots.get(a.ac)?.pos ?? null;
+    return a.p;
+  }
+
+  private removeRulerAt(p: Vec) {
+    const i = this.rulers.findIndex((r) => {
+      const a = this.anchorPos(r.a);
+      const b = this.anchorPos(r.b);
+      return a && b && segDist(p, this.toScreen(a), this.toScreen(b)) < 8;
+    });
+    if (i >= 0) this.rulers.splice(i, 1);
+  }
+
+  /** Readout of a ruler: from an aircraft, the heading to fly (wind-corrected) and time to go; otherwise bearing and distance. */
+  rulerText(r: Ruler): string[] | null {
+    const a = this.anchorPos(r.a);
+    const b = this.anchorPos(r.b);
+    if (!a || !b) return null;
+    const nm = dist(a, b);
+    const ac = 'ac' in r.a ? this.world.get(r.a.ac) : undefined;
+    const to = 'fix' in r.b && r.b.fix ? ` ${r.b.fix}` : 'ac' in r.b ? ` ${this.world.get(r.b.ac)?.callsign ?? ''}` : '';
+    if (ac && !('ac' in r.b)) {
+      const plan = planToPoint({ ...ac, pos: a }, this.world, b);
+      return [`HDG ${pad3(plan.headingMag)}${to}`, `${nm.toFixed(1)} NM  ${mmss(plan.seconds)}`];
+    }
+    const brg = roundMag(trueToMag(this.world.airspace, (Math.atan2(b.x - a.x, b.y - a.y) * 180) / Math.PI));
+    return [`${pad3(brg)}°${to}`, `${nm.toFixed(1)} NM`];
+  }
+
+  /** Heading the latest ruler from this aircraft asks for, to offer it in the menu. */
+  rulerHeading(id: string): number | null {
+    for (let i = this.rulers.length - 1; i >= 0; i--) {
+      const r = this.rulers[i];
+      if (!('ac' in r.a) || r.a.ac !== id || 'ac' in r.b) continue;
+      const ac = this.world.get(id);
+      const a = this.anchorPos(r.a);
+      if (!ac || !a) return null;
+      return planToPoint({ ...ac, pos: a }, this.world, r.b.p).headingMag;
+    }
+    return null;
+  }
+
+  clearRulers() {
+    this.rulers = [];
+  }
+
+  private drawRuler(ctx: CanvasRenderingContext2D, r: Ruler) {
+    const a = this.anchorPos(r.a);
+    const b = this.anchorPos(r.b);
+    const text = this.rulerText(r);
+    if (!a || !b || !text) return;
+    const sa = this.toScreen(a);
+    const sb = this.toScreen(b);
+    ctx.strokeStyle = C.ruler;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(sa.x, sa.y);
+    ctx.lineTo(sb.x, sb.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeRect(sb.x - 2.5, sb.y - 2.5, 5, 5);
+    const w = Math.max(...text.map((t) => ctx.measureText(t).width)) + 8;
+    const x = sb.x + 8;
+    const y = sb.y - 4;
+    ctx.fillStyle = 'rgba(14, 20, 27, 0.85)';
+    ctx.fillRect(x - 3, y - 2, w, text.length * 14 + 3);
+    ctx.fillStyle = C.ruler;
+    text.forEach((t, i) => ctx.fillText(t, x + 1, y + i * 14));
+  }
+
+  /** Show where an aircraft would fly with a clearance (null clears it). */
+  setPreview(id: string | null, clr?: PlanClearance) {
+    const ac = this.world.get(id);
+    this.preview = ac && clr ? { id: ac.id, clr, path: predictPath(ac, this.world, clr) } : null;
+  }
+
+  private drawPreview(ctx: CanvasRenderingContext2D) {
+    const pv = this.preview;
+    if (!pv || !this.world.get(pv.id)) return;
+    const pts = pv.path.map((p) => this.toScreen(p));
+    ctx.strokeStyle = C.preview;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    pts.forEach((s, i) => (i ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y)));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // A dot every minute (path points are 5 s apart), labelled with the minutes.
+    ctx.fillStyle = C.preview;
+    for (let i = 12; i < pts.length; i += 12) {
+      ctx.beginPath();
+      ctx.arc(pts[i].x, pts[i].y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillText(`${i / 12}'`, pts[i].x + 5, pts[i].y + 2);
+    }
+  }
+}
+
+const pad3 = (n: number) => String(n).padStart(3, '0');
+
+/** Distance from p to the segment a–b (screen px). */
+function segDist(p: Vec, a: Vec, b: Vec): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy);
 }

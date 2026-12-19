@@ -1,11 +1,12 @@
 import type { Metar } from '../sim/metar';
 import { lowVisibility } from '../sim/metar';
+import type { PlanClearance } from '../sim/predict';
 import type { Aircraft } from '../sim/types';
 import { World } from '../sim/world';
 import { RadarScope, type LabelField, type ScopeOptions } from '../ui/radar/scope';
 import { StripBay } from '../ui/strips/bay';
 import { CommsLog } from '../ui/comms/log';
-import { PilotVoices } from '../ui/comms/tts';
+import { PilotVoices, type VoiceMode } from '../ui/comms/tts';
 import { ContextMenu } from '../ui/menu';
 import { aircraftMenu, fieldMenu, menuTitle } from '../ui/quick-actions';
 
@@ -25,6 +26,7 @@ export interface SessionOptions {
   startUtc?: number;
   /** Live weather was requested (to explain a fallback to generated weather). */
   wantedLive?: boolean;
+  voice?: VoiceMode;
 }
 
 /** A command line: the main one under the radar, or the one at the bottom of a pop-out window. */
@@ -42,7 +44,7 @@ export class Session {
   private scopes: RadarScope[] = [];
   private strips: StripBay;
   private log: CommsLog;
-  private voices = new PilotVoices();
+  private voices: PilotVoices;
   private menu = new ContextMenu();
   private paused = false;
   private warp = 1;
@@ -55,6 +57,7 @@ export class Session {
   private radarWindows = new Set<Window>();
 
   constructor(opts: SessionOptions) {
+    this.voices = new PilotVoices(opts.voice ?? 'browser');
     this.world = new World({
       seed: opts.seed,
       meanInterval: opts.meanInterval,
@@ -63,6 +66,7 @@ export class Session {
       metar: opts.metar ?? null,
       startUtc: opts.startUtc,
     });
+    this.menu.onPreviewEnd = () => this.scopes.forEach((s) => s.setPreview(null));
     const main = new RadarScope($<HTMLCanvasElement>('scope'), this.world);
     this.wireScope(main);
     this.strips = new StripBay($('strips'), this.world);
@@ -175,16 +179,21 @@ export class Session {
     if (!ac) return;
     const doc = (e.target as Node).ownerDocument ?? document;
     const issue = (a: Aircraft, cmd: string) => this.send(`${a.callsign} ${cmd}`, doc);
+    const preview = (a: Aircraft, clr: PlanClearance) => this.scopes.forEach((s) => s.setPreview(a.id, clr));
     const f = field ?? (labelField && labelField !== 'callsign' ? labelField : null);
     if (f) {
-      const items = fieldMenu(this.world, ac, f, issue);
+      const items = fieldMenu(this.world, ac, f, issue, preview);
       if (items) {
         this.menu.open(doc, e.clientX, e.clientY, `${ac.callsign}  ${FIELD_TITLE[f]}`, items);
         return;
       }
       if (field) return;
     }
-    const items = aircraftMenu(this.world, ac, issue, { rotateLabel: scope ? () => scope.rotateLabel(id) : undefined });
+    const items = aircraftMenu(this.world, ac, issue, {
+      rotateLabel: scope ? () => scope.rotateLabel(id) : undefined,
+      preview,
+      rulerHeading: (scope ?? this.scopes[0])?.rulerHeading(id) ?? null,
+    });
     this.menu.open(doc, e.clientX, e.clientY, menuTitle(this.world, ac), items);
   }
 
@@ -236,6 +245,10 @@ export class Session {
   }
 
   private bindKeys(win: Window) {
+    // Audio may only start after a user gesture; any click or key press in any window unlocks the radio.
+    const unlock = () => this.voices.unlock();
+    win.addEventListener('pointerdown', unlock, true);
+    win.addEventListener('keydown', unlock, true);
     win.addEventListener('keydown', (e) => {
       if (e.key === 'F1') {
         e.preventDefault();
@@ -388,6 +401,13 @@ export class Session {
       tts.classList.toggle('on', this.voices.enabled);
       if (!this.voices.enabled) this.voices.stop();
     };
+    const voiceTitle = () => {
+      tts.title = `Pilot voices: ${this.voices.describe()}`;
+      const st = this.voices.neural.state;
+      tts.textContent = st.kind === 'loading' ? `VOICE ${Math.round(st.fraction * 100)}%` : 'VOICE';
+    };
+    this.voices.onChange = voiceTitle;
+    voiceTitle();
     const main = this.scopes[0];
     const vecSteps = [0, 1, 2, 3];
     $('btn-vec').onclick = () => {

@@ -23,6 +23,8 @@ The landing page (`index.html`) shows the live Munich weather and sets up the se
 
 - **Click** an aircraft or its strip to select it. Its SID or STAR transition is drawn bright, with the fix names.
 - **Right-click** an aircraft or strip for the quick-action menu: accept, level, heading, speed, direct to, hold, cleared ILS, contact Tower or Center, go around.
+- **Shift-drag** a ruler. Started on an aircraft, it shows the wind-corrected heading to fly to the end point (a fix, an aircraft or anywhere) and the time to go, and the aircraft's menu then offers "Heading … (ruler)". Rulers stay on the map and follow the aircraft. Shift-click one to remove it; Shift-right-click removes all.
+- **Hover a heading or direct-to** in a menu to see the predicted path, from the same flight model as the simulation (turn rate, wind, speed), with a dot every minute.
 - **Click a line of the selected label** (level, speed, heading/route) to open just that list. **Alt-click** a label to move it around the target.
 - **Pop out** the flight strips or the radio log into their own window (for a second monitor), or open **RADAR 2**, a second scope on the finals. Each window has its own command line. Close a pop-out to dock it again.
 - Scope toggles: SID, STAR, AIRSP (CTR and TMA), MVA, range RINGS, speed vector length.
@@ -32,6 +34,16 @@ The landing page (`index.html`) shows the live Munich weather and sets up the se
 The game starts with the current EDDM METAR: wind, QNH, visibility, cloud and the runway direction follow it (`src/sim/metar.ts`).
 
 aviationweather.gov does not allow browser requests from other sites, so the METAR is fetched at build time instead: `scripts/fetch-metar.mjs` writes `public/weather/metar.json`, which is served from the game's own domain. The deploy workflow runs on a schedule (minute 27 and 57 of every hour) to keep it current. If the file is missing or older than three hours, the game falls back to random weather and says so.
+
+## Pilot voices
+
+By default the pilots speak with **Kokoro-82M**, an open neural text-to-speech model (Apache-2.0) run in the browser by [kokoro-js](https://github.com/hexgrad/kokoro) in a web worker (`src/ui/comms/kokoro.worker.ts`). Each call goes through a VHF radio effect (300–2900 Hz band, light clipping, squelch at both ends).
+
+- **GPU:** with WebGPU and 16-bit shaders it runs the fp16 model (about 160 MB), roughly four times faster than real time. The fp16 model sometimes returns invalid audio for one particular text and speed, so each phrase is checked and retried at a slightly different speed.
+- **CPU:** otherwise the 8-bit model (about 90 MB), close to real time. It needs cross-origin isolation for multi-threading, hence the `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy: credentialless` headers in `firebase.json` and `vite.config.ts`.
+- Calls are synthesised phrase by phrase, so the first phrase plays while the rest is generated. Calls that would start more than 8 s late are dropped.
+- The model is downloaded once from Hugging Face and the ONNX runtime from jsDelivr, then both come from the browser cache. Until the model is ready, and if it fails, the browser's own voices take over, preferring neural or online ones (Edge: Microsoft Natural, Chrome: Google, Safari: Premium/Enhanced).
+- The landing page offers neural, browser or no voices (`voice=` in the game URL). Touch devices and data saver default to browser voices.
 
 ## Hosting (Firebase)
 
@@ -50,7 +62,7 @@ GitHub Actions deploys automatically: every push to `main` is tested, built and 
 
 - **Radar:** 4-second sweep, history trails, speed vectors, EU-style labels, range/bearing line, STCA (short-term conflict alert), MSAW (minimum safe altitude warning), and the map of the CTR, TMA sectors, STARs, transitions, SIDs, holds, navaids and FAFs.
 - **Flight model:** standard-rate turns, wind and crab angle, per-type climb/descent and speed envelopes, the 250 kt limit below FL100, LOC/GS capture, and the published missed approaches.
-- **Radio:** one shared frequency, pilot reaction delay, ICAO readbacks via speech synthesis, initial calls, "say again" and "unable".
+- **Radio:** one shared frequency, pilot reaction delay, ICAO readbacks via speech synthesis, initial calls, "say again" and "unable". Pilot voices are described below.
 - **Electronic strips:** Pending, Controlled (drag to set the landing sequence) and Transferred. Arrivals are buff, departures blue.
 - **Departures:**
   - Exit-dependent runways: N/NE exits from 26R/08L, everything else from 26L/08R, per the AIP notes.

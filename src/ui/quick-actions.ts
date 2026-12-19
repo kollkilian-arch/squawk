@@ -1,4 +1,5 @@
 import { flFromAlt, procLabel, trueToMag } from '../sim/airspace';
+import type { PlanClearance } from '../sim/predict';
 import type { Aircraft } from '../sim/types';
 import type { World } from '../sim/world';
 import type { MenuItem } from './menu';
@@ -6,6 +7,9 @@ import type { LabelField } from './radar/scope';
 
 /** Sends an instruction (without the callsign) to the aircraft, as if typed on the command line. */
 export type Issue = (ac: Aircraft, cmd: string) => void;
+
+/** Shows the predicted path of a clearance on the radar while its menu item is hovered. */
+export type Preview = (ac: Aircraft, clr: PlanClearance) => void;
 
 const pad3 = (n: number) => String(n).padStart(3, '0');
 
@@ -39,17 +43,22 @@ function levelVerb(world: World, ac: Aircraft, value: number, isFL: boolean): st
 }
 
 /** Headings in 10° steps around the current one; the side of the list sets the turn direction. */
-export function headingItems(world: World, ac: Aircraft, issue: Issue): MenuItem[] {
+export function headingItems(world: World, ac: Aircraft, issue: Issue, preview?: Preview): MenuItem[] {
   const now = Math.round(trueToMag(world.airspace, ac.hdg) / 10) * 10;
   const items: MenuItem[] = [];
   for (let d = 90; d >= -90; d -= 10) {
     const h = ((now + d + 360) % 360) || 360;
     if (d === 0) {
-      items.push({ label: `${pad3(h)}`, hint: 'present', current: true, action: () => issue(ac, `H${pad3(h)}`) });
+      items.push({ label: `${pad3(h)}`, hint: 'present', current: true, action: () => issue(ac, `H${pad3(h)}`), preview: preview && (() => preview(ac, { kind: 'heading', mag: h })) });
       continue;
     }
     const turn = d > 0 ? 'R' : 'L';
-    items.push({ label: `${pad3(h)}`, hint: d > 0 ? 'right' : 'left', action: () => issue(ac, `${turn}${pad3(h)}`) });
+    items.push({
+      label: `${pad3(h)}`,
+      hint: d > 0 ? 'right' : 'left',
+      action: () => issue(ac, `${turn}${pad3(h)}`),
+      preview: preview && (() => preview(ac, { kind: 'heading', mag: h, turn })),
+    });
   }
   return items;
 }
@@ -64,7 +73,7 @@ export function speedItems(ac: Aircraft, issue: Issue): MenuItem[] {
 }
 
 /** Fixes still ahead on the procedure, then the useful others (clearance limit, FAFs, exit point). */
-export function directItems(world: World, ac: Aircraft, issue: Issue): MenuItem[] {
+export function directItems(world: World, ac: Aircraft, issue: Issue, preview?: Preview): MenuItem[] {
   const as = world.airspace;
   const names: string[] = [];
   const add = (n: string | undefined) => {
@@ -77,20 +86,38 @@ export function directItems(world: World, ac: Aircraft, issue: Issue): MenuItem[
     as.transitions.get(ac.star)?.fixes.forEach(add);
     for (const id of world.arrivalRunways) add(as.runways.get(id)?.faf.fix);
   }
-  return names.map((n) => ({ label: n, current: lat.kind === 'direct' && lat.fix === n, action: () => issue(ac, `D ${n}`) }));
+  return names.map((n) => ({
+    label: n,
+    current: lat.kind === 'direct' && lat.fix === n,
+    action: () => issue(ac, `D ${n}`),
+    preview: preview && (() => preview(ac, { kind: 'direct', fix: n })),
+  }));
 }
 
 /** Everything the controller can do with this flight. */
-export function aircraftMenu(world: World, ac: Aircraft, issue: Issue, extra: { rotateLabel?: () => void } = {}): MenuItem[] {
+export function aircraftMenu(
+  world: World,
+  ac: Aircraft,
+  issue: Issue,
+  extra: { rotateLabel?: () => void; preview?: Preview; rulerHeading?: number | null } = {},
+): MenuItem[] {
   const items: MenuItem[] = [];
+  const preview = extra.preview;
   const dep = ac.kind === 'dep';
   if (ac.control === 'incoming') items.push({ label: 'Accept', hint: 'assume', action: () => world.assume(ac.id) }, { label: '', separator: true });
   if (ac.control !== 'transferred') {
+    const rh = extra.rulerHeading;
+    if (rh != null) {
+      items.push(
+        { label: `Heading ${pad3(rh)}`, hint: 'ruler', action: () => issue(ac, `H${pad3(rh)}`), preview: preview && (() => preview(ac, { kind: 'heading', mag: rh })) },
+        { label: '', separator: true },
+      );
+    }
     items.push(
       { label: 'Level', submenu: () => levelItems(world, ac, issue) },
-      { label: 'Heading', submenu: () => headingItems(world, ac, issue) },
+      { label: 'Heading', submenu: () => headingItems(world, ac, issue, preview) },
       { label: 'Speed', submenu: () => speedItems(ac, issue) },
-      { label: 'Direct to', submenu: () => directItems(world, ac, issue) },
+      { label: 'Direct to', submenu: () => directItems(world, ac, issue, preview) },
     );
     if (!dep) {
       const as = world.airspace;
@@ -114,10 +141,10 @@ export function aircraftMenu(world: World, ac: Aircraft, issue: Issue, extra: { 
 }
 
 /** Menu for one label field (left-click on the level, speed or clearance line). */
-export function fieldMenu(world: World, ac: Aircraft, field: LabelField, issue: Issue): MenuItem[] | null {
+export function fieldMenu(world: World, ac: Aircraft, field: LabelField, issue: Issue, preview?: Preview): MenuItem[] | null {
   if (ac.control === 'transferred') return null;
   if (field === 'level') return levelItems(world, ac, issue);
   if (field === 'speed') return speedItems(ac, issue);
-  if (field === 'lateral') return ac.lateral.kind === 'heading' ? headingItems(world, ac, issue) : directItems(world, ac, issue);
+  if (field === 'lateral') return ac.lateral.kind === 'heading' ? headingItems(world, ac, issue, preview) : directItems(world, ac, issue, preview);
   return null;
 }

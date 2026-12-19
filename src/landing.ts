@@ -1,5 +1,5 @@
 import './landing.css';
-import { DEFAULTS, RATES, settingsQuery, type Settings } from './game/settings';
+import { DEFAULTS, RATES, defaultVoice, settingsQuery, type Settings } from './game/settings';
 import { loadLiveWeather, runwayConfigFor, type LiveWeather } from './game/weather';
 import { ceiling, lowVisibility } from './sim/metar';
 import { World } from './sim/world';
@@ -14,6 +14,8 @@ for (const key of ['arr', 'dep'] as const) {
   for (const r of RATES[key]) sel.add(new Option(r.label, String(r.value), false, r.value === DEFAULTS[key]));
 }
 
+$<HTMLSelectElement>('opt-voice').value = defaultVoice();
+
 $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
   e.preventDefault();
   const seed = $<HTMLInputElement>('opt-seed').value.trim();
@@ -22,6 +24,7 @@ $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
     dep: Number($<HTMLSelectElement>('opt-dep').value),
     rwy: $<HTMLSelectElement>('opt-rwy').value as Settings['rwy'],
     wx: $<HTMLSelectElement>('opt-wx').value as Settings['wx'],
+    voice: $<HTMLSelectElement>('opt-voice').value as Settings['voice'],
     seed: /^\d+$/.test(seed) ? Number(seed) : null,
   };
   if (s.arr === 0 && s.dep === 0) {

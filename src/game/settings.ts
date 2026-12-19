@@ -7,9 +7,18 @@ export interface Settings {
   rwy: 'auto' | '26' | '08';
   wx: 'live' | 'random';
   seed: number | null;
+  /** Pilot voices: Kokoro neural (downloaded once), the browser's own, or none. */
+  voice: 'neural' | 'browser' | 'off';
 }
 
-export const DEFAULTS: Settings = { arr: 110, dep: 100, rwy: 'auto', wx: 'live', seed: null };
+/** Neural voices by default, except on touch devices or with data saver on (the model is about 90 MB). */
+export function defaultVoice(): Settings['voice'] {
+  if (typeof window === 'undefined') return 'neural';
+  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
+  return saveData || window.matchMedia?.('(pointer: coarse)').matches ? 'browser' : 'neural';
+}
+
+export const DEFAULTS: Omit<Settings, 'voice'> = { arr: 110, dep: 100, rwy: 'auto', wx: 'live', seed: null };
 
 export const RATES = {
   arr: [
@@ -34,7 +43,9 @@ export function readSettings(search: string): Settings {
   };
   const rwy = q.get('rwy');
   const seed = q.get('seed');
+  const voice = q.get('voice');
   return {
+    voice: voice === 'neural' || voice === 'browser' || voice === 'off' ? voice : defaultVoice(),
     arr: num('arr', DEFAULTS.arr),
     dep: num('dep', DEFAULTS.dep),
     rwy: rwy === '26' || rwy === '08' ? rwy : 'auto',
@@ -44,7 +55,7 @@ export function readSettings(search: string): Settings {
 }
 
 export function settingsQuery(s: Settings): string {
-  const q = new URLSearchParams({ arr: String(s.arr), dep: String(s.dep), rwy: s.rwy, wx: s.wx });
+  const q = new URLSearchParams({ arr: String(s.arr), dep: String(s.dep), rwy: s.rwy, wx: s.wx, voice: s.voice });
   if (s.seed !== null) q.set('seed', String(s.seed));
   return q.toString();
 }
