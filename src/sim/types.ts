@@ -80,7 +80,8 @@ export interface Aircraft {
 
   control: ControlState;
   onFrequency: boolean;
-  contactAt: number; // sim time when pilot will call in
+  /** Sim time when the pilot checks in on your frequency; null once checked in. Independent of `control`, so a flight you accepted early still calls. */
+  contactAt: number | null;
   lastContactCall: number;
   spawnTime: number;
   transferredAt: number | null;

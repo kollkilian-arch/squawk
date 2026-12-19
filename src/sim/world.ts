@@ -208,7 +208,8 @@ export class World implements PilotContext {
 
   private atcLogic(ac: Aircraft) {
     // Pilot checks in after Center transfers the flight.
-    if (!ac.onFrequency && ac.control === 'incoming' && this.time >= ac.contactAt) {
+    if (ac.contactAt !== null && this.time >= ac.contactAt) {
+      ac.contactAt = null;
       ac.onFrequency = true;
       ac.lastContactCall = this.time;
       this.queuePilot(ac, initialCall(ac, this, this.atis));

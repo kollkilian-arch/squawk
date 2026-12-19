@@ -42,7 +42,7 @@ export function makeAircraft(overrides: Partial<Aircraft> = {}): Aircraft {
     approach: null,
     control: 'assumed',
     onFrequency: true,
-    contactAt: 0,
+    contactAt: null,
     lastContactCall: 0,
     spawnTime: 0,
     transferredAt: null,
