@@ -88,8 +88,10 @@ section h2 { font-size: 30px; margin: 0 0 28px; color: #f2f6fa; letter-spacing: 
 
 footer.bottom {
   max-width: 1180px; margin: 0 auto; padding: 26px 24px 40px;
-  display: flex; justify-content: space-between; color: var(--dim); font-size: 14px; border-top: 1px solid var(--line);
+  display: flex; justify-content: space-between; gap: 18px; flex-wrap: wrap; color: var(--dim); font-size: 14px; border-top: 1px solid var(--line);
 }
+footer.bottom a { color: var(--dim); }
+.setup .fine { margin: 2px 0 0; font-size: 12px; line-height: 1.45; color: var(--dim); }
 
 @media (max-width: 900px) {
   .hero { grid-template-columns: 1fr; gap: 32px; padding-top: 24px; min-height: 0; }

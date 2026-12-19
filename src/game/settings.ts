@@ -14,11 +14,12 @@ export interface Settings {
   voice: 'neural' | 'browser' | 'off';
 }
 
-/** Neural voices by default, except on touch devices or with data saver on (the model is about 90 MB). */
+/**
+ * Browser voices by default. The neural voices load a model from huggingface.co and the runtime from
+ * cdn.jsdelivr.net, which discloses the visitor's IP address to them, so they only start on an explicit choice.
+ */
 export function defaultVoice(): Settings['voice'] {
-  if (typeof window === 'undefined') return 'neural';
-  const saveData = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData;
-  return saveData || window.matchMedia?.('(pointer: coarse)').matches ? 'browser' : 'neural';
+  return 'browser';
 }
 
 export const DEFAULTS: Omit<Settings, 'voice'> = { arr: 110, dep: 100, rwy: 'auto', wx: 'live', seed: null };

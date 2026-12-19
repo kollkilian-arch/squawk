@@ -15,6 +15,11 @@ for (const key of ['arr', 'dep'] as const) {
 }
 
 $<HTMLSelectElement>('opt-voice').value = defaultVoice();
+// Neural voices contact third parties; say so as soon as they are chosen.
+const voiceSelect = $<HTMLSelectElement>('opt-voice');
+const showVoiceNote = () => ($('voice-note').hidden = voiceSelect.value !== 'neural');
+voiceSelect.addEventListener('change', showVoiceNote);
+showVoiceNote();
 
 const station = $<HTMLSelectElement>('opt-station');
 const arrivals = $<HTMLSelectElement>('opt-arr');

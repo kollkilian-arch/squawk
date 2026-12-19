@@ -271,6 +271,9 @@ body.popout .radar-pane { display: block; min-height: 0; }
   color: #23384b;
   font: bold 11px var(--mono);
 }
+.legal-links { font: 11px var(--mono); white-space: nowrap; color: var(--dim); }
+.legal-links a { color: var(--dim); }
+@media (max-width: 900px) { .legal-links { display: none; } }
 #ptt { font: bold 11px var(--mono); color: var(--accent); white-space: nowrap; padding: 5px 7px; border: 1px solid var(--line); border-radius: 3px; }
 #ptt.on { background: var(--accent); color: #0b1117; }
 @media (max-width: 700px) { #ptt { display: none; } }

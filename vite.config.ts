@@ -12,7 +12,12 @@ export default defineConfig({
   build: {
     target: 'es2022',
     rollupOptions: {
-      input: { index: resolve(import.meta.dirname, 'index.html'), play: resolve(import.meta.dirname, 'play.html') },
+      input: {
+        index: resolve(import.meta.dirname, 'index.html'),
+        play: resolve(import.meta.dirname, 'play.html'),
+        impressum: resolve(import.meta.dirname, 'impressum.html'),
+        datenschutz: resolve(import.meta.dirname, 'datenschutz.html'),
+      },
     },
   },
   test: { include: ['tests/**/*.test.ts'] },

@@ -85,11 +85,15 @@
         </label>
         <label>Pilot voices
           <select id="opt-voice">
-            <option value="neural">Neural (90–330 MB once)</option>
             <option value="browser">Browser voices</option>
+            <option value="neural">Neural (downloads 90–330 MB)</option>
             <option value="off">Off</option>
           </select>
         </label>
+        <p class="fine" id="voice-note" hidden>
+          Neural voices download the Kokoro model from huggingface.co and its runtime from cdn.jsdelivr.net. Those services receive your IP
+          address. Synthesis runs in your browser. See the <a href="datenschutz.html">privacy policy</a>.
+        </p>
         <label>Seed <input id="opt-seed" type="text" inputmode="numeric" pattern="\d*" placeholder="random" /></label>
         <button type="submit" class="btn primary wide">Open position</button>
         <p class="hint">Opens the radar. Press F1 in the game for the command reference.</p>
@@ -153,7 +157,9 @@
           Runways, procedures, waypoints and airspace come from <a href="https://aip.dfs.de/BasicIFR/" rel="noopener">AIP Germany</a>
           published by DFS Deutsche Flugsicherung. Waypoint coordinates were cross-checked against
           <a href="https://github.com/openscope/openscope" rel="noopener">openscope</a> (MIT licence). Weather is the latest METAR from
-          <a href="https://aviationweather.gov/" rel="noopener">aviationweather.gov</a>, refreshed every 30 minutes.
+          <a href="https://aviationweather.gov/" rel="noopener">aviationweather.gov</a>, refreshed every 30 minutes. The airport map is ©
+          <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a> (ODbL 1.0). Neural pilot voices use
+          the open Kokoro-82M model (Apache-2.0). More in the <a href="impressum.html">legal notice</a>.
         </p>
         <p class="warn">Simplified for a game. Not for real-world navigation.</p>
       </section>
@@ -162,6 +168,8 @@
     <footer class="bottom">
       <span>SQUAWK</span>
       <a href="https://github.com/kollkilian-arch/squawk" rel="noopener">Source on GitHub</a>
+      <a href="impressum.html">Impressum</a>
+      <a href="datenschutz.html">Datenschutz</a>
     </footer>
 
     <script type="module" src="/src/landing.ts"></script>
