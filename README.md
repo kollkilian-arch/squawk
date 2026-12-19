@@ -30,6 +30,8 @@ npm run deploy                          # build + deploy to https://<project-id>
 npm run deploy:preview                  # temporary preview URL, expires after 7 days
 ```
 
+GitHub Actions deploys automatically: every push to `main` is tested, built and released to https://squawk-dbe95.web.app (`.github/workflows/firebase-deploy.yml`), and every pull request gets a 7-day preview URL posted as a comment (`firebase-preview.yml`). Both need the repository secret `FIREBASE_SERVICE_ACCOUNT_SQUAWK_DBE95` (a Firebase service-account key).
+
 ## What's modelled
 
 - **Radar:** 4-second sweep, history trails, speed vectors, EU-style labels, range/bearing line, STCA (short-term conflict alert), MSAW (minimum safe altitude warning), and the map of transitions, holds, navaids and FAFs.
