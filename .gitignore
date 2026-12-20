@@ -4,3 +4,4 @@ dist
 .firebase
 firebase-debug.log
 public/weather/
+public/models/

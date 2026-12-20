@@ -26,6 +26,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run metar
+      # The speech model (40 MB) is not in git; cache it so the half-hourly weather deploys do not download it again.
+      - uses: actions/cache@v4
+        with:
+          path: public/models
+          key: vosk-model-small-en-us-0.15
+      - run: npm run vosk-model
       - run: npm run build
       - uses: FirebaseExtended/action-hosting-deploy@v0.12.0
         with:

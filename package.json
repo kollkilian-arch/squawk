@@ -4,14 +4,15 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/fetch-metar.mjs; vite",
+    "dev": "node scripts/fetch-metar.mjs; node scripts/fetch-vosk-model.mjs; vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "deploy": "firebase deploy --only hosting",
     "deploy:preview": "firebase hosting:channel:deploy preview --expires 7d",
-    "metar": "node scripts/fetch-metar.mjs"
+    "metar": "node scripts/fetch-metar.mjs",
+    "vosk-model": "node scripts/fetch-vosk-model.mjs"
   },
   "devDependencies": {
     "firebase-tools": "^16.0.1",
@@ -21,6 +22,7 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^3.8.1",
-    "kokoro-js": "^1.2.1"
+    "kokoro-js": "^1.2.1",
+    "vosk-browser": "^0.0.8"
   }
 }

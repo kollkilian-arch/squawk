@@ -12,6 +12,8 @@ export interface Settings {
   seed: number | null;
   /** Pilot voices: Kokoro neural (downloaded once), the browser's own, or none. */
   voice: 'neural' | 'browser' | 'off';
+  /** Speech recognition: the browser's own (may send audio to its provider) or Vosk in the browser (downloaded once). */
+  stt: 'browser' | 'local';
 }
 
 /**
@@ -22,7 +24,7 @@ export function defaultVoice(): Settings['voice'] {
   return 'browser';
 }
 
-export const DEFAULTS: Omit<Settings, 'voice'> = { arr: 110, dep: 100, rwy: 'auto', wx: 'live', seed: null };
+export const DEFAULTS: Omit<Settings, 'voice'> = { arr: 110, dep: 100, rwy: 'auto', wx: 'live', seed: null, stt: 'browser' };
 
 export const RATES = {
   arr: [
@@ -57,6 +59,7 @@ export function readSettings(search: string): Settings {
         ? { station }
         : {}),
     voice: voice === 'neural' || voice === 'browser' || voice === 'off' ? voice : defaultVoice(),
+    stt: q.get('stt') === 'local' ? 'local' : 'browser',
     arr: num('arr', DEFAULTS.arr),
     dep: num('dep', DEFAULTS.dep),
     rwy: rwy === '26' || rwy === '08' ? rwy : 'auto',
@@ -66,7 +69,7 @@ export function readSettings(search: string): Settings {
 }
 
 export function settingsQuery(s: Settings): string {
-  const q = new URLSearchParams({ arr: String(s.arr), dep: String(s.dep), rwy: s.rwy, wx: s.wx, voice: s.voice });
+  const q = new URLSearchParams({ arr: String(s.arr), dep: String(s.dep), rwy: s.rwy, wx: s.wx, voice: s.voice, stt: s.stt });
   if (s.position) q.set('position', s.position);
   else if (s.station) q.set('station', s.station);
   if (s.seed !== null) q.set('seed', String(s.seed));
