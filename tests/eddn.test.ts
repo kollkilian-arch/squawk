@@ -6,7 +6,7 @@ const { World } = await import('../src/sim/world');
 const { layout } = await import('../src/sim/surface');
 const { AIRCRAFT_TYPES } = await import('../src/sim/traffic');
 const { operations, trafficData } = await import('../src/data/airport');
-const { hasApron } = await import('../src/sim/aerodrome');
+const { hasApron, nextStation } = await import('../src/sim/aerodrome');
 const { runwayFrame } = await import('../src/sim/airspace');
 
 describe('Nuremberg (EDDN)', () => {
@@ -19,6 +19,32 @@ describe('Nuremberg (EDDN)', () => {
       expect([...w.airspace.sids.values()].filter((s) => s.runway === config)).toHaveLength(5);
     }
     expect(hasApron).toBe(false);
+  });
+
+  it('generates privately registered IFR traffic in both directions and parks it on the business apron', () => {
+    const w = new World({ seed: 3, station: 'ALL', spawn: false });
+    const arrivals = new Set<string>();
+    const departures = new Set<string>();
+    for (let i = 0; i < 500; i++) {
+      const arr = w.traffic.randomSpec([]);
+      if (arr?.tele === 'Delta') {
+        expect(arr.callsign).toMatch(/^DC[A-Z]{3}$/);
+        expect(w.airspace.transitions.has(arr.star)).toBe(true);
+        arrivals.add(arr.type);
+      }
+      const dep = w.traffic.randomDepartureSpec([]);
+      if (dep?.tele !== 'Delta') continue;
+      expect(dep.callsign).toMatch(/^DC[A-Z]{3}$/);
+      expect(w.airspace.sids.has(dep.sid)).toBe(true);
+      if (departures.has(dep.type)) continue;
+      departures.add(dep.type);
+      const ac = w.traffic.placeDeparture(dep, 0, w.aircraft, w.qnh)!;
+      w.local!.enter(ac);
+      expect(operations.standPools.business).toContain(ac.local?.stand);
+      expect(ac.vfr).toBeUndefined();
+    }
+    expect(arrivals).toEqual(new Set(['C25A', 'C56X', 'E55P']));
+    expect(departures).toEqual(arrivals);
   });
 
   it('reaches every pooled stand from both runways for every type in the traffic mix', () => {
@@ -79,7 +105,7 @@ describe('Nuremberg (EDDN)', () => {
       const ac = w.vfr!.create('arr', 'OSCAR', 0, 0, []);
       w.local!.enter(ac);
       run(w, () => ac.onFrequency);
-      expect(w.local!.instruction(ac, 'JOIN').text).toBe('enter control zone via OSCAR, join right downwind runway 28, report downwind');
+      expect(w.local!.instruction(ac, 'JOIN').text).toBe(`enter control zone via OSCAR, QNH ${w.qnh}, join right downwind runway 28, report downwind`);
       expect(w.issue(ac.callsign + ' JOIN', null).ok).toBe(true);
       run(w, () => ac.local!.phase === 'DOWNWIND');
       expect(ac.alt).toBeLessThanOrEqual(w.airspace.vfr!.maxAlt);
@@ -99,17 +125,101 @@ describe('Nuremberg (EDDN)', () => {
       expect(ac.local!.intersection).toBe('C');
     });
 
+    it.each(['10', '28'])('flies all entries in crosswind and separates extension, base and landing on %s', async (config) => {
+      const { spokenCommand } = await import('../src/ui/comms/speech');
+      const { callsignPhrase } = await import('../src/sim/pilot');
+      const { angleDiff } = await import('../src/sim/geo');
+      for (const vrp of ['OSCAR', 'NOVEMBER', 'FOXTROT', 'SIERRA']) {
+        const w = new World({ seed: 1, station: 'TWR', config, spawn: false, vfrInterval: 600, wind: { dir: 180, speed: 12 } });
+        const r = w.airspace.runways.get(config)!;
+        const ac = w.vfr!.create('arr', vrp, 0, 0, []);
+        const calls: string[] = [];
+        w.onTransmission(t => { if (t.from === 'PILOT') calls.push(t.text); });
+        w.local!.enter(ac);
+        run(w, () => ac.onFrequency);
+        expect(calls.join(' ')).toContain('full stop landing');
+        const hear = (words: string) => spokenCommand(callsignPhrase(ac).spoken + ', ' + words, w.aircraft, null, w);
+        const join = w.local!.instruction(ac, 'JOIN');
+        expect(hear(join.spoken)).toBe(ac.callsign + ' JOIN');
+        expect(hear(join.text.replace(String(w.qnh), '0990'))).toBeUndefined();
+        expect(w.issue(join.text, ac.id).ok).toBe(true);
+        let turn = 0;
+        let last = ac.hdg;
+        run(w, () => {
+          turn += Math.abs(angleDiff(last, ac.hdg));
+          last = ac.hdg;
+          return ac.local!.phase === 'DOWNWIND';
+        });
+        // SIERRA starts northbound and bends east before joining westbound on 10.
+        expect(turn, vrp).toBeLessThan(vrp === 'SIERRA' && config === '10' ? 340 : 260);
+        expect(runwayFrame(r, ac.pos).along).toBeLessThan(0.5);
+        expect(hear('extend downwind')).toBe(ac.callsign + ' EXTEND');
+        expect(w.issue('extend downwind', ac.id).ok).toBe(true);
+        run(w, () => runwayFrame(r, ac.pos).along > 3);
+        expect(Math.abs(runwayFrame(r, ac.pos).xte)).toBeCloseTo(1.2, 1);
+        expect(Math.abs(angleDiff(ac.track, r.course + 180))).toBeLessThan(3);
+        expect(hear('turn base report final')).toBe(ac.callsign + ' BASE');
+        expect(w.issue('turn base, report final', ac.id).ok).toBe(true);
+        run(w, () => ac.local!.phase === 'FINAL');
+        expect(w.issue('runway ' + config + ', cleared to land', ac.id).ok).toBe(true);
+        run(w, () => ac.local!.phase === 'VACATED');
+        expect(w.score.landed).toBe(1);
+      }
+    });
+
+    it.each(['10', '28'])('announces zone exit and follows the assigned outbound route on %s', async (config) => {
+      const { spokenCommand } = await import('../src/ui/comms/speech');
+      const { dist } = await import('../src/sim/geo');
+      for (const vrp of ['OSCAR', 'NOVEMBER', 'FOXTROT', 'SIERRA']) {
+        const w = new World({ seed: 1, station: 'TWR', config, spawn: false, vfrInterval: 600 });
+        const ac = w.vfr!.create('dep', vrp, 0, 0, []);
+        const calls: string[] = [];
+        w.onTransmission(t => { if (t.from === 'PILOT') calls.push(t.text); });
+        w.local!.enter(ac);
+        run(w, () => ac.onFrequency);
+        expect(calls.join(' ')).toContain('leave control zone via ' + vrp);
+        expect(nextStation(ac, w)).toBeUndefined();
+        const takeoff = w.local!.instruction(ac, 'TO');
+        expect(spokenCommand(takeoff.spoken, w.aircraft, ac.id, w)).toBe(ac.callsign + ' TO');
+        expect(w.issue(takeoff.text, ac.id).ok).toBe(true);
+        run(w, () => ac.local!.phase === 'LEAVING');
+        expect(dist(ac.pos, w.airspace.vfr!.routes.get(vrp)![0])).toBeLessThan(0.15);
+        run(w, () => calls.some(text => text.includes(vrp + ', leaving control zone')));
+        expect(w.issue('FCA', ac.id).ok).toBe(true);
+      }
+    });
+
+    it('can leave an extended downwind orbit and land', () => {
+      const w = tower();
+      const ac = w.vfr!.create('arr', 'NOVEMBER', 0, 0, []);
+      w.local!.enter(ac);
+      run(w, () => !!ac.local!.orbit);
+      expect(w.issue('JOIN', ac.id).ok).toBe(true);
+      run(w, () => ac.local!.phase === 'DOWNWIND');
+      expect(w.issue('EXTEND', ac.id).ok).toBe(true);
+      run(w, () => !!ac.local!.orbit);
+      for (let i = 0; i < 300; i++) w.step();
+      expect(ac.done).toBeNull();
+      expect(w.issue('LAND', ac.id).ok).toBe(true);
+      run(w, () => ac.local!.phase === 'VACATED');
+    });
+
     it('flies a touch-and-go and then lands circuit traffic', () => {
       const w = tower();
       const ac = w.vfr!.create('dep', '', 1, 0, []);
+      const calls: string[] = [];
+      w.onTransmission(t => { if (t.from === 'PILOT') calls.push(t.text); });
       w.local!.enter(ac);
       run(w, () => ac.onFrequency && ac.local!.phase === 'SHORT');
       expect(ac.local!.intersection).toBe('B');
+      expect(nextStation(ac, w)).toBeUndefined();
+      expect(calls.join(' ')).toContain('request traffic circuits, touch and go');
       expect(w.issue(ac.callsign + ' TO', null).ok).toBe(true);
       run(w, () => ac.local!.phase === 'DOWNWIND');
       expect(w.issue(ac.callsign + ' TGO', null).ok).toBe(true);
       run(w, () => ac.local!.phase === 'CIRCUIT');
       expect(ac.vfr!.circuits).toBe(0);
+      expect(calls.join(' ')).toContain('request touch and go');
       run(w, () => ac.local!.phase === 'DOWNWIND');
       expect(w.issue(ac.callsign + ' LAND', null).ok).toBe(true);
       run(w, () => ac.local!.phase === 'VACATED');

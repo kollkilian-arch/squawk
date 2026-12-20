@@ -9,6 +9,7 @@ export interface Env {
   qnh: number;
 }
 
+export const VFR_TURN_RATE = 5.5; // approximately 24 degrees of bank at 90 kt
 export const STANDARD_TURN_RATE = 3; // deg/s
 const FT_PER_NM = 6076.12;
 const RDH_FT = 50;
@@ -179,7 +180,7 @@ export function updateAircraft(ac: Aircraft, dt: number, env: Env): void {
   let diff = angleDiff(ac.hdg, tgtHdg);
   if (forced === 'L' && diff > 0.5) diff -= 360;
   if (forced === 'R' && diff < -0.5) diff += 360;
-  const maxTurn = STANDARD_TURN_RATE * dt;
+  const maxTurn = (ac.vfr ? VFR_TURN_RATE : STANDARD_TURN_RATE) * dt;
   ac.hdg = norm360(ac.hdg + clamp(diff, -maxTurn, maxTurn));
 
   // --- Speed ---

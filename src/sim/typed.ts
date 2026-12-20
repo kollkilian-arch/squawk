@@ -20,6 +20,7 @@ export function typedClearance(w: World, input: string, selected: string | null)
   const prefix = addressed ? first + ' ' : '';
   if (!body.includes(' ')) return input;
   if (ac.local && w.local) {
+    if (ac.vfr && body === 'TURN BASE') return prefix + 'BASE';
     for (const [key] of localActions(ac)) {
       if (radioText(w.local.instruction(ac, key).text) === body) return prefix + key;
     }

@@ -1,22 +1,44 @@
 import { Timetable } from './timetable';
 import { runwayFrame, type Airspace, type RunwayEnd } from './airspace';
-import { headingForTrack, trueAirspeed } from './aircraft';
-import { bearing, dirVec, dist, type Vec } from './geo';
+import { headingForTrack, trueAirspeed, VFR_TURN_RATE } from './aircraft';
+import { angleDiff, bearing, clamp, DEG, dirVec, dist, type Vec } from './geo';
 import type { Rng } from './rng';
 import { AIRCRAFT_TYPES } from './traffic';
 import type { Aircraft } from './types';
 import type { Wind } from './wind';
 
-const TYPES = ['C172', 'C172', 'P28A', 'DA40'];
+const names: Record<string, string> = {
+  C172: 'Cessna one seven two', P28A: 'Piper Cherokee', DA40: 'Diamond four zero',
+  DR40: 'Robin four hundred', C152: 'Cessna one five two',
+};
+const TYPES = ['C172', ...Object.keys(names)];
+export function vfrType(ac: Aircraft) {
+  return names[ac.type.icao] ?? ac.type.icao;
+}
+
+export function intention(ac: Aircraft) {
+  if (ac.kind === 'dep' && ac.vfr!.vrp) return 'EXIT ' + ac.vfr!.vrp;
+  const f = ac.local;
+  if (f?.landing) return f.landing === 'TGO' ? 'T&G' : 'LAND';
+  if (f?.phase === 'LANDING') return f.touchAndGo ? 'T&G' : 'LAND';
+  return ac.vfr!.circuits ? 'T&G' : 'LAND';
+}
+
+export function vfrLeg(ac: Aircraft) {
+  const f = ac.local!;
+  if (f.orbit) return 'ORBIT';
+  if (f.phase === 'DOWNWIND') return f.base ? 'BASE' : f.extended ? 'EXTENDED' : 'DOWNWIND';
+  return f.phase;
+}
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /** Inbound VFR flights call Tower this far outside their reporting point. */
 const SPAWN_NM = 4;
 /** Circuit: downwind this far abeam the runway (the published routes end about 1.3 NM out), crosswind this far beyond its end. */
 const PATTERN_WIDTH = 1.2;
 const PATTERN_UPWIND = 0.6;
-/** Base leg this far out on final; the downwind is extended to EXTEND_NM while no landing clearance is given. */
+/** Normal distance from threshold to base in NM. */
 export const BASE_NM = 1.8;
-const EXTEND_NM = 3;
+export const EXTEND_NM = 4.5;
 /** VFR speeds (kt IAS) en route and in the circuit. */
 export const CRUISE_KT = 100;
 export const CIRCUIT_KT = 85;
@@ -45,22 +67,52 @@ export function circuit(as: Airspace, r: RunwayEnd, side: number): Vec[] {
 }
 
 /** From the reporting point (or from where the flight orbits at it) along the published route onto the downwind. */
-export function joinRoute(as: Airspace, r: RunwayEnd, vrp: string, orbiting: boolean): Vec[] {
+export function joinRoute(as: Airspace, r: RunwayEnd, vrp: string): Vec[] {
   const route = as.vfr!.routes.get(vrp)!;
   const side = circuitSide(as, r, vrp);
-  // Join the downwind at an angle just past where the route meets it, never behind the runway's upwind end or beyond base.
-  const along = Math.min(BASE_NM - 0.3, Math.max(-runwayLength(as, r), runwayFrame(r, route.at(-1)!).along + 0.5));
-  return [...route.slice(orbiting ? 1 : 0), framePoint(r, along, side * PATTERN_WIDTH)];
+  const last = runwayFrame(r, route.at(-1)!);
+  const entry = [...route];
+  // From the final end, approach the circuit from outside and roll out abeam
+  // the threshold. A direct reversal here cuts inside downwind onto base.
+  const previous = runwayFrame(r, route.at(-2)!);
+  if (previous.along > last.along) {
+    entry.pop();
+    entry.push(framePoint(r, -0.5, side * 2), framePoint(r, -0.5, side * PATTERN_WIDTH));
+    return [...entry, framePoint(r, 0.1, side * PATTERN_WIDTH)];
+  }
+  const along = Math.max(-runwayLength(as, r), last.along + 0.5);
+  return [...entry, framePoint(r, along, side * PATTERN_WIDTH)];
 }
 
-/** Once cleared: on along the downwind to the base turn (or from where it extended to), across on base, then final. */
-export function baseLeg(r: RunwayEnd, side: number, pos: Vec): Vec[] {
-  const along = Math.max(BASE_NM, runwayFrame(r, pos).along);
-  return [framePoint(r, along, side * PATTERN_WIDTH), framePoint(r, along - 0.2, side * 0.5)];
+/** Track parallel to the runway, correcting any offset left by the entry turn. */
+export function downwind(r: RunwayEnd, side: number, along: number) {
+  return framePoint(r, along + 0.9, side * PATTERN_WIDTH);
 }
 
-export function basePoints(r: RunwayEnd, side: number): Vec[] {
-  return [framePoint(r, BASE_NM, side * PATTERN_WIDTH), framePoint(r, EXTEND_NM, side * PATTERN_WIDTH)];
+export function turnLead(ac: Aircraft) {
+  return Math.max(60, ac.gs) / 3600 / (VFR_TURN_RATE * DEG);
+}
+
+/** Wait in a compact, wind-corrected orbit. Leave on the original tangent. */
+export function orbit(ac: Aircraft, wind: Wind, side: number, release: boolean) {
+  const f = ac.local!;
+  const radius = 0.45;
+  if (!f.orbit) {
+    const normal = dirVec(ac.track + side * 90);
+    f.orbit = {
+      center: { x: ac.pos.x + normal.x * radius, y: ac.pos.y + normal.y * radius },
+      track: ac.track,
+    };
+  }
+  const { center, track } = f.orbit;
+  const tangent = bearing(center, ac.pos) + side * 90;
+  if (release && Math.abs(angleDiff(tangent, track)) < 5) {
+    f.orbit = undefined;
+    return false;
+  }
+  const correction = clamp((dist(ac.pos, center) - radius) * 120, -40, 40);
+  flyTrack(ac, tangent + side * (correction + 2), wind);
+  return true;
 }
 
 /** After takeoff towards the reporting point: the route backwards (without its point at the field), then away from the CTR. */
@@ -72,12 +124,26 @@ export function exitRoute(as: Airspace, vrp: string): Vec[] {
   return [...back, { x: at.x + out.x * SPAWN_NM, y: at.y + out.y * SPAWN_NM }];
 }
 
-/** Fly towards `target`, correcting for wind. Returns true when it is reached. */
-export function steer(ac: Aircraft, target: Vec, wind: Wind, reach = 0.3) {
-  if (dist(ac.pos, target) < reach) return true;
-  const heading = headingForTrack(bearing(ac.pos, target), trueAirspeed(ac.ias, ac.alt), wind.vector(ac.alt));
+export function flyTrack(ac: Aircraft, track: number, wind: Wind) {
+  const heading = headingForTrack(track, trueAirspeed(ac.ias, ac.alt), wind.vector(ac.alt));
   ac.lateral = { kind: 'heading', heading };
-  return false;
+}
+
+/** Lead turns by the tangent distance, skipping close fixes already passed in a climb or turn. */
+export function followPath(ac: Aircraft, path: Vec[], wind: Wind) {
+  while (path.length) {
+    const [target, next] = path;
+    const track = bearing(ac.pos, target);
+    const turn = next ? Math.abs(angleDiff(track, bearing(target, next))) : 0;
+    const radius = turnLead(ac);
+    const lead = clamp(radius * Math.tan(turn * DEG / 2), 0.08, 0.65);
+    const d = dist(ac.pos, target);
+    if (d > lead && !(d < 2 * radius && Math.abs(angleDiff(ac.track, track)) > 90)) {
+      flyTrack(ac, track, wind);
+      break;
+    }
+    path.shift();
+  }
 }
 
 /** VFR traffic for one airport: inbound flights via the reporting points, outbound flights and circuit traffic from the GA apron. */

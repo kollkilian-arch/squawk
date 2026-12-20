@@ -24,7 +24,7 @@ export function parkingPools(ac: Aircraft) {
   const { span } = profile(ac.type);
   if (span === 80) return [t2 ? p.t2Super : p.t1Super];
   if (span === 65) return t2 ? [p.t2Heavy, p.t2Super] : [p.t1Heavy, p.t1Super];
-  if (ac.type.icao === 'C56X') return [p.business];
+  if (profile(ac.type).category === 'light') return [p.business];
   if (profile(ac.type).category === 'ga') return [(p as { ga?: string[] }).ga ?? []];
   if (!t2) return [p.t1Contact, p.t1Remote];
   return rules.regional.includes(ac.type.icao) ? [p.t2Regional, p.t2Contact] : [p.t2Contact];

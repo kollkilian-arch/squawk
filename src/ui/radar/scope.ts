@@ -1,5 +1,6 @@
+import { intention, vfrLeg } from '../../sim/vfr';
 import { runwayStatus, type RunwayStatus } from '../../sim/runway-status';
-import { drawSurface, drawSurfaceTarget, drawRunwayOverlay, drawRunwayPanel } from './surface';
+import { drawTower, drawSurface, drawSurfaceTarget, drawRunwayOverlay, drawRunwayPanel } from './surface';
 import { surface } from '../../sim/surface';
 import { airborne, clearedRoute, displayUnit } from '../../sim/aerodrome';
 import { flFromAlt, procLabel, trueToMag } from '../../sim/airspace';
@@ -150,7 +151,8 @@ export class RadarScope {
     if(view==='radar') this.setView({x:0,y:0},100);
     else if (view === 'tower') {
       const offset = this.world.local?.linked ? 5 : 2;
-      this.setView({ x: this.world.config === CONFIGS[0] ? offset : -offset, y: 0 }, this.world.local?.linked ? 26 : 18);
+      if (this.world.airspace.vfr) this.setView({ x: 0, y: 0 }, 19);
+      else this.setView({ x: this.world.config === CONFIGS[0] ? offset : -offset, y: 0 }, this.world.local?.linked ? 26 : 18);
     }
     else this.setView({x:0,y:0},3.8);
     this.sweep();
@@ -343,6 +345,7 @@ export class RadarScope {
 
     if (this.view!=='radar') {
       const active = this.world.arrivalRunways.map((id) => as.runways.get(id)!);
+      if (this.view === 'tower') drawTower(ctx, as, S, this.cam.scale);
       drawSurface(ctx, active, as.runways, S, this.cam.scale, this.view==='tower');
       this.mapDirty = false;
       return;
@@ -659,7 +662,8 @@ export class RadarScope {
       const ac = this.world.get(this.selectedId);
       if (ac?.local) {
         // Only the route the pilot has been cleared along. Nothing is drawn for a flight with no clearance.
-        const path = clearedRoute(ac);
+        const visual = this.view === 'tower' && ac.vfr && ['CIRCUIT', 'VFROUT'].includes(ac.local.phase);
+        const path = visual ? ac.local.air ?? [] : clearedRoute(ac);
         if (path.length) {
           ctx.save();
           ctx.beginPath();
@@ -673,7 +677,7 @@ export class RadarScope {
           ctx.strokeStyle = '#59e4c3';
           ctx.stroke();
           ctx.restore();
-          const via = ac.local.via?.length ? ac.local.via.join(' › ') : '';
+          const via = !visual && ac.local.via?.length ? ac.local.via.join(' › ') : '';
           if (via) {
             const text = ac.callsign + '   ' + via + (ac.local.holdAt ? ' › ' + ac.local.holdAt.toLowerCase() : '');
             ctx.fillStyle = '#0c1824f2';
@@ -842,6 +846,15 @@ export class RadarScope {
     if (ac?.local) {
       const f = ac.local;
       const unit = f.linked ? displayUnit(ac) + ' ' : '';
+      if (this.view === 'tower' && airborne(ac)) {
+        const leg = ac.vfr ? vfrLeg(ac) : f.phase;
+        const intent = ac.vfr ? ' ' + intention(ac) : '';
+        return [
+          p.callsign + ' ' + unit + ac.expectedRunway,
+          p.altitudeFt + 'FT' + p.trend + ' ' + p.knots + 'KT',
+          p.type + ' ' + (f.pending ? f.pending + '…' : leg) + intent,
+        ];
+      }
       const status = [f.stand, f.phase === 'ENTRY' ? f.entry : f.intersection, f.pending ? f.pending + '…' : f.phase].filter(Boolean).join(' ');
       const lines = [p.callsign + ' ' + unit + ac.expectedRunway,
         f.phase === 'MISSED' ? p.altitudeFt + 'FT' + p.trend + ' MISSED' : status];

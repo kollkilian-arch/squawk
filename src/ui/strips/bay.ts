@@ -1,3 +1,4 @@
+import { intention, vfrLeg } from '../../sim/vfr';
 import { displayUnit, nextStation } from '../../sim/aerodrome';
 import { procLabel } from '../../sim/airspace';
 import type { Aircraft } from '../../sim/types';
@@ -135,12 +136,13 @@ export class StripBay {
     const dep = ac.kind === 'dep';
     const rwy = dep
       ? `<span class="tag">DEP</span>${ac.expectedRunway}`
-      : ac.approach
+      : ac.approach && !ac.vfr
         ? `<span class="tag">ILS</span>${ac.approach.runway}`
         : `<span class="exp">${ac.expectedRunway}</span>`;
     const place = dep ? `<span class="tag">TO</span>${ac.dest}` : `<span class="tag">FROM</span>${ac.origin}`;
     if (dep && ac.rfl !== null) clr.unshift(`<span class="tag">RFL</span>${ac.rfl}`);
     const proc =
+      ac.vfr && ac.local?.owner === 'TWR' ? intention(ac) :
       ac.local && ac.local.owner !== 'DEL' && ac.local.phase !== 'REQUEST'
         ? [ac.local.entry, ac.local.intersection].filter(Boolean).join(' / ')
         : procLabel(this.world.airspace, ac);
@@ -149,7 +151,7 @@ export class StripBay {
         0,
         clr.length,
         ac.local.readyAt !== undefined ? 'DLY ' + Math.max(0, Math.ceil(ac.local.readyAt - this.world.time)) + 's'
-          : ac.local.pending ? ac.local.pending + '…' : ac.local.nextContact ? ac.local.phase + '→' + ac.local.nextContact : ac.local.phase,
+          : ac.local.pending ? ac.local.pending + '…' : ac.local.nextContact ? ac.local.phase + '→' + ac.local.nextContact : ac.vfr ? vfrLeg(ac) : ac.local.phase,
       );
     const unit = displayUnit(ac);
     const owner = this.world.local?.linked

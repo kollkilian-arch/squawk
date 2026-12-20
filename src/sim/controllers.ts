@@ -169,7 +169,8 @@ export class Controllers {
         const q = runwayFrame(r, b.pos);
         return q.along > -0.5 && ((Math.max(0, q.along) + Math.abs(q.xte)) / Math.max(b.gs, 120)) * 3600 < needed + 30;
       });
-      if (busy) return;
+      if (ac.local!.landing) return;
+      if (busy) return ac.local!.extended || ac.local!.base ? undefined : 'EXTEND';
       return ac.vfr.circuits ? 'TGO' : 'LAND';
     }
     // HOLD and GA are discretionary, never routine taxi or landing instructions.

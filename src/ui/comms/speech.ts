@@ -87,6 +87,10 @@ const actions: Record<string, string> = {
   'cleared for immediate departure': 'ITO',
   'immediate departure': 'ITO',
   'cleared to land': 'LAND',
+  'extend downwind': 'EXTEND',
+  'turn base': 'BASE',
+  'turn base report final': 'BASE',
+  'cleared for touch and go': 'TGO',
   'cleared touch and go': 'TGO',
   'frequency change approved': 'FCA',
   'squawk 7000 frequency change approved': 'FCA',
@@ -197,6 +201,13 @@ function taxi(s: string, ac: Aircraft, w: World | undefined) {
 function localInstruction(s: string, ac: Aircraft, w?: World) {
   const f = ac.local;
   if (f && w && s.startsWith('taxi ') && taxiWords(s)?.length) return taxi(s, ac, w);
+  if (ac.vfr && w?.local) {
+    for (const key of localActions(ac).map(([key]) => key)) {
+      if (!['JOIN', 'TO', 'ITO'].includes(key)) continue;
+      const expected = normalize(w.local.instruction(ac, key).spoken);
+      if (s === expected || (key === 'JOIN' && s === expected.replace(/ qnh \d+/, ''))) return key;
+    }
+  }
   const rw = s.match(/^runway (\d{1,2})(?: (left|right))? (.+)$/) ?? s.match(/^(.+) runway (\d{1,2})(?: (left|right))?$/);
   if (rw) {
     const first = s.startsWith('runway ');
@@ -218,7 +229,12 @@ function localInstruction(s: string, ac: Aircraft, w?: World) {
     )
       return 'CLR';
   }
-  if (f.phase === 'VFRIN' && /^(?:enter (?:the )?control zone|join)\b/.test(s)) return 'JOIN';
+  if (f.phase === 'VFRIN' && ac.vfr && w?.local) {
+    const expected = normalize(w.local.instruction(ac, 'JOIN').spoken);
+    const entry = expected.split(' qnh ')[0];
+    const downwind = expected.match(/join (?:right|left) downwind/)?.[0];
+    if (s.replace('enter the control zone', 'enter control zone') === entry || s === downwind || s === 'join downwind') return 'JOIN';
+  }
   if (f.phase === 'STAND' && w && s.startsWith('pushback approved ')) {
     const expected = normalize(w.local!.instruction(ac, 'PUSH').spoken);
     if (expected === s || expected.replace(/ (?:blue|orange) line$/, '') === s) return 'PUSH';
@@ -273,7 +289,7 @@ const WIND =
 const COURTESY =
   /\b(?:please|roger|wilco|thank you|thanks|goodbye|good bye|bye|good (?:day|morning|afternoon|evening)|hello|hi)\b/g;
 const INSTRUCTION_START =
-  'cleared|immediate|runway|line|hold|taxi|push|pushback|turn|climb|descend|maintain|fly|direct|heading|speed|reduce|increase|resume|proceed|go|ils|continue|enter|join|squawk|frequency';
+  'cleared|immediate|runway|line|hold|taxi|push|pushback|turn|climb|descend|maintain|fly|direct|heading|speed|reduce|increase|resume|proceed|go|ils|continue|enter|join|extend|squawk|frequency';
 
 const tidy = (s: string) => s.replace(WIND, ' ').replace(COURTESY, ' ').replace(/\s+/g, ' ').trim();
 

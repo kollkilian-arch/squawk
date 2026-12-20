@@ -4,12 +4,14 @@
 
 A browser air traffic control game focused on realism. Work all stations at **Munich (EDDM)** in one continuous session or practise a single position. Radar procedures are digitised from the German AIP.
 
-**Nuremberg (EDDN)** is a smaller starter airport: one runway (10/28), no apron unit (Ground works the stands) and lighter traffic. Choose it under Airport on the landing page, or open `?apt=EDDN`.
+**Nuremberg (EDDN)** is a smaller starter airport: one runway (10/28), no apron unit (Ground works the stands) and lighter traffic. The IFR mix includes privately registered Citation and Phenom jets using business stands 40–44. Choose it under Airport on the landing page, or open `?apt=EDDN`.
 
 At Tower (or All positions) Nuremberg also has **VFR traffic** (landing page: VFR traffic, None to Busy). It comes in three kinds:
-- Arrivals call at a reporting point (NOVEMBER, OSCAR, FOXTROT or SIERRA) and orbit until you `JOIN` them. They fly the published route into the downwind, report downwind and wait for `LAND` or `TGO`. After landing they taxi to GA stands 81–86.
+- Arrivals call at a reporting point (NOVEMBER, OSCAR, FOXTROT or SIERRA) and orbit until you `JOIN` them. Follow their route from the triangle on the Tower display. Pilots state their intentions on check-in and downwind. After landing they taxi to GA stands 81–86.
 - Departures taxi out and line up at B (28) or E (10). After takeoff they leave via their reporting point, and you release them with `FCA` (squawk 7000, frequency change approved).
 - Circuit traffic flies one or two touch-and-goes (`TGO`) before a full-stop `LAND`.
+
+To sequence VFR traffic, issue `extend downwind` (`EXTEND`) on downwind, then `turn base, report final` (`BASE`) when there is space. The pilot orbits outside the circuit if the extension reaches 4.5 NM. `LAND` or `TGO` also releases an extension. With no extension, pilots turn base normally. Give landing or touch-and-go clearance before 1 NM final to prevent a go-around. The Tower display shows the control zone, visual routes, range rings and one-mile marks on final.
 
 For an IFR go-around at EDDN, use `GA APP` to include the handoff or send `APP` after the go-around. The simulated missed approach follows the runway track to 8 NM outbound from NUB on runway 10 or 9 NM on runway 28, then turns right toward NUB at 5,000 ft. Without further instructions the aircraft holds there. Tower shows missed-approach altitude in feet above mean sea level and ground speed in knots.
 

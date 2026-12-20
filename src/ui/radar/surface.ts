@@ -2,7 +2,56 @@ import { mmss } from '../../sim/predict';
 import { RELEASE_CUTOFF_NM, type RunwayStatus } from '../../sim/runway-status';
 import { surface } from '../../sim/surface';
 import { dirVec, dist, type Vec } from '../../sim/geo';
-import type { RunwayEnd } from '../../sim/airspace';
+import type { Airspace, RunwayEnd } from '../../sim/airspace';
+
+/** Local radar references use the same coordinates as the pilot routes. */
+export function drawTower(ctx: CanvasRenderingContext2D, as: Airspace, project: (p: Vec) => Vec, scale: number) {
+  ctx.save();
+  const origin = project({ x: 0, y: 0 });
+  ctx.lineWidth = 1;
+  ctx.font = 'bold 12px monospace';
+  ctx.textBaseline = 'middle';
+  for (const miles of [2, 5, 10]) {
+    const radius = miles * scale;
+    ctx.strokeStyle = '#1c3037';
+    ctx.beginPath();
+    ctx.arc(origin.x, origin.y, radius, 0, 2 * Math.PI);
+    ctx.stroke();
+    if (scale > 18) {
+      ctx.fillStyle = '#597581';
+      ctx.fillText(miles + ' NM', origin.x + 5, origin.y - radius - 8);
+    }
+  }
+  function line(points: Vec[], color: string, dash: number[], close = false) {
+    ctx.strokeStyle = color;
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    for (const point of points) {
+      const p = project(point);
+      ctx.lineTo(p.x, p.y);
+    }
+    if (close) ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  for (const zone of as.airspaces) {
+    if (zone.kind === 'CTR') line(zone.poly, '#446572', [10, 4, 2, 4], true);
+  }
+  for (const [name, route] of as.vfr?.routes ?? []) {
+    line(route, '#477a77', [3, 5]);
+    const { x, y } = project(route[0]);
+    ctx.strokeStyle = ctx.fillStyle = '#83c9bb';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 6);
+    ctx.lineTo(x + 6, y + 5);
+    ctx.lineTo(x - 6, y + 5);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.textAlign = x < origin.x ? 'left' : 'right';
+    ctx.fillText(name, x + (x < origin.x ? 11 : -11), y);
+  }
+  ctx.restore();
+}
 
 export function drawSurface(
   ctx: CanvasRenderingContext2D,
@@ -67,6 +116,13 @@ export function drawSurface(
       const u = dirVec(r.course);
       stroke([{ x: r.thr.x - 6 * u.x, y: r.thr.y - 6 * u.y }, r.thr], '#72868c', 1);
       ctx.setLineDash([]);
+      for (let nm = 1; nm <= 6; nm++) {
+        const half = (nm % 3 ? 3 : 6) / scale;
+        stroke([-half, half].map(d => ({
+          x: r.thr.x - nm * u.x + d * u.y,
+          y: r.thr.y - nm * u.y - d * u.x,
+        })), '#84999f', 1);
+      }
     }
     const a = project(r.thr);
     const b = project(all.get(r.opposite)!.thr);

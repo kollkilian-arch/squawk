@@ -1,5 +1,5 @@
 import { runwayFrame, sidLabel, type RunwayEnd, type Station } from './airspace';
-import { gsAltitude, holdAt, updateAircraft } from './aircraft';
+import { gsAltitude, updateAircraft } from './aircraft';
 import { CALLSIGN_RE } from './commands';
 import { bearing, dirVec, dist, type Vec } from './geo';
 import { callsignPhrase, goAroundCall, playerStation, spokenSid, startMissedApproach } from './pilot';
@@ -9,7 +9,10 @@ import { assignStand } from './parking';
 import { planTaxi, taxiPhrase, type TaxiPlan } from './taxi';
 import { apronEntries, layout, runwayAccess } from './surface';
 import type { World } from './world';
-import { baseLeg, basePoints, circuit, circuitSide, CIRCUIT_KT, CRUISE_KT, exitRoute, joinRoute, steer } from './vfr';
+import {
+  BASE_NM, CIRCUIT_KT, CRUISE_KT, EXTEND_NM, circuit, circuitSide, downwind, exitRoute,
+  flyTrack, followPath, joinRoute, orbit, turnLead, vfrType,
+} from './vfr';
 
 type SurfaceUnit = 'DEL' | 'APR' | 'GRD' | 'TWR';
 /** Airports without apron entries (Nuremberg) have no Apron unit: Ground taxis from the stand. */
@@ -86,7 +89,8 @@ export function nextStation(ac: Aircraft, w: World): { unit: string; station: St
   const f = ac.local;
   if (!f) return at(ac.kind === 'dep' ? 'CTR' : 'TWR');
   if (!hasApron && f.linked && !w.controllers && f.phase === 'REQUEST') return at('TWR');
-  if (ac.vfr && airborne(ac)) return; // VFR flights leave the frequency at the CTR boundary
+  // Local VFR stays with Tower for circuits or frequency release at the zone boundary.
+  if (ac.vfr && (airborne(ac) || (ac.kind === 'dep' && f.owner === 'TWR'))) return;
   if (f.nextContact) return at(f.nextContact);
   const keys = localActions(ac).map(([key]) => key);
   const contact = keys.find((k) => UNITS.includes(k));
@@ -134,7 +138,7 @@ const actions = {
   DONE: {},
   VFRIN: { JOIN: 'Enter control zone, join downwind' },
   CIRCUIT: {},
-  DOWNWIND: { LAND: 'Clear to land', TGO: 'Clear touch and go' },
+  DOWNWIND: { EXTEND: 'Extend downwind', BASE: 'Turn base, report final', LAND: 'Clear to land', TGO: 'Clear touch and go' },
   VFROUT: {},
   LEAVING: { FCA: 'Approve frequency change' },
 };
@@ -172,6 +176,9 @@ export interface LocalFlight {
   customRoute?: boolean;
   /** VFR in the air: the points still to fly, and the landing clearance given on downwind. */
   air?: Vec[];
+  extended?: boolean;
+  base?: boolean;
+  orbit?: { center: Vec; track: number };
   landing?: 'LAND' | 'TGO';
   touchAndGo?: boolean;
   /** When the VFR flight reported downwind. */
@@ -202,7 +209,14 @@ export function localActions(ac: Aircraft): [string, string][] {
   const f = ac.local!;
   if (!ac.onFrequency || f.readyAt !== undefined || f.pending || (f.phase === 'AIRBORNE' && f.nextContact)) return [];
   if (f.phase === 'INBOUND' && !f.stand) return [];
-  if (f.phase === 'DOWNWIND' && f.landing) return [];
+  if (f.phase === 'DOWNWIND') {
+    if (f.landing) return [];
+    return Object.entries(actions.DOWNWIND).filter(([key]) => {
+      if (key === 'EXTEND') return !f.extended && !f.base;
+      if (key === 'BASE') return f.extended;
+      return true;
+    });
+  }
   const boundary = ac.kind === 'dep' ? 'APR' : 'GRD';
   if ((f.linked || f.owner === 'APR') && hasApron) {
     if (f.phase === 'CLEARED') return [['APR', 'Contact Apron']];
@@ -518,8 +532,8 @@ export class Aerodrome {
       const vrp = ac.vfr!.vrp;
       const alt = Math.round(ac.alt / 100) * 100;
       const call = phrase(
-        `VFR, approaching ${vrp}, ${alt} ft, information ${this.w.atis}, for landing`,
-        `V F R, approaching ${vrp.toLowerCase()}, ${spokenAltitude(alt)}, information ${spellChars(this.w.atis)}, for landing`,
+        `${ac.type.icao}, VFR, approaching ${vrp}, ${alt} ft, information ${this.w.atis}, request entry for full stop landing`,
+        `${vfrType(ac)}, V F R, approaching ${vrp.toLowerCase()}, ${spokenAltitude(alt)}, information ${spellChars(this.w.atis)}, request entry for full stop landing`,
       );
       this.w.queuePilot(ac, join([phrase(unit.callsign), callsignPhrase(ac), call]), 0, () => {
         ac.onFrequency = true;
@@ -549,8 +563,11 @@ export class Aerodrome {
       .replace(r.id, spokenRunway(r.id))
       .replace(ac.dest, spellChars(ac.dest))
       .replace(/(stand|via|at|entry) ([A-Z0-9]+)/g, (_, word, code) => word + ' ' + spellChars(code));
-    const intent = ac.vfr && ac.kind === 'dep' ? (ac.vfr.vrp ? ', VFR to ' + ac.vfr.vrp : ', VFR for circuits') : '';
-    const call = phrase(msg + intent, spoken + intent.replace('VFR', 'V F R').toLowerCase());
+    const intent = ac.vfr && ac.kind === 'dep' ? (ac.vfr.vrp ? ', VFR, request to leave control zone via ' + ac.vfr.vrp : ', request traffic circuits, touch and go') : '';
+    const call = phrase(
+      (intent ? ac.type.icao + ', ' : '') + msg + intent,
+      (intent ? vfrType(ac) + ', ' : '') + spoken + intent.replace('VFR', 'V F R').toLowerCase(),
+    );
     this.w.queuePilot(ac, join([phrase(unit.callsign), callsignPhrase(ac), call]), 0, () => {
       ac.onFrequency = true;
       ac.lastContactCall = this.w.time;
@@ -642,6 +659,8 @@ export class Aerodrome {
           .join(' or ');
         return fail(`${f.phase} · ${next || 'wait for pilot'}`);
       }
+      if (cmd === 'BASE' && runwayFrame(this.runway(ac), ac.pos).along < BASE_NM - turnLead(ac))
+        return fail('Too early to turn base · continue downwind to the normal base turn');
       if (controller) {
         const clash = this.clash(ac, cmd);
         if (clash) return fail(clash);
@@ -660,6 +679,8 @@ export class Aerodrome {
       }
       f.pending = cmd;
       const phase = f.phase;
+      const readback = cmd === 'EXTEND' ? phrase('extending downwind')
+        : cmd === 'BASE' ? phrase('turning base, will report final') : undefined;
       this.w.localTransmission(
         ac,
         instruction,
@@ -669,7 +690,8 @@ export class Aerodrome {
             phase === 'TAXI' &&
             (f.phase === 'ENTRY' || (f.phase === 'HOLDING' && cmd === 'TWR') || (f.phase === 'SHORT' && (isTakeoff(cmd) || cmd === 'LUAW'))) &&
             cmd !== 'HOLD';
-          if (!unable && (phase === f.phase || arrived)) {
+          const turnedFinal = phase === 'DOWNWIND' && f.phase === 'FINAL' && (cmd === 'LAND' || cmd === 'TGO');
+          if (!unable && (phase === f.phase || arrived || turnedFinal)) {
             this.apply(ac, cmd, plan);
             // At EDDN Ground also issues IFR clearances. Keep the pilot on that frequency.
             if (cmd === 'CLR' && f.linked && !hasApron && !follow && !this.w.controllers) {
@@ -685,7 +707,7 @@ export class Aerodrome {
           }
           f.pending = undefined;
         },
-        unable,
+        unable ?? readback,
       );
     }
     this.w.assume(ac.id);
@@ -758,12 +780,16 @@ export class Aerodrome {
       }
       case 'HOLD':
         return phrase('hold position');
+      case 'EXTEND':
+        return phrase('extend downwind');
+      case 'BASE':
+        return phrase('turn base, report final');
       case 'JOIN': {
         const vrp = ac.vfr!.vrp;
         const side = circuitSide(this.w.airspace, r, vrp) > 0 ? 'right' : 'left';
         return phrase(
-          `enter control zone via ${vrp}, join ${side} downwind runway ${r.id}, report downwind`,
-          `enter control zone via ${vrp.toLowerCase()}, join ${side} downwind runway ${spokenRunway(r.id)}, report downwind`,
+          `enter control zone via ${vrp}, QNH ${this.w.qnh}, join ${side} downwind runway ${r.id}, report downwind`,
+          `enter control zone via ${vrp.toLowerCase()}, Q N H ${spellChars(String(this.w.qnh))}, join ${side} downwind runway ${spokenRunway(r.id)}, report downwind`,
         );
       }
       case 'TGO':
@@ -794,7 +820,7 @@ export class Aerodrome {
           : cmd === 'TO' ? 'cleared for takeoff'
           : 'line up and wait';
         const side = ac.vfr && circuitSide(this.w.airspace, r, '') > 0 ? 'right' : 'left';
-        const tail = !ac.vfr || !isTakeoff(cmd) ? '' : ac.vfr.vrp ? `, leave control zone via ${ac.vfr.vrp}` : `, ${side} hand circuit, report downwind`;
+        const tail = !ac.vfr || !isTakeoff(cmd) ? '' : ac.vfr.vrp ? `, leave control zone via ${ac.vfr.vrp}, report ${ac.vfr.vrp}` : `, ${side} hand circuit, report downwind`;
         return phrase(`runway ${r.id}, ${action}${tail}`, `runway ${spokenRunway(r.id)}, ${action}${tail.toLowerCase()}`);
       }
     }
@@ -864,6 +890,12 @@ export class Aerodrome {
           f.takeoff = isTakeoff(cmd) ? cmd : undefined;
         }
         break;
+      case 'EXTEND':
+        f.extended = true;
+        break;
+      case 'BASE':
+        f.extended = false;
+        break;
       case 'LAND':
       case 'TGO':
         if (ac.vfr && cmd === 'LAND' && ac.kind === 'dep') {
@@ -873,8 +905,7 @@ export class Aerodrome {
         }
         if (f.phase === 'DOWNWIND') {
           f.landing = cmd;
-          f.air = baseLeg(r, circuitSide(this.w.airspace, r, ac.vfr!.vrp), ac.pos);
-          ac.clearedAlt = r.elevation + 500;
+          f.extended = false;
         }
         else {
           f.phase = 'LANDING';
@@ -882,8 +913,9 @@ export class Aerodrome {
         }
         break;
       case 'JOIN':
-        f.air = joinRoute(this.w.airspace, r, ac.vfr!.vrp, !f.air?.length);
+        f.air = joinRoute(this.w.airspace, r, ac.vfr!.vrp);
         f.phase = 'CIRCUIT';
+        ac.speedLimit = CIRCUIT_KT;
         ac.clearedAlt = this.w.airspace.vfr!.patternAlt;
         break;
       case 'FCA':
@@ -990,6 +1022,7 @@ export class Aerodrome {
     const r = this.runway(ac);
     f.phase = 'CIRCUIT';
     f.air = circuit(as, r, circuitSide(as, r, ac.vfr!.vrp));
+    f.base = f.extended = false;
     f.landing = undefined;
     f.touchAndGo = false;
     ac.approach = null;
@@ -1007,41 +1040,61 @@ export class Aerodrome {
     const v = ac.vfr!;
     const path = (f.air ??= []);
     const report = (text: string, spoken = text) => w.queuePilot(ac, join([callsignPhrase(ac), phrase(text, spoken)]));
-    // Straight ahead until 400 ft above the field, then along the planned points.
-    if (ac.alt > r.elevation + 400 || f.phase === 'VFRIN' || f.phase === 'DOWNWIND')
-      while (path.length && steer(ac, path[0], w.wind)) path.shift();
-    updateAircraft(ac, dt, w);
-    switch (f.phase) {
-      case 'VFRIN':
-        // Not yet cleared into the control zone: orbit at the reporting point.
-        if (!path.length && ac.lateral.kind !== 'hold') ac.lateral = holdAt(as, v.vrp, 'outbound', ac.track);
-        break;
-      case 'CIRCUIT':
-        if (path.length) break;
-        f.phase = 'DOWNWIND';
-        f.downwindAt = w.time;
-        f.air = basePoints(r, circuitSide(as, r, v.vrp));
-        ac.speedLimit = CIRCUIT_KT;
-        report(`downwind runway ${r.id}`, `downwind runway ${spokenRunway(r.id)}`);
-        break;
-      case 'DOWNWIND':
-        // Without a landing clearance the pilot extends the downwind, then orbits away from the runway until cleared.
-        if (!f.landing && !path.length) {
-          const side = circuitSide(as, r, v.vrp);
-          const end = basePoints(r, side)[1];
-          if (dist(ac.pos, end) > 0.6) steer(ac, end, w.wind);
-          else ac.lateral = { kind: 'heading', heading: (ac.hdg - side * 60 + 360) % 360, turn: side > 0 ? 'L' : 'R' };
-        }
-        // Base leg flown: final from here.
-        if (f.landing && !path.length) {
+    const side = circuitSide(as, r, v.vrp);
+    const { along, xte } = runwayFrame(r, ac.pos);
+    const waiting = f.phase === 'VFRIN' && (!path.length || dist(ac.pos, path[0]) < 0.6);
+    if (waiting && path.length) {
+      path.length = 0;
+      report(`orbiting outside ${v.vrp}`, `orbiting outside ${v.vrp.toLowerCase()}`);
+    }
+    const extending = f.phase === 'DOWNWIND' && f.extended && !f.landing;
+    const hold = waiting || (extending && along >= EXTEND_NM);
+    if (hold && extending && !f.orbit) report('orbiting on extended downwind');
+    if ((hold || f.orbit) && orbit(ac, w.wind, -side, !hold && !extending)) {
+      updateAircraft(ac, dt, w);
+      return;
+    }
+    if (f.phase === 'DOWNWIND') {
+      // The base turn and permission to touch down are independent.
+      if (!extending && f.pending !== 'EXTEND' && along >= BASE_NM - turnLead(ac)) f.base = true;
+      if (!f.base) {
+        flyTrack(ac, bearing(ac.pos, downwind(r, side, along)), w.wind);
+      } else {
+        ac.clearedAlt = Math.min(as.vfr!.patternAlt, gsAltitude(r, Math.max(along, BASE_NM)));
+        flyTrack(ac, r.course - side * 90, w.wind);
+        if (side * xte <= turnLead(ac)) {
           ac.approach = { runway: r.id, locCaptured: true, locEstablished: false, gsCaptured: true };
           ac.lateral = { kind: 'loc', runway: r.id };
           ac.clearedAlt = r.elevation;
           f.phase = f.landing ? 'LANDING' : 'FINAL';
           f.touchAndGo = f.landing === 'TGO';
-          f.landing = f.air = undefined;
+          f.landing = undefined;
+          f.base = false;
+          if (f.phase === 'FINAL') report(`final runway ${r.id}`, `final runway ${spokenRunway(r.id)}`);
         }
+      }
+    } else if (ac.alt <= r.elevation + 400 && f.phase !== 'VFRIN') {
+      flyTrack(ac, r.course, w.wind);
+    } else {
+      const first = path[0];
+      followPath(ac, path, w.wind);
+      if (f.phase === 'CIRCUIT' && v.vrp && first === as.vfr!.routes.get(v.vrp)![0] && path[0] !== first) {
+        const alt = Math.round(ac.alt / 100) * 100;
+        report(`${v.vrp}, ${alt} ft`, `${v.vrp.toLowerCase()}, ${spokenAltitude(alt)}`);
+      }
+    }
+    updateAircraft(ac, dt, w);
+    switch (f.phase) {
+      case 'CIRCUIT': {
+        if (path.length) break;
+        f.phase = 'DOWNWIND';
+        f.downwindAt = w.time;
+        ac.speedLimit = CIRCUIT_KT;
+        const leg = side > 0 ? 'right downwind' : 'downwind';
+        const request = v.circuits ? 'request touch and go' : 'request full stop landing';
+        report(`${leg} runway ${r.id}, ${request}`, `${leg} runway ${spokenRunway(r.id)}, ${request}`);
         break;
+      }
       case 'VFROUT':
         // Past the reporting point: only the leg out of the control zone is left.
         if (path.length > 1) break;

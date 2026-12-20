@@ -11,6 +11,7 @@
     { "icao": "SXS", "tele": "Sunexpress", "weight": 6, "alnum": false, "origins": ["LTAI", "LTFM", "HEGN"], "types": ["B738"] },
     { "icao": "CFG", "tele": "Condor", "weight": 4, "alnum": false, "origins": ["LEPA", "GCTS", "HEGN"], "types": ["A320", "A321"] },
     { "icao": "AUA", "tele": "Austrian", "weight": 3, "alnum": false, "origins": ["LOWW"], "types": ["DH8D", "E195"] },
+    { "icao": "D", "tele": "Delta", "weight": 8, "alnum": false, "origins": ["EDDH", "EDDL", "LSZH", "LOWW", "LIRF", "LEPA"], "types": ["C25A", "E55P", "C56X"] },
     { "icao": "SWR", "tele": "Swiss", "weight": 2, "alnum": false, "origins": ["LSZH"], "types": ["A320"] }
   ],
   "originEntry": {

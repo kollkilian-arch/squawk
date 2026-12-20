@@ -104,9 +104,11 @@ export class TrafficGenerator {
     let flightId = '';
     for (let tries = 0; tries < 20; tries++) {
       flightId =
-        airline.alnum && this.rng.next() < 0.6
-          ? `${this.rng.int(1, 9)}${this.rng.pick([...LETTERS])}${this.rng.pick([...LETTERS])}`
-          : String(this.rng.int(1, 2999));
+        airline.icao === 'D'
+          ? 'C' + Array.from({ length: 3 }, () => this.rng.pick([...LETTERS])).join('')
+          : airline.alnum && this.rng.next() < 0.6
+            ? `${this.rng.int(1, 9)}${this.rng.pick([...LETTERS])}${this.rng.pick([...LETTERS])}`
+            : String(this.rng.int(1, 2999));
       if (!existing.some((a) => a.callsign === airline.icao + flightId)) break;
     }
     return flightId;
