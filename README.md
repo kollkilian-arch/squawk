@@ -1,5 +1,7 @@
 # SQUAWK
 
+[Read the player guide (PDF)](public/squawk-guide.pdf) for a first session, station walkthroughs and a printable command reference. Rebuild it with `python3 scripts/player-guide.py` using ReportLab.
+
 A browser air traffic control game focused on realism. Work all stations at **Munich (EDDM)** in one continuous session or practise a single position. Radar procedures are digitised from the German AIP.
 
 - Center hands you arrivals approaching the four clearance limits: **ROKIL** (NW), **LANDU** (NE), **NAPSA** (SE) and **BETOS** (SW).
@@ -17,11 +19,11 @@ npm run build    # static build in dist/
 
 Press **F1** in the game for the command reference. Example command: `DLH4AB R170 A50 S180`, then `4AB R230 ILS26R`, then `4AB TWR` once the aircraft is established on the localizer. For a departure: `EWG1655 F150 D EVIVA`, then `EWG1655 CTR` once it is at least 15 NM out.
 
-The landing page (`index.html`) shows the live Munich weather and sets up the session: arrival and departure rates (either can be off), runway direction (from the wind, or forced 26/08), live or random weather, and an optional seed. **Start** opens the game (`play.html`) with those settings in the URL.
+The landing page (`index.html`) shows the live Munich weather and sets up the session: arrival and departure rates (either can be off), runway direction (from the wind, or forced 26/08), live or random weather, and an optional seed. **Start session** opens the game (`play.html`) with those settings in the URL.
 
 ## Continuous operations
 
-Select **All stations · Continuous** on the start page or open `play.html?station=ALL`. You work every position. Select a strip to follow the aircraft between Surface, Tower and Radar. Its station and frequency appear at the top. Each handoff keeps the same aircraft, flight plan and squawk. After the readback, allow five simulated seconds for retuning plus any radio queue before giving the next instruction.
+Select **Continuous** on the start page or open `play.html?station=ALL`. You work every position. Select a strip to follow the aircraft between Surface, Tower and Radar. Its station and frequency appear at the top. Each handoff keeps the same aircraft, flight plan and squawk. After the readback, allow five simulated seconds for retuning plus any radio queue before giving the next instruction.
 
 - **Departures** — Issue `CLR` at Delivery, then `APR`. Approve `PUSH`, wait for ready to taxi, then issue `ENTRY`. Transfer to `GRD` near the apron boundary and issue `TAXI`. At the holding point use `TWR`, optionally `LUAW`, then `TO`. After liftoff use `DEP`, climb the flight on its SID and hand it to `CTR`.
 - **Arrivals** — Vector from the STAR to the ILS. Issue `TWR` once established on the localizer, then `LAND` before 1 NM. After rollout and runway vacation use `GRD`, then `ENTRY`. Transfer to `APR` near the boundary and issue `TAXI` to park at the assigned stand. For a missed approach, transfer back to `APP`.
@@ -29,7 +31,7 @@ Select **All stations · Continuous** on the start page or open `play.html?stati
 
 ## Work selected stations with AI controllers
 
-Choose **Staffed positions · AI colleagues** on the start page or use `play.html?position=TWR`. Available positions are `DEL`, `APR`, `GRD`, `TWR`, `APP`, `DEP`, `APP/DEP` and `APR/GRD/TWR`. The simulation runs ahead to the first flight for your position, up to 30 simulated minutes. Work the same clearances and transfers as in continuous mode. Only your frequencies play on the radio. Other traffic remains on the map, and the strip bay retains recent handoffs.
+Choose **With AI** on the start page or use `play.html?position=TWR`. Available positions are `DEL`, `APR`, `GRD`, `TWR`, `APP`, `DEP`, `APP/DEP` and `APR/GRD/TWR`. The simulation runs ahead to the first flight for your position, up to 30 simulated minutes. Work the same clearances and transfers as in continuous mode. Only your frequencies play on the radio. Other traffic remains on the map, and the strip bay retains recent handoffs.
 
 **Apron / Ground / Tower** puts all three stations on your strip bay and radio. AI handles Delivery, Approach and Departure. Open `play.html?position=APR/GRD/TWR` to go straight to this mode. Transfer aircraft between your stations and wait for each pilot to check in. Selecting a flight switches between the surface and Tower views. Open Radar 2 to keep both visible.
 
@@ -69,7 +71,7 @@ Speech uses the [browser SpeechRecognition API](https://developer.mozilla.org/en
 
 ## Single-position practice
 
-Select a position on the start page or use `?station=DEL`, `?station=APR`, `?station=GRD` or `?station=TWR` on the play URL. Omitting the station opens APP/DEP practice. Right-click a strip for available commands, or select a flight and type one instruction at a time. Wait for the pilot’s readback.
+Choose **Practice** and select a position on the start page or use `?station=DEL`, `?station=APR`, `?station=GRD` or `?station=TWR` on the play URL. Omitting the station opens APP/DEP practice. Right-click a strip for available commands, or select a flight and type one instruction at a time. Wait for the pilot’s readback.
 
 | Position | Departures | Arrivals |
 | --- | --- | --- |

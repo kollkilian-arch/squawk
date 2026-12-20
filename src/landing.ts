@@ -1,4 +1,5 @@
 import './landing.css';
+import { positions, type Position } from './sim/controllers';
 import { DEFAULTS, RATES, defaultVoice, settingsQuery, type Settings } from './game/settings';
 import { loadLiveWeather, runwayConfigFor, type LiveWeather } from './game/weather';
 import { ceiling, lowVisibility } from './sim/metar';
@@ -31,8 +32,41 @@ showSttNote();
 const station = $<HTMLSelectElement>('opt-station');
 const arrivals = $<HTMLSelectElement>('opt-arr');
 const departures = $<HTMLSelectElement>('opt-dep');
+const names: Record<Position, string> = {
+  DEL: 'DEL · Delivery', APR: 'APR · Apron', GRD: 'GRD · Ground', TWR: 'TWR · Tower',
+  APP: 'APP · Approach', DEP: 'DEP · Departure', 'APP/DEP': 'Approach / Departure',
+  'APR/GRD/TWR': 'Apron / Ground / Tower',
+};
+const modes = document.querySelectorAll<HTMLInputElement>('input[name="mode"]');
+function updateMode() {
+  const mode = Array.from(modes).find(input => input.checked)!.value;
+  const previous = station.value.replace(/^AI-/, '') || 'APP/DEP';
+  station.replaceChildren();
+  $('position').hidden = mode === 'continuous';
+  if (mode === 'continuous') {
+    station.add(new Option('All stations', 'ALL'));
+    $('mode-note').textContent = 'Work all six stations. Follow each flight across frequencies, from stand to Center or approach to gate.';
+  } else if (mode === 'staffed') {
+    $('mode-note').textContent = 'Choose one or more stations. AI controllers handle the rest and pass flights to you.';
+    for (const id of positions) station.add(new Option(names[id], 'AI-' + id, false, previous === id));
+  } else {
+    $('mode-note').textContent = 'Practise one position in isolation. Flights leave your workload after handoff.';
+    for (const id of ['DEL', 'APR', 'GRD', 'TWR', 'APP/DEP'] as const)
+      station.add(new Option(names[id], id === 'APP/DEP' ? '' : id, false, previous === id));
+  }
+  updateTraffic();
+}
+for (const input of modes) input.addEventListener('change', updateMode);
+
+let previousArrivals = arrivals.value;
 function updateTraffic() {
   const delivery = station.value === 'DEL';
+  if (delivery && !arrivals.disabled) {
+    previousArrivals = arrivals.value;
+    arrivals.value = '0';
+  } else if (!delivery && arrivals.disabled) {
+    arrivals.value = previousArrivals;
+  }
   const needsDep = delivery || ['AI-DEL', 'AI-DEP'].includes(station.value);
   const needsArr = station.value === 'AI-APP';
   if (needsArr && arrivals.value === '0') arrivals.value = String(DEFAULTS.arr);
@@ -42,7 +76,7 @@ function updateTraffic() {
   departures.options[0].disabled = needsDep;
 }
 station.addEventListener('change', updateTraffic);
-updateTraffic();
+updateMode();
 
 $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
   e.preventDefault();
@@ -60,8 +94,9 @@ $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
     seed: /^\d+$/.test(seed) ? Number(seed) : null,
   };
   if (s.arr === 0 && s.dep === 0) {
-    $<HTMLSelectElement>('opt-arr').value = String(DEFAULTS.arr);
-    $<HTMLSelectElement>('opt-arr').focus();
+    arrivals.setCustomValidity('Choose some arrivals or departures to start.');
+    arrivals.reportValidity();
+    arrivals.setCustomValidity('');
     return;
   }
   location.href = `play?${settingsQuery(s)}`;
@@ -111,13 +146,15 @@ function showWeather(lw: LiveWeather | null) {
 function startDemo(lw: LiveWeather | null) {
   const canvas = $<HTMLCanvasElement>('demo');
   const config = lw ? runwayConfigFor(lw.metar) : '26';
-  const world = new World({ seed: Math.floor(Math.random() * 1e9), config, meanInterval: 80, depInterval: 80, metar: lw?.metar ?? null });
+  const world = new World({ seed: 42, config, meanInterval: 320, depInterval: 460, metar: lw?.metar ?? null });
   // Warm up so the picture is busy from the first frame; everything is left on its published procedure.
-  for (let i = 0; i < 1200; i++) world.step(1);
+  for (let i = 0; i < 700; i++) world.step(1);
   const scope = new RadarScope(canvas, world, { interactive: false });
+  scope.setView({ x: 0, y: 0 }, 38);
   scope.sweep();
   let simT = 0;
   let last = performance.now();
+  let animation = 0;
   const frame = (now: number) => {
     simT += Math.min(0.25, (now - last) / 1000) * 3; // 3x real time
     last = now;
@@ -127,13 +164,19 @@ function startDemo(lw: LiveWeather | null) {
       if (world.time % 4 === 0) scope.sweep();
     }
     scope.draw(now);
-    requestAnimationFrame(frame);
+    animation = requestAnimationFrame(frame);
   };
-  requestAnimationFrame(frame);
+  new IntersectionObserver(([entry]) => {
+    cancelAnimationFrame(animation);
+    if (!entry.isIntersecting) return;
+    last = performance.now();
+    if (reduceMotion) scope.draw(last);
+    else animation = requestAnimationFrame(frame);
+  }).observe(canvas);
 }
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 loadLiveWeather().then((lw) => {
   showWeather(lw);
-  if (!reduceMotion) startDemo(lw);
+  startDemo(lw);
 });
