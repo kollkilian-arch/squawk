@@ -3,16 +3,13 @@ import { altFromFL, runwayFrame, trueToMag } from './airspace';
 import { headingForTrack, trueAirspeed, updateAircraft } from './aircraft';
 import { sidSpeedLimit } from './pilot';
 import { angleDiff, bearing, dist } from './geo';
+import { RELEASE_CUTOFF_NM } from './runway-status';
 import { wakeMinimum } from './separation';
 import type { Aircraft, Recat } from './types';
 import type { World } from './world';
 
 export const positions = ['DEL', 'APR', 'GRD', 'TWR', 'APP', 'DEP', 'APP/DEP', 'APR/GRD/TWR'] as const;
 export type Position = (typeof positions)[number];
-
-// Tower needs the runway vacated before it can release a departure, and
-// stops releasing once the next arrival reaches this point on final.
-const RELEASE_CUTOFF_NM = 6;
 
 interface Plan {
   next: number;

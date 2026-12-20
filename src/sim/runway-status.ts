@@ -1,9 +1,21 @@
 import { airborne } from './aerodrome';
 import { runwayFrame, type RunwayEnd } from './airspace';
+import { DEG } from './geo';
 import { surface } from './surface';
 import type { Aircraft } from './types';
 
+// Shared by the AI release check, arrival spacing and Tower countdown.
+export const RELEASE_CUTOFF_NM = 6;
+
+interface FinalArrival {
+  callsign: string;
+  distanceNm: number;
+  thresholdSeconds: number | null;
+  releaseSeconds: number | null;
+}
+
 export interface RunwayStatus {
+  nextArrival: FinalArrival | null;
   runway: RunwayEnd;
   opposite: RunwayEnd;
   state: 'VACANT' | 'OCCUPIED' | 'CONFLICT' | 'INCURSION';
@@ -16,6 +28,7 @@ const stopBars = new Set(surface.holding.filter(h => h.runway).map(h => h.pos));
 const HALF_WIDTH_NM = 30 / 1852;
 
 export function runwayStatus(runway: RunwayEnd, opposite: RunwayEnd, aircraft: Aircraft[]): RunwayStatus {
+  let nextArrival: FinalArrival | null = null;
   const occupants: Aircraft[] = [];
   const arrivals: Aircraft[] = [];
   const dx = opposite.thr.x - runway.thr.x;
@@ -24,7 +37,30 @@ export function runwayStatus(runway: RunwayEnd, opposite: RunwayEnd, aircraft: A
   let incursion = false;
 
   for (const ac of aircraft) {
-    if (ac.done || !ac.local) continue;
+    if (ac.done) continue;
+    // Include arrivals still with Approach, before their Tower handoff.
+    if (
+      ac.kind === 'arr' &&
+      ac.approach?.runway === runway.id &&
+      ac.approach.locEstablished &&
+      (!ac.local || ac.local.phase === 'FINAL' || ac.local.phase === 'LANDING')
+    ) {
+      const { along } = runwayFrame(runway, ac.pos);
+      if (along >= 0 && (!nextArrival || along < nextArrival.distanceNm)) {
+        const closingKt = ac.gs * Math.cos((ac.track - runway.course) * DEG);
+        const secondsTo = (nm: number) => {
+          if (along <= nm) return 0;
+          return closingKt > 1 ? Math.round(((along - nm) * 3600) / closingKt) : null;
+        };
+        nextArrival = {
+          callsign: ac.callsign,
+          distanceNm: along,
+          thresholdSeconds: secondsTo(0),
+          releaseSeconds: secondsTo(RELEASE_CUTOFF_NM),
+        };
+      }
+    }
+    if (!ac.local) continue;
     const { phase, route } = ac.local;
     if (phase === 'QUEUED' || phase === 'DONE') continue;
     const assigned = ac.expectedRunway === runway.id || ac.expectedRunway === opposite.id;
@@ -55,6 +91,7 @@ export function runwayStatus(runway: RunwayEnd, opposite: RunwayEnd, aircraft: A
   return {
     runway,
     opposite,
+    nextArrival,
     state: incursion ? 'INCURSION' : conflict ? 'CONFLICT' : occupants.length ? 'OCCUPIED' : 'VACANT',
     traffic: [...occupants, ...(conflict ? arrivals : [])],
   };

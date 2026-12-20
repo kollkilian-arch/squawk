@@ -748,7 +748,7 @@ export class RadarScope {
     this.drawPreview(ctx);
     for (const r of this.rulers) this.drawRuler(ctx, r);
     if (this.draft) this.drawRuler(ctx, this.draft);
-    if (local) drawRunwayPanel(ctx, this.runways, this.w, this.h);
+    if (local) drawRunwayPanel(ctx, this.runways, this.w, this.h, this.view === 'tower');
   }
 
   private drawMini(ctx: CanvasRenderingContext2D, flash: boolean) {

@@ -1,4 +1,5 @@
-import type { RunwayStatus } from '../../sim/runway-status';
+import { mmss } from '../../sim/predict';
+import { RELEASE_CUTOFF_NM, type RunwayStatus } from '../../sim/runway-status';
 import { surface } from '../../sim/surface';
 import { dirVec, dist, type Vec } from '../../sim/geo';
 import type { RunwayEnd } from '../../sim/airspace';
@@ -213,26 +214,43 @@ export function drawRunwayOverlay(
   }
 }
 
-export function drawRunwayPanel(ctx: CanvasRenderingContext2D, statuses: RunwayStatus[], width: number, height: number) {
+export function drawRunwayPanel(ctx: CanvasRenderingContext2D, statuses: RunwayStatus[], width: number, height: number, tower: boolean) {
   ctx.save();
   ctx.font = 'bold 12px ui-monospace, Menlo, monospace';
   ctx.textBaseline = 'middle';
-  const rows = statuses.map(({ runway, state, traffic }) => ({
-    state,
+  const rows = statuses.map(({ runway, state, traffic, nextArrival }) => ({
+    state, nextArrival,
     text: [runway.id, state.padEnd(9), ...traffic.map(ac => ac.callsign)].join('  ').trimEnd(),
   }));
-  const w = Math.min(width - 16, Math.max(144, ...rows.map(row => ctx.measureText(row.text).width + 20)));
-  let y = height - 49 - rows.length * 22;
-  for (const { state, text } of rows) {
+  const rowHeight = tower ? 42 : 22;
+  const w = Math.min(width - 16, tower ? 328 : Math.max(144, ...rows.map(row => ctx.measureText(row.text).width + 20)));
+  const labelWidth = tower ? w * 0.68 : w - 18;
+  let y = height - 49 - rows.length * rowHeight;
+  for (const { state, text, nextArrival } of rows) {
     const warning = state === 'CONFLICT' || state === 'INCURSION';
     const color = warning ? '#ff5050' : state === 'OCCUPIED' ? '#ffc246' : '#92ada7';
     ctx.fillStyle = warning ? '#810f1a' : '#091014f5';
-    ctx.fillRect(8, y, w, 21);
+    ctx.fillRect(8, y, w, rowHeight - 1);
     ctx.fillStyle = color;
-    ctx.fillRect(8, y, 3, 21);
+    ctx.fillRect(8, y, 3, rowHeight - 1);
     ctx.fillStyle = warning ? '#fff' : color;
-    ctx.fillText(text, 19, y + 11, w - 18);
-    y += 22;
+    ctx.fillText(text, 19, y + 11, labelWidth);
+    if (tower) {
+      const eta = nextArrival?.thresholdSeconds;
+      const seconds = nextArrival?.releaseSeconds;
+      const detail = nextArrival
+        ? `${nextArrival.callsign.padEnd(8)} ${nextArrival.distanceNm.toFixed(1)} NM  ETA ${eta == null ? '—' : mmss(eta)}`
+        : 'NO FINAL';
+      ctx.fillStyle = warning ? '#fff' : '#c7dfec';
+      ctx.fillText(detail, 19, y + 30, labelWidth);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = warning ? '#fff' : '#9eb6c4';
+      ctx.fillText(`DEP TO ${RELEASE_CUTOFF_NM} NM`, w, y + 11, w - labelWidth - 24);
+      if (!warning && seconds != null) ctx.fillStyle = seconds <= 30 ? '#ffc246' : '#80e7ff';
+      ctx.fillText(seconds == null ? '—' : seconds === 0 ? 'CLOSED' : mmss(seconds), w, y + 30, w - labelWidth - 24);
+      ctx.textAlign = 'left';
+    }
+    y += rowHeight;
   }
   ctx.restore();
 }
