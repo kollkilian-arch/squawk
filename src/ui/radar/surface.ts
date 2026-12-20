@@ -39,34 +39,59 @@ export function drawSurface(
       ctx.stroke();
     }
   };
-  pavement(surface.aprons, '#233541', '#334754');
-  const width = Math.max(1.25, (scale * 23) / 1852);
-  for (const t of surface.taxiways) stroke(t.path, '#394e5c', width);
+  pavement(surface.aprons, '#242728', '#474c4e');
+  const width = Math.max(1.5, (scale * 30) / 1852);
+  // Outline the whole taxiway network before filling it so junctions stay open.
+  if (scale > 95) {
+    for (const t of surface.taxiways) stroke(t.path, '#868a89', width + 1.6);
+  }
+  for (const t of surface.taxiways) stroke(t.path, '#505558', width);
   if (scale > 240) {
-    for (const t of surface.taxiways) stroke(t.path, t.colour === 'orange' ? '#d18b4d' : t.colour === 'blue' ? '#569bdb' : '#8e8962', 0.85);
+    for (const t of surface.taxiways) stroke(t.path, t.colour === 'orange' ? '#d18b4d' : t.colour === 'blue' ? '#569bdb' : '#a39761', 0.85);
   }
   if (scale > 95) {
     for (const s of surface.parking) {
-      stroke(s.path, '#697c83', scale > 450 ? 1.25 : 0.75);
+      stroke(s.path, '#737878', scale > 450 ? 1.25 : 0.75);
       const p = project(s.path.at(-1)!);
       ctx.fillStyle = s.name ? '#9fb5bd' : '#647881';
       const size = scale > 450 ? 4 : 2;
       ctx.fillRect(p.x - size / 2, p.y - size / 2, size, size);
     }
   }
-  pavement(surface.buildings, '#425463', '#607481');
+  pavement(surface.buildings, '#101214', '#697276');
   for (const r of runways) {
     if (tower) {
       ctx.setLineDash([6, 6]);
       const u = dirVec(r.course);
-      stroke([{ x: r.thr.x - 6 * u.x, y: r.thr.y - 6 * u.y }, r.thr], '#45687d', 1);
+      stroke([{ x: r.thr.x - 6 * u.x, y: r.thr.y - 6 * u.y }, r.thr], '#72868c', 1);
       ctx.setLineDash([]);
     }
-    const ends = [r.thr, all.get(r.opposite)!.thr];
-    stroke(ends, '#627b8e', Math.max(5, (scale * 60) / 1852));
+    const a = project(r.thr);
+    const b = project(all.get(r.opposite)!.thr);
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const breadth = Math.max(5, (scale * 60) / 1852);
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#363a3c';
+    ctx.strokeStyle = '#d1d6d5';
+    ctx.fillRect(0, -breadth / 2, length, breadth);
+    ctx.strokeRect(0, -breadth / 2, length, breadth);
+    if (breadth >= 8) {
+      ctx.fillStyle = '#d1d6d5';
+      for (let i = 0; i < 8; i++) {
+        const y = breadth * (i - 3.75) / 9;
+        for (const x of [2, length - 2 - breadth])
+          ctx.fillRect(x, y, breadth, breadth / 16);
+      }
+    }
     ctx.setLineDash([8, 6]);
-    stroke(ends, '#cadae5', 1);
-    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(breadth * 1.5, 0);
+    ctx.lineTo(length - breadth * 1.5, 0);
+    ctx.stroke();
+    ctx.restore();
   }
   const occupied: { x: number; y: number; w: number; text: string }[] = [];
   ctx.textAlign = 'center';
@@ -83,19 +108,20 @@ export function drawSurface(
     )
       return;
     occupied.push({ x, y, w, text });
-    ctx.fillStyle = '#111f2be6';
+    ctx.fillStyle = '#050708e6';
     ctx.fillRect(x - w, y - 7, 2 * w, 14);
     ctx.fillStyle = color;
     ctx.fillText(text, x, y);
   }
   for (const r of runways) {
-    label(r.thr, r.id, '#e0f0ff', r.thr.y > 0 ? -14 : 14);
+    const u = dirVec(r.course);
+    label({ x: r.thr.x - 19 * u.x / scale, y: r.thr.y - 19 * u.y / scale }, r.id, '#ffffff');
   }
   for (const h of surface.holding) {
     if (!h.runway && !h.name) continue;
     if (scale < 120) continue;
     const p = project(h.pos);
-    ctx.fillStyle = h.runway ? '#fa987a' : '#89d4cf';
+    ctx.fillStyle = h.runway ? '#ffa55b' : '#89d4cf';
     ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
     if (h.name) {
       const offset = /^[NS][2468]$/.test(h.name) ? 11 : -11;
@@ -119,7 +145,7 @@ export function drawSurface(
     }
     for (const t of namedWays) {
       if (scale < 350 && t.length < 0.16) continue;
-      label(t.path[Math.floor(t.path.length / 2)], t.name, '#d7c58d');
+      label(t.path[Math.floor(t.path.length / 2)], t.name, '#ffdf84');
     }
   }
   if (scale > 490) {
@@ -135,3 +161,32 @@ const namedWays = surface.taxiways
     length: t.path.slice(1).reduce((sum, p, i) => sum + dist(p, t.path[i]), 0),
   }))
   .sort((a, b) => b.length - a.length);
+
+// Nose points up in symbol coordinates. Rotate by true heading, including during pushback.
+const aircraft = new Path2D('M0 -9 Q1.5 -9 1.5 -3 L8 1 V3 L1.5 0.8 L1 5 L4 7 V8 L0 7 L-4 8 V7 L-1 5 L-1.5 0.8 L-8 3 V1 L-1.5 -3 Q-1.5 -9 0 -9Z');
+const approach = new Path2D('M0 -8 L6 6 L0 3 L-6 6 Z');
+
+export function drawSurfaceTarget(
+  ctx: CanvasRenderingContext2D, pos: Vec, heading: number, flying: boolean,
+  heavy: boolean, color: string, selected: boolean,
+) {
+  ctx.save();
+  ctx.translate(pos.x, pos.y);
+  if (selected) {
+    ctx.beginPath();
+    ctx.arc(0, 0, heavy ? 14 : 12, 0, Math.PI * 2);
+    ctx.strokeStyle = '#4fc3f7';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  ctx.rotate(heading * Math.PI / 180);
+  if (heavy) ctx.scale(1.25, 1.25);
+  const symbol = flying ? approach : aircraft;
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 2.5;
+  ctx.strokeStyle = '#000';
+  ctx.stroke(symbol);
+  ctx.fillStyle = color;
+  ctx.fill(symbol);
+  ctx.restore();
+}

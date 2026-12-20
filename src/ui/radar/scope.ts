@@ -1,4 +1,4 @@
-import { drawSurface } from './surface';
+import { drawSurface, drawSurfaceTarget } from './surface';
 import { surface } from '../../sim/surface';
 import { airborne, clearedRoute, displayUnit } from '../../sim/aerodrome';
 import { flFromAlt, procLabel, trueToMag } from '../../sim/airspace';
@@ -12,6 +12,9 @@ interface Plot {
   id: string;
   callsign: string;
   pos: Vec;
+  heading: number;
+  flying: boolean;
+  knots: number;
   vel: Vec; // NM per minute (ground)
   altLabel: string;
   trend: '↑' | '↓' | ' ';
@@ -262,6 +265,9 @@ export class RadarScope {
       id: ac.id,
       callsign: ac.callsign,
       pos: { ...ac.pos },
+      heading: ac.hdg,
+      flying: airborne(ac),
+      knots: Math.round(ac.gs),
       vel: { x: Math.sin(rad) * nmPerMin, y: Math.cos(rad) * nmPerMin },
       altLabel,
       trend: ac.vs > 300 ? '↑' : ac.vs < -300 ? '↓' : ' ',
@@ -282,7 +288,7 @@ export class RadarScope {
     const ctx = this.map.getContext('2d')!;
     const as = this.world.airspace;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    ctx.fillStyle = C.bg;
+    ctx.fillStyle = this.view === 'radar' ? C.bg : '#050708';
     ctx.fillRect(0, 0, this.w, this.h);
     const S = (p: Vec) => this.toScreen(p);
 
@@ -647,8 +653,11 @@ export class RadarScope {
 
     if (this.view !== 'radar') this.drawTaxiPreview(ctx, false);
 
+    const local = this.view !== 'radar';
+    const targets = local ? Array.from(this.plots.values(), p => this.toScreen(this.displayPosition(p))) : [];
     for (const p of this.plots.values()) {
       const s = this.toScreen(this.displayPosition(p));
+      if (local && (s.x < -12 || s.x > this.w + 12 || s.y < -12 || s.y > this.h + 12)) continue;
       let col = p.control === 'assumed' ? C.assumed : p.control === 'transferred' ? C.transferred : C.incoming;
       if (p.control === 'incoming' && p.onFrequency && !flash) col = '#8a7430';
       if (p.alerts.msaw) col = C.msaw;
@@ -675,10 +684,12 @@ export class RadarScope {
         ctx.stroke();
       }
 
-      // Target symbol
       ctx.strokeStyle = col;
-      ctx.lineWidth = 1.5;
-      if (p.control === 'assumed') {
+      ctx.lineWidth = local ? 1 : 1.5;
+      if (local) {
+        const symbol = col === C.assumed ? (p.flying ? '#77eaff' : '#67ff90') : col;
+        drawSurfaceTarget(ctx, s, p.heading, p.flying, p.wtc === 'H' || p.wtc === 'J', symbol, p.id === this.selectedId);
+      } else if (p.control === 'assumed') {
         ctx.strokeRect(s.x - 4, s.y - 4, 8, 8);
       } else {
         ctx.beginPath();
@@ -692,20 +703,22 @@ export class RadarScope {
 
       // Label
       const lines = this.labelLines(p);
-      const off = this.labelOffsets.get(p.id) ?? { dx: 24, dy: -40 };
-      const lx = s.x + off.dx;
-      const ly = s.y + off.dy;
       const lw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 6;
       const lh = lines.length * 14 + 4;
-      // Leader line to nearest label corner
+      const off = this.labelOffsets.get(p.id) ?? (local
+        ? this.surfaceOffset(s, lw, lh, targets)
+        : { dx: 24, dy: -40 });
+      const lx = s.x + off.dx;
+      const ly = s.y + off.dy;
       const ax = off.dx >= 0 ? lx : lx + lw;
       const ay = off.dy >= 0 ? ly : ly + lh;
+      const gap = local ? Math.min(1, 11 / Math.hypot(ax - s.x, ay - s.y)) : 0;
       ctx.beginPath();
-      ctx.moveTo(s.x, s.y);
+      ctx.moveTo(s.x + gap * (ax - s.x), s.y + gap * (ay - s.y));
       ctx.lineTo(ax, ay);
       ctx.stroke();
       if (this.view!=='radar') {
-        ctx.fillStyle = '#0c1824f2';
+        ctx.fillStyle = '#020404e6';
         ctx.fillRect(lx, ly, lw, lh);
       }
       if (p.id === this.selectedId) {
@@ -763,11 +776,32 @@ export class RadarScope {
     return best;
   }
 
+  private surfaceOffset(s: Vec, w: number, h: number, targets: Vec[]) {
+    let fallback: { dx: number; dy: number } | undefined;
+    for (const distance of [12, 12 + h, 12 + 2 * h]) {
+      for (const dy of [-distance - h, distance]) {
+        for (const dx of [20, -20 - w]) {
+          const x = s.x + dx, y = s.y + dy;
+          if (x < 2 || x + w > this.w - 2 || y < 2 || y + h > this.h - 2) continue;
+          fallback ??= { dx, dy };
+          if (this.labelRects.some(r => x < r.x + r.w + 3 && x + w + 3 > r.x && y < r.y + r.h + 3 && y + h + 3 > r.y)) continue;
+          if (targets.some(t => Math.abs(t.x - x - w / 2) < w / 2 + 11 && Math.abs(t.y - y - h / 2) < h / 2 + 11)) continue;
+          return { dx, dy };
+        }
+      }
+    }
+    return fallback ?? { dx: 20, dy: -12 - h };
+  }
+
   private labelLines(p: Plot): string[] {
     const ac = this.world.get(p.id);
     if (ac?.local) {
       const f = ac.local;
-      return [p.callsign + ' ' + (f.linked?displayUnit(ac)+' ':'')+ac.expectedRunway, [f.stand, f.phase==='ENTRY'?f.entry:f.intersection, f.pending ? f.pending + '…' : f.phase].filter(Boolean).join(' ')];
+      const unit = f.linked ? displayUnit(ac) + ' ' : '';
+      const status = [f.stand, f.phase === 'ENTRY' ? f.entry : f.intersection, f.pending ? f.pending + '…' : f.phase].filter(Boolean).join(' ');
+      const lines = [p.callsign + ' ' + unit + ac.expectedRunway, status];
+      if (this.view !== 'radar') lines.splice(1, 0, p.type + ' ' + p.knots + 'KT');
+      return lines;
     }
     const alert = p.alerts.los ? ' LOS' : p.alerts.stca ? ' STCA' : p.alerts.wake ? ' WAKE' : p.alerts.msaw ? ' MSAW' : '';
     const l1 = p.callsign + (ac&&this.world.local?.linked?' '+displayUnit(ac):'') + alert;
@@ -826,7 +860,11 @@ export class RadarScope {
     }
     const id = this.hitLabel(p) ?? this.hitTarget(p);
     if (id) {
-      const off = this.labelOffsets.get(id) ?? { dx: 24, dy: -40 };
+      const rect = this.labelRects.find(r => r.id === id);
+      const plot = this.plots.get(id);
+      if (!plot) return;
+      const target = this.toScreen(this.displayPosition(plot));
+      const off = rect ? { dx: rect.x - target.x, dy: rect.y - target.y } : { dx: 24, dy: -40 };
       this.drag = { mode: 'label', id, sx: p.x, sy: p.y, ox: off.dx, oy: off.dy, moved: false };
     } else {
       this.drag = { mode: 'pan', sx: p.x, sy: p.y, ox: this.cam.x, oy: this.cam.y, moved: false };
@@ -907,6 +945,15 @@ export class RadarScope {
 
   /** Cycles the label position around the target. */
   rotateLabel(id: string) {
+    const rect = this.labelRects.find(r => r.id === id);
+    const plot = this.plots.get(id);
+    if (this.view !== 'radar' && rect && plot) {
+      const target = this.toScreen(this.displayPosition(plot));
+      const above = rect.y < target.y;
+      const right = rect.x > target.x;
+      this.labelOffsets.set(id, { dx: above ? 20 : -20 - rect.w, dy: right ? 12 : -12 - rect.h });
+      return;
+    }
     const order = [{ dx: 24, dy: -40 }, { dx: 24, dy: 12 }, { dx: -90, dy: 12 }, { dx: -90, dy: -40 }];
     const cur = this.labelOffsets.get(id) ?? order[0];
     const i = order.findIndex((o) => o.dx === cur.dx && o.dy === cur.dy);

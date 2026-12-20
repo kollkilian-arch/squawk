@@ -77,6 +77,8 @@ Select a position on the start page or use `?station=DEL`, `?station=APR`, `?sta
 | Ground | `PUSH`, then `TAXI` when ready, then `TWR` at the holding point. | `TAXI` to the assigned stand. Use `HOLD` and `TAXI` to stop and resume either flow. |
 | Tower | Optional `LUAW` to line up, `TO` for takeoff, then `DEP` once airborne. | `LAND` before 1 NM final, then `GRD` after vacating. Use `GA` for a go-around and `APP` to transfer it. |
 
+Surface and Tower use an ASDE-X-inspired airport map. Green aircraft show controlled ground traffic and cyan arrows show controlled airborne traffic. Larger symbols indicate heavy or super aircraft. Calling aircraft stay yellow and alerts take priority. Local flight labels include aircraft type and ground speed in knots. Drag a label to reposition it or Alt-click to rotate it around the aircraft.
+
 Ground includes apron operations. Select a flight to highlight its planned taxi route and zoom in to read stand numbers. Ground reserves shared nodes during movement, including pending clearances. Tower reserves each runway independently from clearance until the departing aircraft lifts off or the arrival vacates. Local positions use these occupancy checks in place of radar separation alerts. Transfers end the flight in that session. Delivery and Ground frequencies follow [VATSIM Germany’s position list](https://vatsim-germany.org/controllers/restricted).
 
 ### Munich surface data
