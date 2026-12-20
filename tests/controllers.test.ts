@@ -5,6 +5,11 @@ import { readSettings, settingsQuery } from '../src/game/settings';
 import { makeAircraft, makeWorld } from './helpers';
 
 describe('unattended positions', () => {
+  it('opens the combined local position from either form of the shared link', () => {
+    for (const key of ['station', 'position']) {
+      expect(readSettings('?' + key + '=APR%2FGRD%2FTWR').position).toBe('APR/GRD/TWR');
+    }
+  });
   it.each(positions)('hands traffic to %s and waits for the player', (position) => {
     expect(readSettings(settingsQuery({ ...readSettings(''), position })).position).toBe(position);
     const w = makeWorld({ position, spawn: true });

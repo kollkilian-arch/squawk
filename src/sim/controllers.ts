@@ -10,6 +10,10 @@ import type { World } from './world';
 export const positions = ['DEL', 'APR', 'GRD', 'TWR', 'APP', 'DEP', 'APP/DEP', 'APR/GRD/TWR'] as const;
 export type Position = (typeof positions)[number];
 
+// Tower needs the runway vacated before it can release a departure, and
+// stops releasing once the next arrival reaches this point on final.
+const RELEASE_CUTOFF_NM = 6;
+
 interface Plan {
   next: number;
   base?: number;
@@ -117,7 +121,7 @@ export class Controllers {
       if ([...this.releases.values()].some((release) => w.time - release.time < 75)) return;
       if (last && w.time - last.time < Math.max(90, wakeMinimum(last.recat, ac.type.recat) * 24)) return;
       // Leave room for line-up and the roll before a landing aircraft reaches the threshold.
-      if (w.aircraft.some((b) => b.approach?.runway === r.id && b.approach.locEstablished && runwayFrame(r, b.pos).along < 6)) return;
+      if (w.aircraft.some((b) => b.approach?.runway === r.id && b.approach.locEstablished && runwayFrame(r, b.pos).along < RELEASE_CUTOFF_NM)) return;
       if (!this.clearClimb(ac, true)) {
         this.plans.get(ac)!.next = w.time + 10;
         return;
@@ -257,6 +261,26 @@ export class Controllers {
     }
   }
 
+  private departureGapNm(runway: string) {
+    let waiting = 0;
+    for (const ac of this.w.aircraft) {
+      if (ac.done || ac.kind !== 'dep' || ac.expectedRunway !== runway || !ac.local) continue;
+      const { phase, owner, pending, takeoff } = ac.local;
+      if (pending === 'TO') continue;
+      if (
+        ['HOLDING', 'QUEUED', 'SHORT', 'LINED'].includes(phase) ||
+        (phase === 'ENTERING' && !takeoff) ||
+        (phase === 'TAXI' && owner === 'TWR')
+      ) {
+        waiting++;
+      }
+    }
+    if (!waiting) return 0;
+    // At roughly 180 kt allow 2 minutes for rollout, vacation and radio
+    // calls, then up to two extra minutes for a second release.
+    return RELEASE_CUTOFF_NM + 6 + Math.min(waiting - 1, 2) * 3;
+  }
+
   private approach(ac: Aircraft, plan: Plan) {
     const w = this.w;
     const r = w.airspace.runways.get(ac.expectedRunway)!;
@@ -321,9 +345,19 @@ export class Controllers {
       if (north && ac.assignedSpeed !== speed) return 'S' + speed;
       if (along < (north ? 14 : 16)) return;
       // Extend the downwind until preceding traffic has opened a usable final gap.
+      // Limit extra vectoring for departures to 20 NM. Keep the remaining
+      // downwind available for arrival separation and wake spacing.
+      const departureGap = along < 20 ? this.departureGapNm(r.id) : 0;
       const blocked = w.aircraft.some((b) => {
-        if (b === ac || b.expectedRunway !== r.id || b.kind !== 'arr') return false;
+        if (b === ac || b.done || b.expectedRunway !== r.id || b.kind !== 'arr') return false;
         const base = this.plans.get(b)?.base;
+        if (departureGap && (base || b.approach)) {
+          // The follower still has to fly across base. Compare remaining
+          // track miles so we don't add that entire leg to the requested gap.
+          const leader = runwayFrame(r, b.pos);
+          const spacing = along + Math.abs(xte) - leader.along - Math.abs(leader.xte);
+          if (spacing < departureGap) return true;
+        }
         const gap = Math.max(5, wakeMinimum(b.type.recat, ac.type.recat) + 1);
         return (base && w.time - base < gap * 21) || (b.approach && runwayFrame(r, b.pos).along > along - gap);
       });
@@ -333,7 +367,7 @@ export class Controllers {
     const sign = Math.sign(xte);
     if (!ac.approach && Math.abs(xte) > 3.4) {
       const cmd = heading(r.course - sign * 90);
-      if (ac.lateral.kind !== 'heading' || Math.abs(angleDiff(ac.assignedHeadingMag ?? 0, Number(cmd.slice(1)))) > 6) return cmd;
+      if (ac.assignedHeadingMag === null || Math.abs(angleDiff(ac.assignedHeadingMag, Number(cmd.slice(1)))) > 6) return cmd;
       return;
     }
     if (!ac.approach) return heading(r.course - sign * 30) + ' ILS' + r.id;

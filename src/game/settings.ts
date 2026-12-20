@@ -48,8 +48,9 @@ export function readSettings(search: string): Settings {
     return v !== null && v !== '' && Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : d;
   };
   const rwy = q.get('rwy');
-  const position = positions.find((p) => p === q.get('position')?.toUpperCase());
   const station = q.get('station')?.toUpperCase();
+  const role = q.get('position')?.toUpperCase() ?? (station === 'APR/GRD/TWR' ? station : undefined);
+  const position = positions.find((p) => p === role);
   const seed = q.get('seed');
   const voice = q.get('voice');
   return {
