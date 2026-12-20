@@ -214,7 +214,7 @@ export function drawRunwayOverlay(
   }
 }
 
-export function drawRunwayPanel(ctx: CanvasRenderingContext2D, statuses: RunwayStatus[], width: number, height: number, tower: boolean) {
+export function drawRunwayPanel(ctx: CanvasRenderingContext2D, statuses: RunwayStatus[], width: number, height: number, showCountdown: boolean) {
   ctx.save();
   ctx.font = 'bold 12px ui-monospace, Menlo, monospace';
   ctx.textBaseline = 'middle';
@@ -222,9 +222,9 @@ export function drawRunwayPanel(ctx: CanvasRenderingContext2D, statuses: RunwayS
     state, nextArrival,
     text: [runway.id, state.padEnd(9), ...traffic.map(ac => ac.callsign)].join('  ').trimEnd(),
   }));
-  const rowHeight = tower ? 42 : 22;
-  const w = Math.min(width - 16, tower ? 328 : Math.max(144, ...rows.map(row => ctx.measureText(row.text).width + 20)));
-  const labelWidth = tower ? w * 0.68 : w - 18;
+  const rowHeight = showCountdown ? 42 : 22;
+  const w = Math.min(width - 16, showCountdown ? 328 : Math.max(144, ...rows.map(row => ctx.measureText(row.text).width + 20)));
+  const labelWidth = showCountdown ? w * 0.68 : w - 18;
   let y = height - 49 - rows.length * rowHeight;
   for (const { state, text, nextArrival } of rows) {
     const warning = state === 'CONFLICT' || state === 'INCURSION';
@@ -235,7 +235,7 @@ export function drawRunwayPanel(ctx: CanvasRenderingContext2D, statuses: RunwayS
     ctx.fillRect(8, y, 3, rowHeight - 1);
     ctx.fillStyle = warning ? '#fff' : color;
     ctx.fillText(text, 19, y + 11, labelWidth);
-    if (tower) {
+    if (showCountdown) {
       const eta = nextArrival?.thresholdSeconds;
       const seconds = nextArrival?.releaseSeconds;
       const detail = nextArrival
