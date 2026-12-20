@@ -85,6 +85,7 @@ export function nextStation(ac: Aircraft, w: World): { unit: string; station: St
   };
   const f = ac.local;
   if (!f) return at(ac.kind === 'dep' ? 'CTR' : 'TWR');
+  if (!hasApron && f.linked && !w.controllers && f.phase === 'REQUEST') return at('TWR');
   if (ac.vfr && airborne(ac)) return; // VFR flights leave the frequency at the CTR boundary
   if (f.nextContact) return at(f.nextContact);
   const keys = localActions(ac).map(([key]) => key);
@@ -380,7 +381,7 @@ export class Aerodrome {
     const path = dep ? stand?.departure : stand?.arrival;
     const entry = path?.map((p) => apronEntries.get(p)).find(Boolean);
     ac.local = {
-      owner: ac.vfr && this.linked ? 'GRD' : this.station === 'ALL' ? 'DEL' : this.station,
+      owner: this.linked && (ac.vfr || (!hasApron && !w.controllers)) ? 'GRD' : this.station === 'ALL' ? 'DEL' : this.station,
       linked: this.linked,
       phase,
       stand: stand?.name ?? '',
@@ -670,7 +671,14 @@ export class Aerodrome {
             cmd !== 'HOLD';
           if (!unable && (phase === f.phase || arrived)) {
             this.apply(ac, cmd, plan);
-            if (follow) {
+            // At EDDN Ground also issues IFR clearances. Keep the pilot on that frequency.
+            if (cmd === 'CLR' && f.linked && !hasApron && !follow && !this.w.controllers) {
+              f.phase = 'STAND';
+              ac.onFrequency = false;
+              this.w.schedule(5, () => {
+                if (!ac.done && ac.local === f) this.checkIn(ac);
+              });
+            } else if (follow) {
               if (follow.when) f.nextContact = follow.to;
               else this.apply(ac, follow.to);
             }
@@ -1165,7 +1173,8 @@ export class Aerodrome {
     } else if (f.phase === 'AIRBORNE' || f.phase === 'MISSED') {
       updateAircraft(ac, dt, w);
       if (f.phase === 'AIRBORNE' && ac.alt >= r.elevation + 700 && this.changeFrequency(ac)) return;
-      if (dist(ac.pos, r.thr) > 10) {
+      // The NUB missed approach can take a flight outside the local departure boundary.
+      if ((f.phase === 'AIRBORNE' || !r.missed.turnDme) && dist(ac.pos, r.thr) > 10) {
         ac.done = 'left';
         w.score.leftAirspace++;
         w.score.points -= 200;

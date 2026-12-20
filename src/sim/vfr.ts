@@ -1,3 +1,4 @@
+import { Timetable } from './timetable';
 import { runwayFrame, type Airspace, type RunwayEnd } from './airspace';
 import { headingForTrack, trueAirspeed } from './aircraft';
 import { bearing, dirVec, dist, type Vec } from './geo';
@@ -81,6 +82,7 @@ export function steer(ac: Aircraft, target: Vec, wind: Wind, reach = 0.3) {
 
 /** VFR traffic for one airport: inbound flights via the reporting points, outbound flights and circuit traffic from the GA apron. */
 export class VfrTraffic {
+  readonly schedule?: Timetable;
   next = 60;
   private counter = 0;
 
@@ -90,11 +92,14 @@ export class VfrTraffic {
     private runway: string,
     /** Mean seconds between VFR flights (0 = none). */
     public interval: number,
-  ) {}
+    living?: { seed: number; start: number },
+  ) {
+    if (living) this.schedule = new Timetable(living.seed ^ 0x731a, living.start, 'vfr', this.next);
+  }
 
   maybeSpawn(time: number, existing: Aircraft[]): Aircraft | null {
     if (this.interval <= 0 || !this.airspace.vfr || time < this.next) return null;
-    this.next = time + this.rng.range(0.6, 1.4) * this.interval;
+    this.next = this.schedule?.release(time, this.interval) ?? time + this.rng.range(0.6, 1.4) * this.interval;
     const roll = this.rng.next();
     const vrp = roll < 0.75 ? this.rng.pick([...this.airspace.vfr.routes.keys()]) : '';
     return this.create(roll < 0.4 ? 'arr' : 'dep', vrp, vrp ? 0 : this.rng.int(1, 2), time, existing);

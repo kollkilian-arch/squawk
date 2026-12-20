@@ -1,3 +1,4 @@
+import type { MissedTurn } from './airspace';
 import type { Vec } from './geo';
 
 export type WakeIcao = 'L' | 'M' | 'H' | 'J';
@@ -21,8 +22,8 @@ export type LateralMode =
   /** inbound: course TRUE; null = take the track on arrival (unpublished hold). */
   | { kind: 'hold'; fix: string; phase: 'toFix' | 'outbound' | 'inbound'; inbound: number | null; turn: 'L' | 'R'; timer: number }
   | { kind: 'loc'; runway: string }
-  /** Published missed approach: runway heading to turnAlt, then turn direct to fix and hold. */
-  | { kind: 'missed'; heading: number; turnAlt: number; turn: 'L' | 'R'; fix: string };
+  /** Runway track to the missed-approach turn, then direct to the hold. */
+  | (MissedTurn & { kind: 'missed'; heading: number; turn: 'L' | 'R'; fix: string });
 
 /** Who controls the flight from the player's perspective. */
 export type ControlState = 'incoming' | 'assumed' | 'transferred';

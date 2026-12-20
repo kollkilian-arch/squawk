@@ -74,7 +74,7 @@ function updateMode() {
   $('position').hidden = mode === 'continuous';
   if (mode === 'continuous') {
     station.add(new Option('All stations', 'ALL'));
-    $('mode-note').textContent = 'Work all six stations. Follow each flight across frequencies, from stand to Center or approach to gate.';
+    $('mode-note').textContent = 'Work all stations. Follow each flight across frequencies, from stand to Center or approach to gate.';
   } else if (mode === 'staffed') {
     $('mode-note').textContent = 'Choose one or more stations. AI controllers handle the rest and pass flights to you.';
     for (const id of positions) if (hasApron || id !== 'APR') station.add(new Option(names[id], 'AI-' + id, false, previous === id));
@@ -96,6 +96,9 @@ function updateTraffic() {
   } else if (!delivery && arrivals.disabled) {
     arrivals.value = previousArrivals;
   }
+  const supportsVfr = ['ALL', 'TWR', 'AI-TWR', 'AI-APR/GRD/TWR'].includes(station.value);
+  vfrSelect.disabled = !supportsVfr;
+  $('vfr-rate').hidden = !DEFAULTS.vfr || !supportsVfr;
   const needsDep = delivery || ['AI-DEL', 'AI-DEP'].includes(station.value);
   const needsArr = station.value === 'AI-APP';
   if (needsArr && arrivals.value === '0') arrivals.value = String(DEFAULTS.arr);
@@ -116,7 +119,7 @@ $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
       : { station: (station.value || undefined) as Settings['station'] }),
     arr: arrivals.disabled ? 0 : Number(arrivals.value),
     dep: Number($<HTMLSelectElement>('opt-dep').value),
-    vfr: DEFAULTS.vfr ? Number(vfrSelect.value) : 0,
+    vfr: DEFAULTS.vfr && !vfrSelect.disabled ? Number(vfrSelect.value) : 0,
     living: operations.value === '1',
     startMinute: $('start-time').hidden ? undefined : Number($<HTMLSelectElement>('opt-start').value),
     rwy: $<HTMLSelectElement>('opt-rwy').value as Settings['rwy'],

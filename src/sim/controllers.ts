@@ -64,6 +64,12 @@ export class Controllers {
     );
   }
 
+  // EDDN includes a final base fix on the centreline after the downwind.
+  // Compare traffic at the same downwind point whether vectored or on route.
+  private mergeIndex(fixes: string[]) {
+    return fixes.length - (this.w.airspace.icao === 'EDDN' ? 6 : 5);
+  }
+
   private mergeTime(a: Aircraft) {
     const known = this.mergeTimes.get(a);
     if (known !== undefined) return known;
@@ -71,7 +77,7 @@ export class Controllers {
     let elapsed = 0;
     // Fly the actual transition to the common downwind fix, including wind,
     // turn anticipation and the clearance-limit speed reduction.
-    while (sim.lateral.kind === 'route' && sim.lateral.index < sim.lateral.fixes.length - 4 && elapsed < 1500) {
+    while (sim.lateral.kind === 'route' && sim.lateral.index <= this.mergeIndex(sim.lateral.fixes) && elapsed < 1500) {
       if (sim.lateral.index > 0) {
         sim.clearedAlt = 8000;
         sim.assignedSpeed = Math.max(220, sim.type.minHigh);
@@ -232,8 +238,7 @@ export class Controllers {
     if (dist(ac.pos, { x: 0, y: 0 }) >= 16 && ac.alt > 10000) return 'CTR';
     // Keep the initial SID turn and only request a direct if it saves at least a mile.
     const route = ac.lateral;
-    if (route.kind !== 'route' || route.index === 0 || !ac.sid || ac.alt < 8500 || plan.shortcutChecked) return;
-    plan.shortcutChecked = true;
+    if (route.kind !== 'route' || route.index === 0 || !ac.sid || ac.alt < 8500) return;
     const sid = this.w.airspace.sids.get(ac.sid)!;
     const exit = this.w.airspace.fixes.get(sid.exit)!;
     if (Math.abs(angleDiff(ac.track, bearing(ac.pos, exit))) > 75) return;
@@ -247,6 +252,7 @@ export class Controllers {
     }
     if (miles - dist(ac.pos, exit) < 1) return;
     if (this.clearClimb(ac, false, sid.exit)) return 'D ' + sid.exit;
+    plan.next = this.w.time + 15;
   }
 
   // Cut across the transition to the common downwind. Predict the turn onto
@@ -257,7 +263,7 @@ export class Controllers {
     const target = w.airspace.fixes.get(fix)!;
     // Inbound traffic needs space for a near reversal. Traffic already
     // headed outbound only needs a small correction to join the downwind.
-    const lead = runwayFrame(r, ac.pos).along > 0 ? 5 : 2.5;
+    const lead = w.airspace.icao === 'EDDN' ? 2 : runwayFrame(r, ac.pos).along > 0 ? 5 : 2.5;
     const sim = structuredClone(ac);
     const traffic = w.aircraft.filter((b) => b !== ac && airborne(b)).map((b) => structuredClone(b));
     sim.lateral = { kind: 'direct', fix };
@@ -275,9 +281,10 @@ export class Controllers {
       }
       if (sim.lateral.kind !== 'heading' || Math.abs(angleDiff(sim.track, r.course + 180)) > 5) continue;
       const { along, xte } = runwayFrame(r, sim.pos);
-      if (Math.abs(xte) > 6.7 || Math.abs(xte) < 3.5) return;
-      // Compare both routes at the same point abeam the threshold.
-      const eta = w.time + t - (along * 3600) / sim.gs;
+      if (Math.abs(xte) > this.downwindWidth(r.id) - 0.3 || Math.abs(xte) < 3.5) return;
+      // Compare both routes at the same point on the downwind.
+      const abeam = w.airspace.icao === 'EDDN' ? runwayFrame(r, target).along : 0;
+      const eta = w.time + t + ((abeam - along) * 3600) / sim.gs;
       if (!this.mergeOpen(ac, eta)) return;
       plan.downwind = { fix, lead };
       this.mergeTimes.set(ac, eta);
@@ -332,9 +339,10 @@ export class Controllers {
     if (ac.lateral.kind === 'hold' || (ac.lateral.kind === 'direct' && ac.lateral.thenHold)) {
       // Rejoin the appropriate downwind after the initial missed approach climb.
       if (ac.alt < 4500) return;
+      if (r.missed.turnDme && ac.lateral.kind === 'direct' && ac.lateral.turn) return;
       plan.base = undefined;
       const tr = w.airspace.transitions.get(ac.star!) ?? [...w.airspace.transitions.values()].find((t) => t.runway === r.id)!;
-      const fix = tr.fixes.at(-5)!;
+      const fix = tr.fixes[this.mergeIndex(tr.fixes)];
       plan.downwind = { fix, lead: 2 };
       return 'D ' + fix + ' A50 S210';
     }
@@ -358,15 +366,16 @@ export class Controllers {
     if (!plan.base && !ac.approach && onBase) plan.base = w.time;
     if (!plan.base && !ac.approach) {
       if (!downwind) {
-        if (ac.lateral.kind === 'route' && ac.lateral.index > 0 && ac.clearedAlt > 8500) {
+        if (ac.lateral.kind === 'route' && ac.lateral.index > 0 && (ac.clearedAlt > 8500 || ac.clearedFL === 80)) {
           const speed = Math.max(220, ac.type.minHigh);
-          const fix = ac.lateral.fixes.at(-5);
-          if (fix && ac.lateral.index < ac.lateral.fixes.length - 5 && !plan.shortcutChecked) {
+          const merge = this.mergeIndex(ac.lateral.fixes);
+          const fix = ac.lateral.fixes[merge];
+          if (fix && ac.lateral.index < merge && !plan.shortcutChecked) {
             plan.shortcutChecked = true;
             const cmd = this.shortcut(ac, fix, speed, plan);
             if (cmd) return cmd;
           }
-          return 'FL80 S' + speed;
+          if (ac.clearedFL !== 80) return 'FL80 S' + speed;
         }
         return;
       }

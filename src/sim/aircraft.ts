@@ -64,13 +64,20 @@ export function updateAircraft(ac: Aircraft, dt: number, env: Env): void {
       forced = lat.turn;
       if (forced && Math.abs(angleDiff(ac.hdg, lat.heading)) < 2) lat.turn = undefined;
       break;
-    case 'missed':
-      tgtHdg = lat.heading;
-      if (ac.alt >= lat.turnAlt) {
-        ac.lateral = { kind: 'direct', fix: lat.fix, turn: lat.turn, thenHold: true };
-        forced = lat.turn;
-      }
+    case 'missed': {
+      tgtHdg = headingForTrack(lat.heading, tas, windV);
+      // The DME circle also intersects final. Only turn after passing the beacon outbound.
+      if (lat.turnDme !== undefined) {
+        const fix = airspace.fixes.get(lat.fix)!;
+        const u = dirVec(lat.heading);
+        const outbound = (ac.pos.x - fix.x) * u.x + (ac.pos.y - fix.y) * u.y > 0;
+        if (!outbound || dist(ac.pos, fix) < lat.turnDme) break;
+      } else if (ac.alt < lat.turnAlt) break;
+      ac.lateral = { kind: 'direct', fix: lat.fix, turn: lat.turn, thenHold: true };
+      tgtHdg = steerTo(airspace.fixes.get(lat.fix)!);
+      forced = lat.turn;
       break;
+    }
     case 'route': {
       const fix = airspace.fixes.get(lat.fixes[lat.index]);
       if (!fix) {

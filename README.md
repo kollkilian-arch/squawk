@@ -11,6 +11,8 @@ At Tower (or All positions) Nuremberg also has **VFR traffic** (landing page: VF
 - Departures taxi out and line up at B (28) or E (10). After takeoff they leave via their reporting point, and you release them with `FCA` (squawk 7000, frequency change approved).
 - Circuit traffic flies one or two touch-and-goes (`TGO`) before a full-stop `LAND`.
 
+For an IFR go-around at EDDN, use `GA APP` to include the handoff or send `APP` after the go-around. The simulated missed approach follows the runway track to 8 NM outbound from NUB on runway 10 or 9 NM on runway 28, then turns right toward NUB at 5,000 ft. Without further instructions the aircraft holds there. Tower shows missed-approach altitude in feet above mean sea level and ground speed in knots.
+
 VFR flights stay below 3000 ft and are not separated from IFR (class D). Watch the runway yourself.
 
 - Center hands you arrivals approaching the four clearance limits: **ROKIL** (NW), **LANDU** (NE), **NAPSA** (SE) and **BETOS** (SW).
@@ -30,11 +32,18 @@ Press **F1** in the game for the command reference. Example command: `DLH4AB R17
 
 The landing page (`index.html`) shows the live Munich weather and sets up the session: arrival and departure rates (either can be off), runway direction (from the wind, or forced 26/08), live or random weather, and an optional seed. **Start session** opens the game (`play.html`) with those settings in the URL.
 
+## First shift
+
+Choose **First shift · Interactive tutorial** on the landing page or open `play.html?apt=EDDN&tutorial=1`. The two-flight lesson starts with runway priority, callsigns and readbacks. Work an IFR departure from its stand to Center and a visual arrival via OSCAR to parking. The clock stops at each decision and movement runs at 12×. Choose **Next decision** to run through a wait immediately. Read the radio log and type each clearance in the normal text bar. The lesson disables push-to-talk and random disruptions.
+
+Full local instructions also work in free play. Use the callsign and the exact clearance for the aircraft, including the route, runway and frequency where applicable. For instance, `DLH1580, runway 28, cleared for takeoff` works when that flight is ready at runway 28. Radar accepts a level instruction such as `DLH1580, climb flight level 120` and the assigned handoff frequency. The game accepts case and punctuation differences. It uses a limited vocabulary and simulated sector boundaries and frequencies. See the [EASA rules on clearances and readbacks](https://www.easa.europa.eu/en/document-library/easy-access-rules/online-publications/easy-access-rules-standardised-european?erules-id=ERULES-1963177438-9888) for background.
+
 ## Living Airport
 
 New sessions from the setup page default to Living Airport. Choose **Steady practice** for the original traffic and crew behaviour. Shared links enable Living Airport with `living=1`. Older links keep steady traffic. Choose generated weather to select a start time, or use live weather for the current UTC time.
 
 - The simulated timetable alternates arrival and departure peaks each hour, with extra morning departures, more evening arrivals and lighter overnight traffic. Rates are daytime averages. **Next 15 min** forecasts airport-wide entries before spacing and capacity checks. These are synthetic schedules using the game's airline and route mix.
+- At EDDN the VFR forecast counts inbound, outbound and circuit flights separately from IFR entries. Its seeded schedule favours daytime flying. AI Approach can shorten transitions after the entry at FL80 on either runway direction.
 - Crews may request direct routing to their SID exit or a lower level. Use normal clearances when appropriate. A pilot can mishear a standalone heading by 20 degrees once per flight. The aircraft flies the readback. Repeat the correct heading to fix it.
 - Delays at stands last one to four simulated minutes. Final checks at Tower take one or two minutes. **DLY** shows seconds remaining. Both player and AI wait for the ready call, which may queue behind other transmissions.
 - Takeoff acceleration and landing exit speeds vary. Radar-only sessions use a variable occupancy timer.
@@ -43,7 +52,8 @@ New sessions from the setup page default to Living Airport. Choose **Steady prac
 
 Select **Continuous** on the start page or open `play.html?station=ALL`. You work every position. Select a strip to follow the aircraft between Surface, Tower and Radar. Its station and frequency appear at the top. Each handoff keeps the same aircraft, flight plan and squawk. After the readback, allow five simulated seconds for retuning plus any radio queue before giving the next instruction.
 
-- **Departures** — Issue `CLR` at Delivery, then `APR`. Approve `PUSH`, wait for ready to taxi, then issue `ENTRY`. Transfer to `GRD` near the apron boundary and issue `TAXI`. At the holding point use `TWR`, optionally `LUAW`, then `TO`. After liftoff use `DEP`, climb the flight on its SID and hand it to `CTR`.
+- **Nuremberg** — In Continuous mode Ground issues the IFR clearance and then takes the pushback request on the same frequency. Use the full taxi route to the holding point. There is no separate Apron handoff.
+- **Munich departures** — Issue `CLR` at Delivery, then `APR`. Approve `PUSH`, wait for ready to taxi, then issue `ENTRY`. Transfer to `GRD` near the apron boundary and issue `TAXI`. At the holding point use `TWR`, optionally `LUAW`, then `TO`. After liftoff use `DEP`, climb the flight on its SID and hand it to `CTR`.
 - **Arrivals** — Vector from the STAR to the ILS. Issue `TWR` once established on the localizer, then `LAND` before 1 NM. After rollout and runway vacation use `GRD`, then `ENTRY`. Transfer to `APR` near the boundary and issue `TAXI` to park at the assigned stand. For a missed approach, transfer back to `APP`.
 - **Apron boundary** — The next station becomes available within 0.16 NM of the entry. Issue `TAXI` after check-in while still rolling for uninterrupted movement. Otherwise the pilot holds at the entry. Apron frequencies are selected by stand area, with one Apron handoff per flight. If no compatible bay is free, the arrival waits clear of the runway until one becomes available.
 
@@ -230,6 +240,6 @@ This is simplified game data, **not for navigation**.
 
 From **AIP Germany (DFS BasicIFR), effective 26 NOV 2026**: AD 2.12 thresholds and bearings, AD 2.18 frequencies, the RNAV transitions DODAS/LETKU/PIVIR/UPALA 1T (RWY 10) and 1V (RWY 28) with their holds, ILS INUE/INUW with FAFs VENUB (4200 ft) and OSNUB (4000 ft), missed approach direct NUB 5000 ft, and the RNAV SIDs BOLSI/ERETO/RODIS/SUKAD/SULUS 1C/1G to FL70. Waypoints come from the AIP coordinate tables; 60 published leg distances match to within 0.15 NM.
 
-Approximations: one 4000 ft MVA sector, STAR crossing levels, the missed-approach turn altitude and the Center frequency are estimates; the CTR, conventional and LOC procedures are left out. The surface comes from OpenStreetMap (`node scripts/import-eddn-surface.mjs`). GA stands 81–86 are used by VFR traffic only.
+Approximations: one 4000 ft MVA sector, STAR crossing levels, horizontal distance in place of slant-range DME on missed approaches and the Center frequency are estimates; the CTR, conventional and LOC procedures are left out. The surface comes from OpenStreetMap (`node scripts/import-eddn-surface.mjs`). GA stands 81–86 are used by VFR traffic only.
 
 VFR data from **DFS BasicVFR, effective 10 DEC 2026** (Visual Operation Chart EDDN): the reporting points NOVEMBER, OSCAR, FOXTROT and SIERRA, their routes to the field, the 3000 ft CTR ceiling and the GA intersections B/C (28) and E/D (10). The route points and the CTR outline were read off the chart (about ±0.2 NM), and the CTR is drawn for display only. Circuits use 2000 ft and are flown on the side of the route the flight joins from (circuit traffic flies north). Traffic information and special VFR are not modelled.

@@ -1,3 +1,4 @@
+import { typedClearance } from './typed';
 import { Controllers, type Position } from './controllers';
 import { Aerodrome, airborne, frequency, unitOf, type LocalStation } from './aerodrome';
 import { altFromFL, flFromAlt, loadAirspace, runwayFrame, transitionLevel, type Airspace } from './airspace';
@@ -190,14 +191,14 @@ export class World implements PilotContext {
     const arrivals = opts.station === 'DEL' ? 0 : (opts.meanInterval ?? 110);
     const departures = opts.station === 'DEL' ? opts.depInterval || 100 : (opts.depInterval ?? (opts.station ? 100 : 0));
     const seed = opts.seed ?? 1;
+    const schedule = opts.living ? { seed, start: this.startUtc } : undefined;
     if (opts.living) this.living = new Rng(seed ^ 0xa173);
-    this.traffic = new TrafficGenerator(this.rng, this.airspace, this.config, arrivals, departures, !!opts.station,
-      opts.living ? { seed, start: this.startUtc } : undefined);
+    this.traffic = new TrafficGenerator(this.rng, this.airspace, this.config, arrivals, departures, !!opts.station, schedule);
     if (opts.station) {
       this.local = new Aerodrome(this, opts.station);
       this.traffic.nextDeparture = 8;
-      if ((opts.station === 'TWR' || opts.station === 'ALL') && opts.vfrInterval)
-        this.vfr = new VfrTraffic(new Rng(seed ^ 0x5f0e), this.airspace, this.departureRunways[0], opts.vfrInterval);
+      if (this.airspace.vfr && (opts.station === 'TWR' || opts.station === 'ALL') && opts.vfrInterval)
+        this.vfr = new VfrTraffic(new Rng(seed ^ 0x5f0e), this.airspace, this.departureRunways[0], opts.vfrInterval, schedule);
     }
     this.spawnEnabled = opts.spawn ?? true;
   }
@@ -540,7 +541,7 @@ export class World implements PilotContext {
   }
 
   issue(input: string, selectedId: string | null): { ok: boolean; error?: string; acId?: string } {
-    return this.dispatch(input, selectedId, false);
+    return this.dispatch(typedClearance(this, input, selectedId), selectedId, false);
   }
 
   private dispatch(input: string, selectedId: string | null, automatic: boolean): { ok: boolean; error?: string; acId?: string } {

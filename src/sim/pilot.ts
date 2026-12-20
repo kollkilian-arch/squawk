@@ -215,13 +215,15 @@ function breakApproach(ac: Aircraft) {
   ac.lateral = { kind: 'heading', heading: ac.hdg };
 }
 
-/** Published missed approach: straight ahead to turnAlt, turn direct to the MAHF climbing, then hold there. */
+/** Published missed approach: straight ahead to the turn point, turn direct to the MAHF climbing, then hold there. */
 export function startMissedApproach(ac: Aircraft, ctx: PilotContext): void {
   const rwy = ac.approach ? ctx.airspace.runways.get(ac.approach.runway) : undefined;
   ac.lateral = rwy
-    ? { kind: 'missed', heading: rwy.course, turnAlt: rwy.missed.turnAlt, turn: rwy.missed.turn, fix: rwy.missed.fix }
+    ? { kind: 'missed', heading: rwy.course, ...rwy.missed }
     : { kind: 'heading', heading: ac.hdg };
   ac.approach = null;
+  // Keep the clean-up speed through the turn and hold until ATC assigns a speed.
+  ac.speedLimit = Math.max(200, ac.type.minLow);
   ac.clearedAlt = rwy?.missed.alt ?? 5000;
   ac.clearedIsFL = false;
   ac.clearedFL = null;

@@ -18,6 +18,7 @@ interface Plot {
   flying: boolean;
   knots: number;
   vel: Vec; // NM per minute (ground)
+  altitudeFt: number;
   altLabel: string;
   trend: '↑' | '↓' | ' ';
   cfl: string;
@@ -306,6 +307,7 @@ export class RadarScope {
       flying: airborne(ac),
       knots: Math.round(ac.gs),
       vel: { x: Math.sin(rad) * nmPerMin, y: Math.cos(rad) * nmPerMin },
+      altitudeFt: Math.round(ac.alt / 100) * 100,
       altLabel,
       trend: ac.vs > 300 ? '↑' : ac.vs < -300 ? '↓' : ' ',
       cfl,
@@ -841,7 +843,8 @@ export class RadarScope {
       const f = ac.local;
       const unit = f.linked ? displayUnit(ac) + ' ' : '';
       const status = [f.stand, f.phase === 'ENTRY' ? f.entry : f.intersection, f.pending ? f.pending + '…' : f.phase].filter(Boolean).join(' ');
-      const lines = [p.callsign + ' ' + unit + ac.expectedRunway, status];
+      const lines = [p.callsign + ' ' + unit + ac.expectedRunway,
+        f.phase === 'MISSED' ? p.altitudeFt + 'FT' + p.trend + ' MISSED' : status];
       if (this.view !== 'radar') lines.splice(1, 0, p.type + ' ' + p.knots + 'KT');
       return lines;
     }

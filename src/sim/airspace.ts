@@ -6,6 +6,8 @@ export interface Station {
   freq: string;
 }
 
+export type MissedTurn = { turnAlt: number; turnDme?: never } | { turnDme: number; turnAlt?: never };
+
 export interface RunwayEnd {
   id: string;
   thr: Vec;
@@ -16,8 +18,8 @@ export interface RunwayEnd {
   ils: { ident: string; freq: string; course: number; gp: number };
   faf: { fix: string; alt: number };
   tower: Station;
-  /** Published missed approach: straight ahead to turnAlt, then turn direct fix, climb alt (and hold there). */
-  missed: { turnAlt: number; turn: 'L' | 'R'; fix: string; alt: number };
+  /** Straight ahead to the altitude or outbound DME, then direct to the holding fix. */
+  missed: MissedTurn & { turn: 'L' | 'R'; fix: string; alt: number };
 }
 
 export type FixType = 'wpt' | 'iaf' | 'faf' | 'vor' | 'ndb' | 'dme' | 'vrp';
@@ -203,7 +205,10 @@ export function loadAirspace(json: unknown): Airspace {
   for (const [name, t] of Object.entries(j.transitions)) {
     t.fixes.forEach((f) => check(f, name));
     if (t.starTo) check(t.starTo, name);
-    transitions.set(name, { name, ...t });
+    // EDDN lists the entry separately from the legs that follow it.
+    check(t.entry, name);
+    const route = t.fixes[0] === t.entry ? t.fixes : [t.entry, ...t.fixes];
+    transitions.set(name, { name, ...t, fixes: route });
   }
   const sids = new Map<string, Sid>();
   for (const [name, sd] of Object.entries(j.sids ?? {})) {

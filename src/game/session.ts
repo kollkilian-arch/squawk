@@ -1,3 +1,5 @@
+import { Lesson } from './lesson';
+import { renderLesson } from './lesson-panel';
 import { PushToTalk, hear, spokenTaxi, type Listener } from '../ui/comms/speech';
 import { AIRPORTS, ICAO } from '../data/airport';
 import { LocalPushToTalk } from '../ui/comms/vosk';
@@ -29,6 +31,9 @@ const FIELD_TITLE: Record<LabelField, string> = { callsign: '', level: 'Level', 
 export interface SessionOptions {
   position?: Position;
   station?: LocalStation;
+  tutorial?: boolean;
+  wind?: { dir: number; speed: number };
+  qnh?: number;
   living?: boolean;
   seed: number;
   meanInterval: number;
@@ -68,6 +73,7 @@ export class Session {
   private transcripts = new TranscriptLog();
   private voices: PilotVoices;
   private menu = new ContextMenu();
+  private lesson?: Lesson;
   private paused = false;
   private warp = 1;
   private acc = 0;
@@ -95,6 +101,8 @@ export class Session {
     } else this.ptt = new PushToTalk();
     this.world = new World({
       station: opts.station,
+      wind: opts.wind,
+      qnh: opts.qnh,
       position: opts.position,
       seed: opts.seed,
       living: opts.living,
@@ -160,7 +168,13 @@ export class Session {
       $<HTMLInputElement>('cmd').placeholder =
         'Select a flight or enter its callsign and instructions. Right-click for actions, F1 for help.';
     }
-    this.welcome(opts);
+    if (opts.tutorial) {
+      this.lesson = new Lesson(this.world);
+      this.warp = 12;
+      $('lesson-skip').onclick = () => this.tick(true);
+      this.strips.update();
+      renderLesson(this.lesson);
+    } else this.welcome(opts);
     this.sweepAll();
 
     // The simulation runs on a timer, not on animation frames, so it keeps going while you work in a pop-out window.
@@ -262,7 +276,7 @@ export class Session {
   }
 
   private previewTyped(text: string) {
-    const tokens = text.trim().toUpperCase().split(/\s+/).filter(Boolean);
+    const tokens = text.trim().toUpperCase().replace(/,/g, ' ').split(/\s+/).filter(Boolean);
     let ac = this.world.get(this.selectedId) ?? undefined;
     if (tokens.length && CALLSIGN_RE.test(tokens[0])) {
       const found = this.world.resolveCallsign(tokens[0]).ac;
@@ -310,13 +324,13 @@ export class Session {
         const key = localActions(ac).find(([key]) => key !== 'GA' && key !== 'HOLD')?.[0];
         if (ac.local.nextContact) hint = 'Automatic transfer · ' + local.instruction(ac, ac.local.nextContact).text;
         else if (key) {
-          const next = nextContact(ac, key);
+          const next = key === 'CLR' && ac.local.owner === 'GRD' ? undefined : nextContact(ac, key);
           const parts = [local.instruction(ac, key).text];
           if (next) parts.push(next.when, local.instruction(ac, next.to).text);
           hint = 'Say “' + parts.filter(Boolean).join(', ') + '”';
         } else if (!ac.onFrequency) hint = 'Wait for check-in';
       }
-      for (const line of this.lines) line.input.placeholder = hint;
+      if (!this.lesson) for (const line of this.lines) line.input.placeholder = hint;
     }
     if (!local?.linked) return;
     const role = this.world.controllers?.position;
@@ -342,21 +356,33 @@ export class Session {
       !ac || unit === 'PARK' ? '' : (unit === 'CTR' ? this.world.airspace.stations.center : frequency(ac, this.world)).freq;
   }
 
-  private tick() {
+  private tick(skipWait = false) {
     const now = performance.now();
     const dt = Math.min(1.5, (now - this.last) / 1000);
     this.last = now;
-    if (this.paused) return;
-    this.acc += dt * this.warp;
+    if (this.paused || (this.lesson && !this.lesson.waiting)) return;
+    // Fast-forward still runs every pilot, radio and movement update.
+    const jumping = skipWait && this.lesson?.waiting;
+    this.acc += jumping ? 1201 : dt * this.warp;
     let steps = 0;
-    while (this.acc >= 1 && steps < 8) {
+    while (this.acc >= 1 && (jumping || steps < 8)) {
       this.world.step(1);
       this.sweepAll();
       this.acc -= 1;
       steps++;
+      if (this.lesson) {
+        this.lesson.update();
+        if (!this.lesson.waiting) {
+          this.acc = 0;
+          this.select(null);
+          this.showView(this.lesson.view);
+          break;
+        }
+      }
     }
     if (steps) {
       this.follow(this.world.get(this.selectedId));
+      if (this.lesson && !this.lesson.waiting) renderLesson(this.lesson);
       this.strips.update();
       this.dynamicHud();
       this.freqNotes();
@@ -432,6 +458,10 @@ export class Session {
     const card = $('freq-card');
     card.replaceChildren(
       ...rows.flatMap(([unit, freqs]) => {
+        if (ICAO === 'EDDN') {
+          if (unit === 'APR' || (unit === 'DEL' && !this.world.controllers && this.world.local?.linked)) return [];
+          if (unit === 'GRD' || unit === 'DEP') freqs = [['', freqs[0][1]]];
+        }
         const name = document.createElement('span');
         name.className = 'unit';
         name.textContent = unit;
@@ -472,6 +502,7 @@ export class Session {
       this.menu.open(doc, e.clientX, e.clientY, ac.callsign, [{ label: 'AI · ' + displayUnit(ac), disabled: true }]);
       return;
     }
+    if (this.lesson) return;
     const issue = (a: Aircraft, cmd: string) => this.send(`${a.callsign} ${cmd}`, doc);
     if (ac.local) {
       const items = localActions(ac).map(([hint, label]) => ({ hint, label, action: () => issue(ac, hint) }));
@@ -505,7 +536,8 @@ export class Session {
   /** Transmit a command line text; errors show on the command line of the window it came from. */
   private send(text: string, doc: Document = document): boolean {
     const line = this.lineFor(doc) ?? this.lines[0];
-    const r = this.world.issue(text, this.selectedId);
+    const r = this.lesson ? this.lesson.send(text) : this.world.issue(text, this.selectedId);
+    if (this.lesson) renderLesson(this.lesson);
     if (!r.ok) {
       line.err.textContent = r.error ?? 'Error';
       return false;
@@ -563,6 +595,7 @@ export class Session {
     win.addEventListener('blur', () => this.ptt.cancel());
     win.addEventListener('pagehide', () => this.ptt.cancel());
     win.addEventListener('keydown', (e) => {
+      if (this.lesson && e.code === 'Space') return;
       if (e.key === 'Escape' && this.ptt.active) {
         this.ptt.cancel();
       } else if (e.code === 'Space' && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && $('help').hidden) {
@@ -813,8 +846,8 @@ export class Session {
   private staticHud() {
     const w = this.world;
     const st = w.airspace.stations;
-    const deps = w.traffic.depInterval > 0;
-    const arrs = w.traffic.meanInterval > 0;
+    const deps = w.traffic.depInterval > 0 || !!w.vfr;
+    const arrs = w.traffic.meanInterval > 0 || !!w.vfr;
     $('hud-station').textContent = arrs && deps ? `${ICAO} APP/DEP` : deps ? `${ICAO} DEP` : `${ICAO} APP`;
     const kv = (k: string, v: string) => `<span class="k">${k}</span><span class="v">${v}</span>`;
     const freqs: string[] = [];
@@ -859,8 +892,8 @@ export class Session {
     $('hud-score').textContent = String(s.points);
     const radar = !this.world.local || this.world.local.linked;
     const stats: [string, number, boolean][] = [
-      [['GRD', 'APR'].includes(this.world.local?.station ?? '') ? 'PARK' : 'LDG', s.landed, this.world.traffic.meanInterval > 0],
-      ['DEP', s.departed, this.world.traffic.depInterval > 0],
+      [['GRD', 'APR'].includes(this.world.local?.station ?? '') ? 'PARK' : 'LDG', s.landed, this.world.traffic.meanInterval > 0 || !!this.world.vfr],
+      ['DEP', s.departed, this.world.traffic.depInterval > 0 || !!this.world.vfr],
       ['GA', s.goArounds, radar || this.world.local?.station === 'TWR'],
       ['LOS', s.losEvents, radar],
       ['WAKE', s.wakeEvents, radar],

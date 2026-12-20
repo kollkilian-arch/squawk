@@ -95,3 +95,12 @@ section h2 { font-size: 30px; letter-spacing: -.02em; }
   .btn { padding: 11px; }
   h1 { font-size: 11vw; }
 }
+
+.learn {
+  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+  margin: 0 0 18px; padding: 14px 18px; border-radius: 9px;
+  background: #142c38; border: 1px solid #295267; color: #a7e4ff;
+}
+.learn:hover { text-decoration: none; border-color: var(--accent); }
+.learn small { display: block; color: var(--text); margin-top: 3px; }
+.learn > span:last-child { font-size: 24px; }

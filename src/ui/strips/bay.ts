@@ -141,7 +141,7 @@ export class StripBay {
     const place = dep ? `<span class="tag">TO</span>${ac.dest}` : `<span class="tag">FROM</span>${ac.origin}`;
     if (dep && ac.rfl !== null) clr.unshift(`<span class="tag">RFL</span>${ac.rfl}`);
     const proc =
-      ac.local && ac.local.owner !== 'DEL'
+      ac.local && ac.local.owner !== 'DEL' && ac.local.phase !== 'REQUEST'
         ? [ac.local.entry, ac.local.intersection].filter(Boolean).join(' / ')
         : procLabel(this.world.airspace, ac);
     if (ac.local)
@@ -187,12 +187,13 @@ export class StripBay {
           return `<div class="${cls}" data-id="${s.id}" data-section="${section}" draggable="${section === 'controlled'}">${s.html}${s.outcome ? `<div class="s-stamp">${s.outcome}</div>` : ''}</div>`;
         })
         .join('')}</div>`;
-    const { traffic, time } = this.world;
+    const { traffic, time, vfr } = this.world;
     const plan = traffic.schedule;
     const forecast = plan
       ? `<div class="bay-title" title="Scheduled entries across the airport, before spacing and capacity checks"><span class="name">Next 15 min</span>
           <span class="count">ARR ${plan.arrivals.forecast(time, traffic.meanInterval)}</span>
-          <span class="count">DEP ${plan.departures.forecast(time, traffic.depInterval)}</span></div>`
+          <span class="count">DEP ${plan.departures.forecast(time, traffic.depInterval)}</span>
+          ${vfr?.schedule ? `<span class="count">VFR ${vfr.schedule.forecast(time, vfr.interval)}</span>` : ''}</div>`
       : '';
     this.root.innerHTML = forecast +
       sec('Pending', 'calling or about to call', by('pending'), 'pending') +

@@ -149,7 +149,7 @@ export function planTaxi(ac:Aircraft,r:RunwayEnd,input:string):TaxiPlan|string {
     else return 'Unknown taxiway '+token;
   }
   if(via.length>graph.length)return 'Route too long';
-  const runway=stop?.match(/^(?:RUNWAY )?(\d{2}[LR])$/);
+  const runway=stop?.match(/^(?:RUNWAY )?(\d{2}[LR]?)$/);
   if(runway){
     if(!dep || runway[1]!==r.id)return 'Check runway '+r.id;
     if(!dest)dest='RUNWAY '+r.id;
@@ -160,14 +160,14 @@ export function planTaxi(ac:Aircraft,r:RunwayEnd,input:string):TaxiPlan|string {
   const origin=prefix.at(-1)??ac.pos;
   const start=ids.get(origin);
   if(start===undefined)return 'No mapped taxiway ahead';
-  const cross=first || !split && (f.phase==='READY'||f.phase==='INBOUND'||!!f.remaining || f.route.some(p=>apronEntries.has(p)));
+  const cross=first || apronEntries.size>0 && !split && (f.phase==='READY'||f.phase==='INBOUND'||!!f.remaining || f.route.some(p=>apronEntries.has(p)));
   // "Taxi to entry" without a name lets the route choose among the permitted apron entries.
   const anyEntry=dest==='ENTRY';
   const explicitEntry=anyEntry || dest.startsWith('ENTRY ') || entryNames.has(dest);
   const gate=anyEntry?undefined:explicitEntry?dest.replace(/^ENTRY /,''):via.find(v=>entryNames.has(v));
   if(gate && (!cross||!entryNames.has(gate)))return 'Invalid apron entry '+gate;
   let intersection=f.intersection;
-  const bar=dest.match(/^(?:POINT )?([AB]\d+)(?: RUNWAY (\d{2}[LR]))?$/);
+  const bar=dest.match(/^(?:POINT )?([AB]\d+|[A-F])(?: RUNWAY (\d{2}[LR]?))?$/);
   if(explicitEntry) {
     if(stop===gate&&!short)stop=undefined;
   }else if(dest.startsWith('STAND ') || /^\d{3}[A-Z]?$/.test(dest)){
@@ -175,7 +175,7 @@ export function planTaxi(ac:Aircraft,r:RunwayEnd,input:string):TaxiPlan|string {
   }else if(dep && bar && runwayAccess(r,bar[1])){
     if(bar[2] && bar[2]!==r.id)return 'Check runway '+r.id;
     intersection=bar[1];
-  }else if(dest==='POINT'||/^(?:POINT )?(?:RUNWAY )?\d{2}[LR]$/.test(dest)){
+  }else if(dest==='POINT'||/^(?:POINT )?(?:RUNWAY )?\d{2}[LR]?$/.test(dest)){
     if(!dep || dest!=='POINT'&&!dest.endsWith(r.id))return 'Check runway '+r.id;
   }else if(dest){
     if(stop || /^POINT [AB]\d+$/.test(dest))return 'Invalid holding point '+dest;

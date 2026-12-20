@@ -296,3 +296,31 @@ body.popout .radar-pane { display: block; min-height: 0; }
 #btn-transcripts { font: 11px var(--mono); color: var(--dim); background: none; border: 0; padding: 0; cursor: pointer; white-space: nowrap; text-decoration: underline; }
 #btn-transcripts:hover { color: var(--accent); }
 @media (max-width: 700px) { #ptt, #btn-transcripts { display: none; } }
+
+/* Training stays below the live map, beside the normal text and radio workflow. */
+body.training { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+.training :is(#ptt, #btn-transcripts, #btn-tts, #btn-radar2, [data-pop], #btn-pause, [data-warp]) { display: none; }
+#lesson:not([hidden]) {
+  display: grid; grid-template-columns: minmax(170px, 18%) 1fr; gap: 24px;
+  padding: 14px 20px; background: #11242f; border-top: 1px solid #315364;
+  max-height: 38vh; overflow: auto; font-size: 14px; line-height: 1.45;
+}
+.lesson-nav { display: grid; align-content: start; gap: 9px; font: 12px var(--mono); }
+#lesson-progress { color: var(--accent); text-transform: uppercase; }
+#lesson-meter { width: 100%; accent-color: var(--accent); height: 6px; }
+#lesson-status { color: var(--good); }
+#lesson h2 { font-size: 17px; margin: 0; color: white; }
+#lesson p { margin: 4px 0 8px; max-width: 105ch; }
+#lesson a { color: var(--accent); }
+#lesson-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+#lesson-choices button { font: 600 14px var(--sans); padding: 7px 12px; }
+#lesson-example { font: 600 15px/1.5 var(--mono); color: #94e5ff; }
+#lesson-feedback:not(:empty) { color: var(--warn); margin-top: 6px; }
+.training #cmd:disabled { opacity: .4; }
+.training #cmd-err:empty { display: none; }
+@media (max-width: 800px) {
+  #lesson:not([hidden]) { grid-template-columns: 1fr; gap: 6px; padding: 8px 12px; }
+  .lesson-nav { display: flex; flex-wrap: wrap; gap: 10px; }
+  #lesson-meter { display: none; }
+  .training #cmdbar .legal-links { display: none; }
+}

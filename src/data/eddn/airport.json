@@ -87,7 +87,7 @@
     "freq": "118.305"
    },
    "missed": {
-    "turnAlt": 3500,
+    "turnDme": 8,
     "turn": "R",
     "fix": "NUB",
     "alt": 5000
@@ -110,14 +110,14 @@
     "freq": "118.305"
    },
    "missed": {
-    "turnAlt": 3500,
+    "turnDme": 9,
     "turn": "R",
     "fix": "NUB",
     "alt": 5000
    }
   }
  },
- "_noteMissed": "Published missed approaches turn right at DN490 (8.0 DME NUB, RWY 10) / DN440 (9.0 DME NUB, RWY 28) direct NUB, cross NUB at 5000. turnAlt 3500 approximates reaching those points.",
+ "_noteMissed": "Published missed approaches turn right at DN490 (8.0 DME NUB, RWY 10) / DN440 (9.0 DME NUB, RWY 28) direct NUB, cross NUB at 5000. The game approximates DME using horizontal distance from NUB on the outbound runway track.",
  "configs": {
   "28": {
    "arrivals": [

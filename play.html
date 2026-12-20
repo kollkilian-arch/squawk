@@ -73,6 +73,23 @@
       </aside>
     </main>
 
+    <section id="lesson" hidden aria-label="Interactive tutorial">
+      <div class="lesson-nav">
+        <b id="lesson-progress"></b>
+        <progress id="lesson-meter" aria-label="Lesson progress"></progress>
+        <span id="lesson-status"></span>
+        <button id="lesson-skip" hidden>Next decision →</button>
+        <div><a href="play.html?apt=EDDN&amp;tutorial=1">Restart</a> · <a href="./?apt=EDDN">Exit lesson</a></div>
+      </div>
+      <div aria-live="polite">
+        <h2 id="lesson-title"></h2>
+        <p id="lesson-text"></p>
+        <div id="lesson-choices"></div>
+        <code id="lesson-example"></code>
+        <div id="lesson-feedback"></div>
+        <a id="lesson-next" hidden href="play.html?apt=EDDN&amp;position=TWR&amp;arr=480&amp;dep=480&amp;vfr=1200&amp;wx=random&amp;rwy=28">Start light Tower traffic →</a>
+      </div>
+    </section>
     <footer id="cmdbar">
       <span id="sel" class="sel">no selection</span>
       <input id="cmd" autocomplete="off" spellcheck="false" placeholder="Callsign and instructions, for example DLH4AB L250 A50 S210. Enter transmits, arrow up recalls, Esc clears." />
@@ -86,6 +103,7 @@
       <div class="panel">
         <h2>How to play</h2>
         <p><a href="squawk-guide.pdf" target="_blank" rel="noopener">Open the player guide (PDF) in a new tab</a>. Pause with Ctrl+Space before reading to stop the simulation.</p>
+        <p><a href="play.html?apt=EDDN&amp;tutorial=1">Start the interactive Nuremberg tutorial</a> (opens a new session). Type a callsign and the full clearance shown in a station’s command hint. For example, <code>DLH1580, runway 28, cleared for takeoff</code>. Use the exact runway, route and frequency for the selected flight. Short commands still work in free play.</p>
         <p><b>Living Airport</b> The strip bay forecasts scheduled arrivals and departures across Munich for the next 15 minutes. Actual traffic depends on spacing and capacity. Allow for different takeoff and rollout times. A <code>DLY</code> strip counts down in seconds. Wait for the crew to report ready before clearing pushback or runway entry.</p>
         <p>Pilots may request a shortcut or further descent. Grant it with a normal clearance when traffic permits. Listen for a wrong heading in the readback and repeat the intended vector to correct it. Choose Steady practice at setup to turn these features off.</p>
         <p><b>Push to talk</b> Select a flight or say its callsign. With an empty command line, hold Space, speak compatible instructions in English for one aircraft and release to transmit. Esc cancels. Allow microphone access when prompted. Browser speech recognition may send audio to its provider.</p>

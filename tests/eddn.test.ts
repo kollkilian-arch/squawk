@@ -116,3 +116,72 @@ describe('Nuremberg (EDDN)', () => {
     });
   });
 });
+
+describe('Living Airport at EDDN', () => {
+  it.each(['28', '10'])('uses conditional shortcuts and handles mixed traffic on %s', (config) => {
+    const w = new World({ config, seed: 3, position: 'APR', living: true, meanInterval: 300, depInterval: 300, vfrInterval: 900 });
+    const direct = { arr: new Set<string>(), dep: new Set<string>() };
+    let delays = 0;
+    w.onTransmission(t => {
+      const ac = w.get(t.acId);
+      if (t.text.includes('ready in')) delays++;
+      if (ac && t.from === 'ATC' && t.text.includes('proceed direct')) {
+        expect(ac.vfr).toBeFalsy();
+        if (ac.kind === 'arr') expect(t.text).toContain('DN');
+        else expect(t.text).toContain(w.airspace.sids.get(ac.sid!)!.exit);
+        direct[ac.kind].add(ac.id);
+      }
+    });
+    const planned = w.vfr!.schedule!.forecast(0, 900);
+    const vfr = new Set<string>();
+    for (let t = 0; t < 10800; t++) {
+      w.step();
+      if (t < 900) for (const a of w.aircraft) if (a.vfr) vfr.add(a.id);
+    }
+    expect(planned).toBeGreaterThan(0);
+    expect(vfr.size).toBe(planned);
+    expect(delays).toBeGreaterThan(0);
+    expect(direct.arr.size).toBeGreaterThan(0);
+    expect(direct.dep.size).toBeGreaterThan(0);
+    expect(direct.arr.size).toBeLessThan(w.score.landed);
+    expect(direct.dep.size).toBeLessThan(w.score.departed);
+    expect(w.score).toMatchObject({ collisions: 0, losEvents: 0, leftAirspace: 0 });
+  }, 30000);
+});
+
+it('teaches a complete departure and VFR arrival through full typed clearances', async () => {
+  const { Lesson, lessonOptions } = await import('../src/game/lesson');
+  const w = new World(lessonOptions);
+  const radio: string[] = [];
+  w.onTransmission(t => { if (t.from === 'ATC') radio.push(t.text); });
+  const lesson = new Lesson(w);
+  while (lesson.step) {
+    const start = lesson.index;
+    if (lesson.step.answers) {
+      lesson.answer(1 - lesson.step.correct!);
+      expect(lesson.index).toBe(start);
+      expect(lesson.feedback).toBeTruthy();
+      lesson.answer(lesson.step.correct!);
+    } else {
+      const example = lesson.example;
+      if (lesson.step.key === 'TAXI' && example.includes('runway 28')) {
+        const a = w.aircraft[0];
+        const words = example.toUpperCase().split(' ').slice(2);
+        expect(w.local!.plan(a, 'TAXI', words)).toMatchObject({ intersection: 'A' });
+        expect(w.local!.plan(a, 'TAXI', words.map(x => x === '28' ? '10' : x))).toBe('Check runway 28');
+      }
+      expect(lesson.send('WRONG ' + example).ok).toBe(false);
+      expect(lesson.send(example.split(',')[0] + ' ' + lesson.step.key).ok).toBe(false);
+      expect(lesson.send(example.toLowerCase().replaceAll(',', '')), example).toMatchObject({ ok: true });
+      expect(lesson.send(example).ok).toBe(false);
+      for (let i = 0; i < 1202 && lesson.waiting; i++) {
+        w.step();
+        lesson.update();
+      }
+    }
+    expect(lesson.index, lesson.step?.title + ' ' + lesson.feedback).toBe(start + 1);
+  }
+  expect(w.score).toMatchObject({ landed: 1, departed: 1, collisions: 0, goArounds: 0 });
+  expect(radio).toContain('DLH1580, taxi to holding point runway 28 via M3 M2 N2 B A');
+  expect(radio.some(t => t.includes('enter control zone via OSCAR'))).toBe(true);
+});

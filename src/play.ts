@@ -1,15 +1,17 @@
 import { Session } from './game/session';
 import { readSettings } from './game/settings';
-import { CONFIGS } from './data/airport';
+import { lessonOptions } from './game/lesson';
+import { CONFIGS, ICAO } from './data/airport';
 import { loadLiveWeather, runwayConfigFor } from './game/weather';
 
 const settings = readSettings(location.search);
-const weather = settings.wx === 'live' ? await loadLiveWeather() : null;
+const tutorial = ICAO === 'EDDN' && new URLSearchParams(location.search).get('tutorial') === '1';
+const weather = !tutorial && settings.wx === 'live' ? await loadLiveWeather() : null;
 const config = settings.rwy !== 'auto' ? settings.rwy : weather ? runwayConfigFor(weather.metar) : CONFIGS[0];
 const seed = settings.seed ?? Math.floor(Math.random() * 1e9);
 
 const now = new Date();
-const session = new Session({
+const session = new Session(tutorial ? lessonOptions : {
   seed,
   living: settings.living,
   station: settings.station,
