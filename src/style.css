@@ -266,6 +266,7 @@ body.popout .radar-pane { display: block; min-height: 0; }
 }
 .panel h1 { margin: 0; font-family: var(--mono); color: var(--accent); letter-spacing: 0.04em; }
 .panel h2 { margin-top: 0; font-family: var(--mono); color: var(--accent); }
+#help a { color: var(--accent); }
 .panel .sub { color: var(--dim); margin-top: 4px; }
 .panel label { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0; align-items: center; }
 .panel select, .panel input { font: 13px var(--mono); background: #0b1117; color: var(--text); border: 1px solid var(--line); padding: 4px 6px; border-radius: 3px; }
