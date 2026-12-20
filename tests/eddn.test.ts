@@ -7,6 +7,7 @@ const { layout } = await import('../src/sim/surface');
 const { AIRCRAFT_TYPES } = await import('../src/sim/traffic');
 const { operations, trafficData } = await import('../src/data/airport');
 const { hasApron } = await import('../src/sim/aerodrome');
+const { runwayFrame } = await import('../src/sim/airspace');
 
 describe('Nuremberg (EDDN)', () => {
   it('loads the AIP procedures for both runway directions', () => {
@@ -83,7 +84,18 @@ describe('Nuremberg (EDDN)', () => {
       run(w, () => ac.local!.phase === 'DOWNWIND');
       expect(ac.alt).toBeLessThanOrEqual(w.airspace.vfr!.maxAlt);
       expect(w.issue(ac.callsign + ' LAND', null).ok).toBe(true);
-      run(w, () => ac.local!.phase === 'VACATED');
+      // A base leg out at about 2 NM, then lined up on short final, not a dive at the runway.
+      const r = w.airspace.runways.get('28')!;
+      let furthest = 0;
+      let offFinal = 0;
+      run(w, () => {
+        const p = runwayFrame(r, ac.pos);
+        furthest = Math.max(furthest, p.along);
+        if (ac.local!.phase === 'LANDING' && p.along < 0.4) offFinal = Math.max(offFinal, Math.abs(p.xte));
+        return ac.local!.phase === 'VACATED';
+      });
+      expect(furthest).toBeGreaterThan(1.7);
+      expect(offFinal).toBeLessThan(0.05);
       expect(ac.local!.intersection).toBe('C');
     });
 

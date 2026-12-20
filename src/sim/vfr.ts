@@ -10,11 +10,11 @@ const TYPES = ['C172', 'C172', 'P28A', 'DA40'];
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 /** Inbound VFR flights call Tower this far outside their reporting point. */
 const SPAWN_NM = 4;
-/** Circuit: downwind this far abeam the runway, crosswind this far beyond its end. */
-const PATTERN_WIDTH = 0.9;
+/** Circuit: downwind this far abeam the runway (the published routes end about 1.3 NM out), crosswind this far beyond its end. */
+const PATTERN_WIDTH = 1.2;
 const PATTERN_UPWIND = 0.6;
-/** Base turn this far out on final; the downwind is extended to EXTEND_NM while no landing clearance is given. */
-export const BASE_NM = 1;
+/** Base leg this far out on final; the downwind is extended to EXTEND_NM while no landing clearance is given. */
+export const BASE_NM = 1.8;
 const EXTEND_NM = 3;
 /** VFR speeds (kt IAS) en route and in the circuit. */
 export const CRUISE_KT = 100;
@@ -47,9 +47,15 @@ export function circuit(as: Airspace, r: RunwayEnd, side: number): Vec[] {
 export function joinRoute(as: Airspace, r: RunwayEnd, vrp: string, orbiting: boolean): Vec[] {
   const route = as.vfr!.routes.get(vrp)!;
   const side = circuitSide(as, r, vrp);
-  // Join the downwind abeam where the route meets it, never behind the runway's upwind end or beyond base.
-  const along = Math.min(BASE_NM - 0.3, Math.max(-runwayLength(as, r), runwayFrame(r, route.at(-1)!).along));
+  // Join the downwind at an angle just past where the route meets it, never behind the runway's upwind end or beyond base.
+  const along = Math.min(BASE_NM - 0.3, Math.max(-runwayLength(as, r), runwayFrame(r, route.at(-1)!).along + 0.5));
   return [...route.slice(orbiting ? 1 : 0), framePoint(r, along, side * PATTERN_WIDTH)];
+}
+
+/** Once cleared: on along the downwind to the base turn (or from where it extended to), across on base, then final. */
+export function baseLeg(r: RunwayEnd, side: number, pos: Vec): Vec[] {
+  const along = Math.max(BASE_NM, runwayFrame(r, pos).along);
+  return [framePoint(r, along, side * PATTERN_WIDTH), framePoint(r, along - 0.2, side * 0.5)];
 }
 
 export function basePoints(r: RunwayEnd, side: number): Vec[] {

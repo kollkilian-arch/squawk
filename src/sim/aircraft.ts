@@ -132,7 +132,7 @@ export function updateAircraft(ac: Aircraft, dt: number, env: Env): void {
     case 'loc': {
       const rwy = airspace.runways.get(lat.runway)!;
       const f = runwayFrame(rwy, ac.pos);
-      const desiredTrack = norm360(rwy.course - clamp(f.xte * 25, -35, 35));
+      const desiredTrack = norm360(rwy.course - clamp(f.xte * (ac.vfr ? 90 : 25), -35, 35)); // VFR pilots line up visually on a short final
       tgtHdg = headingForTrack(desiredTrack, tas, windV);
       if (ac.approach) {
         ac.approach.locEstablished = Math.abs(f.xte) < 0.3 && Math.abs(angleDiff(ac.track, rwy.course)) < 15;

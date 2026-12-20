@@ -9,7 +9,7 @@ import { assignStand } from './parking';
 import { planTaxi, taxiPhrase, type TaxiPlan } from './taxi';
 import { apronEntries, layout, runwayAccess } from './surface';
 import type { World } from './world';
-import { basePoints, circuit, circuitSide, CIRCUIT_KT, CRUISE_KT, exitRoute, joinRoute, steer } from './vfr';
+import { baseLeg, basePoints, circuit, circuitSide, CIRCUIT_KT, CRUISE_KT, exitRoute, joinRoute, steer } from './vfr';
 
 type SurfaceUnit = 'DEL' | 'APR' | 'GRD' | 'TWR';
 /** Airports without apron entries (Nuremberg) have no Apron unit: Ground taxis from the stand. */
@@ -863,7 +863,11 @@ export class Aerodrome {
           ac.kind = 'arr';
           f.intersection = layout(r, ac.type).exitName;
         }
-        if (f.phase === 'DOWNWIND') f.landing = cmd;
+        if (f.phase === 'DOWNWIND') {
+          f.landing = cmd;
+          f.air = baseLeg(r, circuitSide(this.w.airspace, r, ac.vfr!.vrp), ac.pos);
+          ac.clearedAlt = r.elevation + 500;
+        }
         else {
           f.phase = 'LANDING';
           f.touchAndGo = cmd === 'TGO';
@@ -1020,7 +1024,8 @@ export class Aerodrome {
           if (dist(ac.pos, end) > 0.6) steer(ac, end, w.wind);
           else ac.lateral = { kind: 'heading', heading: (ac.hdg - side * 60 + 360) % 360, turn: side > 0 ? 'L' : 'R' };
         }
-        if (f.landing && path.length < 2) {
+        // Base leg flown: final from here.
+        if (f.landing && !path.length) {
           ac.approach = { runway: r.id, locCaptured: true, locEstablished: false, gsCaptured: true };
           ac.lateral = { kind: 'loc', runway: r.id };
           ac.clearedAlt = r.elevation;
