@@ -45,6 +45,12 @@ function normalize(text: string) {
     .replace(/\btake off\b/g, 'takeoff')
     // A restricted vocabulary hears the homophone the parser cannot place: "cleared four takeoff".
     .replace(/\bcleared four takeoff\b/g, 'cleared for takeoff')
+    // Dictation slips with one obvious reading: "descent flat level", digits run together ("sevenzero").
+    .replace(/\bdescent\b/g, 'descend')
+    .replace(/\b(?:flat|fight|flight|light) (?:level|label|lever)\b/g, 'flight level')
+    .replace(/\b(?:zero|one|two|three|four|five|six|seven|eight|nine|niner){2,}\b/g, (run) =>
+      run.replace(/(zero|one|two|three|four|five|six|seven|eight|niner|nine)(?=.)/g, '$1 '),
+    )
     .replace(/\b(\d{1,2})([lr])\b/g, (_, n, side) => n + (side === 'l' ? ' left' : ' right'))
     .replace(
       /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?: (one|two|three|four|five|six|seven|eight|nine))?\b/g,

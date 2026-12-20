@@ -75,3 +75,9 @@ describe('transcript log', () => {
     expect(none.entries()).toEqual([]);
   });
 });
+
+it('reads common dictation slips in level instructions', () => {
+  const ac = makeAircraft({ callsign: 'UAE1599', tele: 'Emirates', flightId: '1599' });
+  expect(hear(['emirates one five niner niner descent flat level sevenzero'], [ac], null).cmd).toBe('UAE1599 FL70');
+  expect(hear(['descend flight label one two zero'], [ac], ac.id).cmd).toBe('UAE1599 FL120');
+});
