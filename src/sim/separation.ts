@@ -3,7 +3,6 @@ import { mvaAt, runwayFrame, type Airspace } from './airspace';
 import type { Aircraft, Recat } from './types';
 
 export const RADAR_MIN_NM = 3;
-export const VERTICAL_MIN_FT = 1000;
 /** Mode C reports in 100 ft steps; treat ≥ 975 ft as separated to avoid rounding flicker. */
 const VERTICAL_TOL_FT = 975;
 export const STCA_LOOKAHEAD_S = 120;

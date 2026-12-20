@@ -477,21 +477,24 @@ export class World implements PilotContext {
     this.emitTx({ time: this.time, from: 'SYS', acId: ac?.id, callsign: ac?.callsign, text });
   }
 
+  /** Starts every waiting call whose frequency is free: one at a time per frequency, all frequencies at once. */
   private radioTick() {
-    const idx = this.radioQueue.findIndex((r) => r.notBefore <= this.time && (this.busyUntil.get(r.channel) ?? 0) <= this.time);
-    if (idx < 0) return;
-    const item = this.radioQueue.splice(idx, 1)[0];
-    if (item.ac?.done || (item.ac && item.channel !== this.channel(item.ac))) return;
-    this.busyUntil.set(item.channel, this.time + this.duration(item.phrase));
-    this.emitTx({
-      time: this.time,
-      from: item.from,
-      acId: item.ac?.id,
-      callsign: item.ac?.callsign,
-      text: item.phrase.text,
-      spoken: item.phrase.spoken,
-    });
-    item.onSent?.();
+    for (;;) {
+      const idx = this.radioQueue.findIndex((r) => r.notBefore <= this.time && (this.busyUntil.get(r.channel) ?? 0) <= this.time);
+      if (idx < 0) return;
+      const item = this.radioQueue.splice(idx, 1)[0];
+      if (item.ac?.done || (item.ac && item.channel !== this.channel(item.ac))) continue;
+      this.busyUntil.set(item.channel, this.time + this.duration(item.phrase));
+      this.emitTx({
+        time: this.time,
+        from: item.from,
+        acId: item.ac?.id,
+        callsign: item.ac?.callsign,
+        text: item.phrase.text,
+        spoken: item.phrase.spoken,
+      });
+      item.onSent?.();
+    }
   }
 
   private emitTx(t: Transmission) {

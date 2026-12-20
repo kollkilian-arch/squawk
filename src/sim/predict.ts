@@ -64,11 +64,6 @@ export function roundMag(deg: number): number {
   return Math.round(norm360(deg)) || 360;
 }
 
-/** Headings are assigned in 5° steps. */
-export function assignableHeading(mag: number): number {
-  return Math.round(mag / 5) * 5 || 360;
-}
-
 export function mmss(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
