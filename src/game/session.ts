@@ -11,7 +11,7 @@ import { lowVisibility } from '../sim/metar';
 import type { PlanClearance } from '../sim/predict';
 import type { Aircraft } from '../sim/types';
 import { World } from '../sim/world';
-import { RadarScope, visibleIn, type LabelField, type ScopeOptions } from '../ui/radar/scope';
+import { RadarPicture, RadarScope, visibleIn, type LabelField, type ScopeOptions } from '../ui/radar/scope';
 import { StripBay } from '../ui/strips/bay';
 import { CommsLog } from '../ui/comms/log';
 import { PilotVoices, type VoiceMode } from '../ui/comms/tts';
@@ -19,7 +19,6 @@ import { ContextMenu } from '../ui/menu';
 import { aircraftMenu, fieldMenu, menuTitle } from '../ui/quick-actions';
 
 const VIEW_KEYS: Record<string, RadarScope['view']> = { '1': 'surface', '2': 'tower', '3': 'radar' };
-const SWEEP_S = 4; // radar rotation period
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 type Pane = 'strips' | 'log';
@@ -71,7 +70,7 @@ export class Session {
   private warp = 1;
   private acc = 0;
   private last = performance.now();
-  private lastSweep = -1;
+  private readonly radar = new RadarPicture();
   private selectedId: string | null = null;
   private lines: CommandLine[] = [];
   private popups = new Map<Pane, Window>();
@@ -111,7 +110,7 @@ export class Session {
       this.last = performance.now();
     }
     this.menu.onPreviewEnd = () => this.scopes.forEach((s) => s.setPreview(null));
-    const main = new RadarScope($<HTMLCanvasElement>('scope'), this.world);
+    const main = new RadarScope($<HTMLCanvasElement>('scope'), this.world, { radar: this.radar });
     this.wireScope(main);
     this.strips = new StripBay($('strips'), this.world);
     this.log = new CommsLog($('log'), this.world);
@@ -211,9 +210,8 @@ export class Session {
   /** The radar overview in the corner of the Surface and Tower views. */
   private bindMiniMap() {
     const canvas = $<HTMLCanvasElement>('minimap');
-    const mini = new RadarScope(canvas, this.world, { interactive: false, mini: true });
+    const mini = new RadarScope(canvas, this.world, { interactive: false, mini: true, radar: this.radar });
     mini.selectedId = this.selectedId;
-    mini.sweep();
     this.mini = mini;
     this.scopes.push(mini);
     canvas.addEventListener('click', (e) => {
@@ -234,7 +232,6 @@ export class Session {
     const show = this.miniOn && this.scopes[0].view !== 'radar';
     $('btn-mini').classList.toggle('on', this.miniOn);
     $('minimap').hidden = !show;
-    if (show) this.mini.sweep();
   }
 
   /** The route as the pilot would fly it, for a taxi clearance being typed, spoken or built by clicking taxiways. */
@@ -351,14 +348,12 @@ export class Session {
     let steps = 0;
     while (this.acc >= 1 && steps < 8) {
       this.world.step(1);
+      this.sweepAll();
       this.acc -= 1;
       steps++;
     }
-    const sweep = Math.floor(this.world.time / (this.world.local ? 1 : SWEEP_S));
-    if (sweep !== this.lastSweep) {
-      this.lastSweep = sweep;
+    if (steps) {
       this.follow(this.world.get(this.selectedId));
-      this.sweepAll();
       this.strips.update();
       this.dynamicHud();
       this.freqNotes();
@@ -727,7 +722,7 @@ export class Session {
     canvas.className = 'scope';
     wrap.append(canvas);
     d.body.prepend(wrap);
-    const scope = new RadarScope(canvas, this.world);
+    const scope = new RadarScope(canvas, this.world, { radar: this.radar });
     for (const [k, v] of Object.entries(this.scopes[0].opts)) scope.setOption(k as keyof ScopeOptions, v as never);
     const as = this.world.airspace;
     const thr = this.world.arrivalRunways.map((id) => as.runways.get(id)!);

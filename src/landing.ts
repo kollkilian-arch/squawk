@@ -177,7 +177,7 @@ function startDemo(lw: LiveWeather | null) {
     while (simT >= 1) {
       world.step(1);
       simT -= 1;
-      if (world.time % 4 === 0) scope.sweep();
+      scope.sweep();
     }
     scope.draw(now);
     animation = requestAnimationFrame(frame);

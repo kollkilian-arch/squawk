@@ -91,6 +91,8 @@ Choose **Practice** and select a position on the start page or use `?station=DEL
 
 Surface and Tower use an ASDE-X-inspired airport map. Green aircraft show controlled ground traffic and cyan arrows show controlled airborne traffic. Larger symbols indicate heavy or super aircraft. Calling aircraft stay yellow and alerts take priority. Local flight labels include aircraft type and ground speed in knots. Drag a label to reposition it or Alt-click to rotate it around the aircraft.
 
+Surface and Tower refresh every simulated second. The DEP/ARR radar, including the minimap and radar pop-outs, updates every four simulated seconds in every mode.
+
 The lower-left runway panel updates every local sweep, even when the runway is off screen. Amber **OCCUPIED** covers a departure past the holding point through liftoff, or an arrival from touchdown until vacated. A flashing red runway and red callsigns indicate **INCURSION** for an unauthorized aircraft on the pavement, or **CONFLICT** for multiple occupants or an arrival within 2 NM on final to an occupied runway. The warnings are advisory. Standalone Ground practice only simulates the taxi portion of each flight. Use a staffed position or continuous mode to see Tower traffic on the Ground display.
 
 **Immediate departure** is available from the Tower menu wherever takeoff clearance is available. The pilot expedites runway entry and rolls straight into takeoff. If already lined up, the pilot begins the roll on readback as with `TO`. Use `ITO DEP` to include the airborne frequency change. The runway checks and countdown are unchanged.

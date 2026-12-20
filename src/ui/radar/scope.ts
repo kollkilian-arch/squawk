@@ -27,6 +27,7 @@ interface Plot {
   control: ControlState;
   onFrequency: boolean;
   alerts: Alerts;
+  radarLabel?: string[];
 }
 
 /** Does this view show the aircraft? Surface shows everything, Tower the airborne and its own ground traffic, Radar the airborne. */
@@ -90,16 +91,26 @@ interface Ruler {
 
 const MAX_RULERS = 8;
 
+/** The main scope, overview and pop-outs share one sampled DEP/ARR picture. */
+export class RadarPicture {
+  readonly plots = new Map<string, Plot>();
+  readonly history = new Map<string, Vec[]>();
+  lastSweep = -Infinity;
+}
+
 export class RadarScope {
   readonly canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
   private map = document.createElement('canvas');
   private mapDirty = true;
   private cam = { x: 0, y: 0, scale: 11 }; // px per NM
-  private plots = new Map<string, Plot>();
+  private readonly radar: RadarPicture;
+  private localPicture = new RadarPicture();
+  private get picture() { return this.view === 'radar' ? this.radar : this.localPicture; }
+  private get plots() { return this.picture.plots; }
+  private get history() { return this.picture.history; }
   private runways: RunwayStatus[] = [];
   private runwayWarnings = new Set<string>();
-  private history = new Map<string, Vec[]>();
   private labelOffsets = new Map<string, { dx: number; dy: number }>();
   private labelRects: { id: string; x: number; y: number; w: number; h: number }[] = [];
   /** Range/bearing rulers (Shift+drag), kept on the map until removed. */
@@ -128,6 +139,11 @@ export class RadarScope {
 
   view:'surface'|'tower'|'radar'='radar';
   setMode(view:RadarScope['view']) {
+    if (view !== this.view) {
+      this.localPicture = new RadarPicture();
+      this.runwayWarnings.clear();
+      this.runways = [];
+    }
     this.view=view;
     if(view==='radar') this.setView({x:0,y:0},100);
     else if (view === 'tower') {
@@ -141,8 +157,9 @@ export class RadarScope {
   constructor(
     canvas: HTMLCanvasElement,
     private world: World,
-    { interactive = true, mini = false }: { interactive?: boolean; mini?: boolean } = {},
+    { interactive = true, mini = false, radar = new RadarPicture() }: { interactive?: boolean; mini?: boolean; radar?: RadarPicture } = {},
   ) {
+    this.radar = radar;
     this.canvas = canvas;
     this.mini = mini;
     this.win = canvas.ownerDocument.defaultView ?? window;
@@ -219,9 +236,13 @@ export class RadarScope {
 
   // ------------------------------------------------------------ sweep
 
-  /** Take a radar picture of the world (called every sweep, e.g. 4 s). */
+  /** Called after each simulated second, including catch-up steps at higher speeds. */
   sweep() {
     const w = this.world;
+    const picture = this.picture;
+    const interval = this.view === 'radar' ? 4 : 1;
+    if (w.time - picture.lastSweep < interval) return;
+    picture.lastSweep = w.time;
     // Monitor all traffic, including targets filtered out of the Tower view.
     this.runwayWarnings.clear();
     this.runways = this.view === 'radar' ? [] : w.arrivalRunways.map(id => {
@@ -247,7 +268,9 @@ export class RadarScope {
         if (hist.length > 6) hist.pop();
       }
       this.history.set(ac.id, hist);
-      this.plots.set(ac.id, this.makePlot(ac, tl));
+      const plot = this.makePlot(ac, tl);
+      if (this.view === 'radar') plot.radarLabel = this.labelLines(plot);
+      this.plots.set(ac.id, plot);
     }
     for (const id of [...this.plots.keys()]) {
       if (!seen.has(id)) {
@@ -611,7 +634,7 @@ export class RadarScope {
   private progress=1;
   private displayPosition(p:Plot) {
     const prev=this.history.get(p.id)?.[0];
-    if(!prev || !this.world.local?.linked)return p.pos;
+    if (this.view === 'radar' || !prev || !this.world.local?.linked) return p.pos;
     return {x:prev.x+(p.pos.x-prev.x)*this.progress,y:prev.y+(p.pos.y-prev.y)*this.progress};
   }
 
@@ -716,7 +739,7 @@ export class RadarScope {
       }
 
       // Label
-      const lines = this.labelLines(p);
+      const lines = p.radarLabel ?? this.labelLines(p);
       const lw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 6;
       const lh = lines.length * 14 + 4;
       const off = this.labelOffsets.get(p.id) ?? (local
