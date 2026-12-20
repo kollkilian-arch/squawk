@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { positions } from '../src/sim/controllers';
 import { unitOf } from '../src/sim/aerodrome';
 import { readSettings, settingsQuery } from '../src/game/settings';
-import { makeWorld } from './helpers';
+import { makeAircraft, makeWorld } from './helpers';
 
 describe('unattended positions', () => {
   it.each(positions)('hands traffic to %s and waits for the player', (position) => {
@@ -49,6 +49,52 @@ describe('unattended positions', () => {
     expect(w.score.lowHandoffs).toBe(0);
     expect(a.control).toBe('transferred');
   });
+  it('rechecks a missed direct clearance and stays on the transition if traffic blocks it', () => {
+    const w = makeWorld({ position: 'DEL', config: '26' });
+    const fixes = w.airspace.transitions.get('LANDU26')!.fixes;
+    const a = makeAircraft({
+      star: 'LANDU26',
+      pos: w.airspace.fixes.get('LANDU')!,
+      alt: 10000,
+      clearedAlt: 10000,
+      hdg: 216,
+      track: 216,
+      lateral: { kind: 'route', fixes, index: 1 },
+    });
+    const crossing = makeAircraft({ kind: 'dep', pos: { ...a.pos }, alt: 10000, clearedAlt: 12000 });
+    w.addAircraft(a);
+    const commands: string[] = [];
+    const tick = () => w.controllers!.tick(
+      (ac) => ac === a,
+      (_, cmd) => {
+        commands.push(cmd);
+        return true;
+      },
+    );
+    w.time = 10;
+    tick();
+    // Simulate “say again” by leaving the pilot on the original route.
+    expect(commands).toEqual(['D DM425 FL80 S220']);
+    w.addAircraft(crossing);
+    w.time += 15;
+    tick();
+    expect(commands.at(1)).toBe('FL80 S220');
+  });
+
+  it('shortens a SID after the initial climb and hands off to Center', () => {
+    const w = makeWorld({ position: 'DEL', config: '26' });
+    const a = w.traffic.placeDeparture(
+      { callsign: 'DLH123', tele: 'Lufthansa', flightId: '123', type: 'A320', dest: 'EDDH', sid: 'RIDAR6S', rfl: 350 },
+      0, [], w.qnh,
+    )!;
+    w.addAircraft(a);
+    for (let i = 0; i < 500 && a.lateral.kind === 'route'; i++) w.step();
+    expect(a.lateral).toMatchObject({ kind: 'direct', fix: 'RIDAR' });
+    expect(a.alt).toBeGreaterThanOrEqual(8500);
+    for (let i = 0; i < 500 && !w.score.departed; i++) w.step();
+    expect(w.score.departed).toBe(1);
+  });
+
   it.each(['ROKIL26', 'LANDU26', 'BETOS26', 'NAPSA26', 'ROKIL08', 'LANDU08', 'BETOS08', 'NAPSA08'])(
     'vectors %s, lands and parks without player intervention',
     (star) => {
@@ -59,7 +105,15 @@ describe('unattended positions', () => {
       w.onTransmission((t) => {
         if (t.from === 'ATC') units.add(t.unit!);
       });
-      for (let i = 0; i < 2600 && !a.done; i++) w.step();
+      const downwind = w.airspace.transitions.get(star)!.fixes.at(-5);
+      let direct = false;
+      for (let i = 0; i < 1100 && !a.local; i++) {
+        w.step();
+        if (a.lateral.kind === 'direct' && a.lateral.fix === downwind) direct = true;
+      }
+      expect(direct).toBe(true);
+      expect(a.local?.phase).toBe('FINAL');
+      for (let i = 0; i < 1500 && !a.done; i++) w.step();
       expect([...units]).toEqual(['APP', 'TWR', 'GRD', 'APR']);
       expect(a.local?.phase).toBe('DONE');
       expect(a.pos).toBe(a.local!.standPos);

@@ -1,7 +1,8 @@
 import { airborne, localActions, sector, unitOf } from './aerodrome';
 import { altFromFL, runwayFrame, trueToMag } from './airspace';
 import { headingForTrack, trueAirspeed, updateAircraft } from './aircraft';
-import { angleDiff, dist } from './geo';
+import { sidSpeedLimit } from './pilot';
+import { angleDiff, bearing, dist } from './geo';
 import { wakeMinimum } from './separation';
 import type { Aircraft, Recat } from './types';
 import type { World } from './world';
@@ -12,7 +13,8 @@ export type Position = (typeof positions)[number];
 interface Plan {
   next: number;
   base?: number;
-  rejoin?: boolean;
+  downwind?: { fix: string; lead: number };
+  shortcutChecked?: boolean;
 }
 
 /** Decisions go through the ordinary clearance, reservation and readback machinery. */
@@ -45,34 +47,39 @@ export class Controllers {
         }
       }
     }
-    const eta = (a: Aircraft) => {
-      const known = this.mergeTimes.get(a);
-      if (known !== undefined) return known;
-      const sim = structuredClone(a);
-      let elapsed = 0;
-      // Fly the actual transition to the common downwind fix, including wind,
-      // turn anticipation and the clearance-limit speed reduction.
-      while (sim.lateral.kind === 'route' && sim.lateral.index < sim.lateral.fixes.length - 4 && elapsed < 1500) {
-        if (sim.lateral.index > 0) {
-          sim.clearedAlt = 8000;
-          sim.assignedSpeed = Math.max(220, sim.type.minHigh);
-        }
-        updateAircraft(sim, 2, this.w);
-        elapsed += 2;
-      }
-      const t = this.w.time + elapsed;
-      this.mergeTimes.set(a, t);
-      return t;
-    };
-    const arrival = eta(ac);
+    return this.mergeOpen(ac, this.mergeTime(ac));
+  }
+
+  private mergeOpen(ac: Aircraft, arrival: number) {
     return !this.w.aircraft.some(
       (b) =>
+        b !== ac &&
         b.kind === 'arr' &&
         !b.local &&
         b.star &&
         b.expectedRunway === ac.expectedRunway &&
-        (Math.abs(eta(b) - arrival) < 170 || (b.star === ac.star && this.w.time - b.spawnTime < 160)),
+        (Math.abs(this.mergeTime(b) - arrival) < 170 || (b.star === ac.star && this.w.time - b.spawnTime < 160)),
     );
+  }
+
+  private mergeTime(a: Aircraft) {
+    const known = this.mergeTimes.get(a);
+    if (known !== undefined) return known;
+    const sim = structuredClone(a);
+    let elapsed = 0;
+    // Fly the actual transition to the common downwind fix, including wind,
+    // turn anticipation and the clearance-limit speed reduction.
+    while (sim.lateral.kind === 'route' && sim.lateral.index < sim.lateral.fixes.length - 4 && elapsed < 1500) {
+      if (sim.lateral.index > 0) {
+        sim.clearedAlt = 8000;
+        sim.assignedSpeed = Math.max(220, sim.type.minHigh);
+      }
+      updateAircraft(sim, 2, this.w);
+      elapsed += 2;
+    }
+    const t = this.w.time + elapsed;
+    this.mergeTimes.set(a, t);
+    return t;
   }
 
   tick(canSpeak: (ac: Aircraft) => boolean, issue: (ac: Aircraft, cmd: string) => boolean) {
@@ -85,7 +92,7 @@ export class Controllers {
       if (!plan) this.plans.set(ac, (plan = { next: 0 }));
       if (w.time < plan.next || w.time - ac.lastContactCall < 3 || !canSpeak(ac)) continue;
       ac.control = 'assumed';
-      const cmd = ac.local ? this.surface(ac) : ac.kind === 'dep' ? this.departure(ac) : this.approach(ac, plan);
+      const cmd = ac.local ? this.surface(ac) : ac.kind === 'dep' ? this.departure(ac, plan) : this.approach(ac, plan);
       if (!cmd) continue;
       if (!issue(ac, cmd)) {
         plan.next = w.time + 3;
@@ -137,7 +144,7 @@ export class Controllers {
 
   // Check the SID against projected low-level traffic before release and again
   // before climbing through the arrivals. Use copies so prediction cannot fly the aircraft.
-  private clearClimb(ac: Aircraft, release: boolean) {
+  private clearClimb(ac: Aircraft, release: boolean, directFix?: string) {
     const w = this.w;
     const traffic = w.aircraft.filter((b) => b !== ac && airborne(b) && b.alt < 17000 && dist(ac.pos, b.pos) < 52);
     if (!traffic.length) return true;
@@ -150,7 +157,11 @@ export class Controllers {
       dep.ias = dep.gs = 155;
       dep.alt = r.elevation + 250;
     }
-    dep.clearedAlt = 19000;
+    if (directFix) {
+      dep.lateral = { kind: 'direct', fix: directFix };
+      dep.speedLimit = sidSpeedLimit(dep, w);
+    } else dep.clearedAlt = 19000;
+    const descentAt = new Map<Aircraft, number>();
     let unrestricted = true;
     let level = true;
     const initial = altFromFL(70, w.qnh);
@@ -165,12 +176,17 @@ export class Controllers {
           other.clearedAlt > 8500 &&
           !this.staffed(other)
         ) {
-          other.clearedAlt = altFromFL(80, w.qnh);
-          other.assignedSpeed = Math.max(220, other.type.minHigh);
+          // Include the time to transmit and read back the descent at the entry fix.
+          if (!descentAt.has(other)) descentAt.set(other, t + 12);
+          if (t >= descentAt.get(other)!) {
+            other.clearedAlt = altFromFL(80, w.qnh);
+            other.assignedSpeed = Math.max(220, other.type.minHigh);
+          }
         }
         updateAircraft(other, 4, w);
         if (!flying || (other.approach?.gsCaptured && other.alt < r.elevation + 300)) continue;
-        if (dist(dep.pos, other.pos) > 3.8) continue;
+        // Leave extra room when the other aircraft has yet to receive its descent.
+        if (dist(dep.pos, other.pos) > (descentAt.has(other) ? 5 : 3.8)) continue;
         if (Math.abs(dep.alt - other.alt) < 1400) unrestricted = false;
         if (Math.abs(Math.min(dep.alt, initial) - other.alt) < 985) level = false;
         if (!unrestricted && (!release || !level)) return false;
@@ -179,13 +195,66 @@ export class Controllers {
     return true;
   }
 
-  private departure(ac: Aircraft) {
+  private departure(ac: Aircraft, plan: Plan) {
     if ((ac.clearedFL ?? 0) < 110) {
       if (this.clearClimb(ac, false)) return 'FL' + Math.min(190, ac.rfl ?? 190);
-      this.plans.get(ac)!.next = this.w.time + 8;
+      plan.next = this.w.time + 8;
       return;
     }
     if (dist(ac.pos, { x: 0, y: 0 }) >= 16 && ac.alt > 10000) return 'CTR';
+    // Keep the initial SID turn and only request a direct if it saves at least a mile.
+    const route = ac.lateral;
+    if (route.kind !== 'route' || route.index === 0 || !ac.sid || ac.alt < 8500 || plan.shortcutChecked) return;
+    plan.shortcutChecked = true;
+    const sid = this.w.airspace.sids.get(ac.sid)!;
+    const exit = this.w.airspace.fixes.get(sid.exit)!;
+    if (Math.abs(angleDiff(ac.track, bearing(ac.pos, exit))) > 75) return;
+    if (sid.legs.slice(route.index, -1).some((leg) => (leg.minAlt ?? 0) > ac.alt)) return;
+    let prev = ac.pos;
+    let miles = 0;
+    for (const fix of route.fixes.slice(route.index)) {
+      const next = this.w.airspace.fixes.get(fix)!;
+      miles += dist(prev, next);
+      prev = next;
+    }
+    if (miles - dist(ac.pos, exit) < 1) return;
+    if (this.clearClimb(ac, false, sid.exit)) return 'D ' + sid.exit;
+  }
+
+  // Cut across the transition to the common downwind. Predict the turn onto
+  // downwind too: a direct clearance alone leaves the pilot on the last heading.
+  private shortcut(ac: Aircraft, fix: string, speed: number, plan: Plan) {
+    const w = this.w;
+    const r = w.airspace.runways.get(ac.expectedRunway)!;
+    const target = w.airspace.fixes.get(fix)!;
+    // Inbound traffic needs space for a near reversal. Traffic already
+    // headed outbound only needs a small correction to join the downwind.
+    const lead = runwayFrame(r, ac.pos).along > 0 ? 5 : 2.5;
+    const sim = structuredClone(ac);
+    const traffic = w.aircraft.filter((b) => b !== ac && airborne(b)).map((b) => structuredClone(b));
+    sim.lateral = { kind: 'direct', fix };
+    sim.clearedAlt = altFromFL(80, w.qnh);
+    sim.assignedSpeed = speed;
+    for (let t = 4; t <= 600; t += 4) {
+      // Allow about 0.6 NM of travel during the heading readback.
+      if (sim.lateral.kind === 'direct' && dist(sim.pos, target) < lead - 0.6) {
+        sim.lateral = { kind: 'heading', heading: headingForTrack(r.course + 180, trueAirspeed(sim.ias, sim.alt), w.wind.vector(sim.alt)) };
+      }
+      updateAircraft(sim, 4, w);
+      for (const other of traffic) {
+        updateAircraft(other, 4, w);
+        if (dist(sim.pos, other.pos) < 5 && Math.abs(sim.alt - other.alt) < 1400) return;
+      }
+      if (sim.lateral.kind !== 'heading' || Math.abs(angleDiff(sim.track, r.course + 180)) > 5) continue;
+      const { along, xte } = runwayFrame(r, sim.pos);
+      if (Math.abs(xte) > 6.7 || Math.abs(xte) < 3.5) return;
+      // Compare both routes at the same point abeam the threshold.
+      const eta = w.time + t - (along * 3600) / sim.gs;
+      if (!this.mergeOpen(ac, eta)) return;
+      plan.downwind = { fix, lead };
+      this.mergeTimes.set(ac, eta);
+      return 'D ' + fix + ' FL80 S' + speed;
+    }
   }
 
   private approach(ac: Aircraft, plan: Plan) {
@@ -205,21 +274,39 @@ export class Controllers {
     if (ac.lateral.kind === 'hold' || (ac.lateral.kind === 'direct' && ac.lateral.thenHold)) {
       // Rejoin the appropriate downwind after the initial missed approach climb.
       if (ac.alt < 4500) return;
-      plan.rejoin = true;
       plan.base = undefined;
       const tr = w.airspace.transitions.get(ac.star!) ?? [...w.airspace.transitions.values()].find((t) => t.runway === r.id)!;
       const fix = tr.fixes.at(-5)!;
+      plan.downwind = { fix, lead: 2 };
       return 'D ' + fix + ' A50 S210';
     }
-    if (plan.rejoin && ac.lateral.kind === 'direct') {
-      if (dist(ac.pos, w.airspace.fixes.get(ac.lateral.fix)!) > 2) return;
-      return heading(r.course + 180);
+    // A pilot who asked for a repeat is still on the transition. Recheck
+    // the slot from the current position before transmitting another direct.
+    if (plan.downwind && ac.lateral.kind === 'route') {
+      plan.downwind = undefined;
+      plan.shortcutChecked = false;
+      this.mergeTimes.delete(ac);
+    }
+    if (plan.downwind) {
+      const { fix, lead } = plan.downwind;
+      if (ac.lateral.kind === 'direct' && dist(ac.pos, w.airspace.fixes.get(fix)!) > lead) return;
+      if (ac.assignedHeadingMag === null) return heading(r.course + 180);
+      plan.downwind = undefined;
     }
     const outbound = Math.abs(angleDiff(ac.track, r.course + 180)) < 35;
     const downwind = Math.abs(xte) < 7 && outbound;
     if (!plan.base && !ac.approach) {
       if (!downwind) {
-        if (ac.lateral.kind === 'route' && ac.lateral.index > 0 && ac.clearedAlt > 8500) return 'FL80 S' + Math.max(220, ac.type.minHigh);
+        if (ac.lateral.kind === 'route' && ac.lateral.index > 0 && ac.clearedAlt > 8500) {
+          const speed = Math.max(220, ac.type.minHigh);
+          const fix = ac.lateral.fixes.at(-5);
+          if (fix && ac.lateral.index < ac.lateral.fixes.length - 5 && !plan.shortcutChecked) {
+            plan.shortcutChecked = true;
+            const cmd = this.shortcut(ac, fix, speed, plan);
+            if (cmd) return cmd;
+          }
+          return 'FL80 S' + speed;
+        }
         return;
       }
       if (ac.clearedAlt > 5300) {
@@ -232,7 +319,7 @@ export class Controllers {
       const north = sector(r) === 'N';
       if (!north && ac.clearedAlt > 4200) return 'A40 S' + speed;
       if (north && ac.assignedSpeed !== speed) return 'S' + speed;
-      if (along < (north ? 16 : 19)) return;
+      if (along < (north ? 14 : 16)) return;
       // Extend the downwind until preceding traffic has opened a usable final gap.
       const blocked = w.aircraft.some((b) => {
         if (b === ac || b.expectedRunway !== r.id || b.kind !== 'arr') return false;
