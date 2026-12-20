@@ -81,7 +81,9 @@ Ground includes apron operations. Select a flight to highlight its planned taxi 
 
 ### Munich surface data
 
-The offline [airport map](src/data/eddm/surface.json) is derived from [OpenStreetMap](https://www.openstreetmap.org/copyright) and uses the same geographic projection as the AIP runways. It includes apron polygons, terminal and hangar outlines, 603 taxiway ways and 231 parking lead-ins. Of 195 numbered positions, 183 connect to the taxiway network. The remaining 12 and the unnamed lead-ins are shown for context. Alternate positions in the same numbered bay share one reservation.
+The offline [airport map](src/data/eddm/surface.json) is derived from [OpenStreetMap](https://www.openstreetmap.org/copyright) and uses the same geographic projection as the AIP runways. It includes apron polygons, terminal and hangar outlines, 612 taxiway ways and 241 parking lead-ins. All 205 numbered positions connect to the taxiway network; the unnamed lead-ins are shown for context. Alternate positions in the same numbered bay share one reservation.
+
+The new north wing of Terminal 1 (stands 99–101B and 103–108 with their A/B positions, taxiways C2 and C3) is not in OpenStreetMap yet. [digitise-t1-north.mjs](scripts/digitise-t1-north.mjs) digitises it from AIP Germany AD 2 EDDM 2-9 (Aircraft Parking/Docking Chart, effective 26 NOV 2026) into an [overlay](src/data/eddm/surface-overlay.json) that the importer applies on top of the OSM data. The chart is tied to the map at 16 points where stand lead-ins meet W1 and E1 (within 1.4 m). The overlay removes the old stands where the pier now stands and ends E1 at C3. Once OSM has the wing, drop the overlay.
 
 ### Taxi procedures and parking
 

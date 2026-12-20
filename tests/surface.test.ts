@@ -25,8 +25,8 @@ describe('EDDM surface', () => {
   it('retains the airport footprint and display-only parking lines', () => {
     expect(surface.aprons.map((a) => a.name)).toEqual(expect.arrayContaining(['Ramp1', 'Ramp2', 'Ramp3']));
     expect(surface.buildings.map((b) => b.name)).toContain('Terminal 2 Satellit');
-    expect(surface.parking.filter((s) => s.name)).toHaveLength(195);
-    expect(surface.taxiways).toHaveLength(603);
+    expect(surface.parking.filter((s) => s.name)).toHaveLength(205);
+    expect(surface.taxiways).toHaveLength(612);
     for (const a of [...surface.aprons, ...surface.buildings]) for (const ring of a.rings) expect(ring[0]).toBe(ring.at(-1));
   });
 
@@ -57,10 +57,32 @@ describe('EDDM surface', () => {
     }
   });
 
+  it('has the Terminal 1 north wing from the AIP, reached via C2 and C3', () => {
+    const pier = ['103', '103A', '103B', '104', '104A', '104B', '105', '105A', '105B', '106', '106A', '106B', '107', '107A', '107B', '108', '108A', '108B'];
+    const wing = [...pier, '99', '100', '101A', '101B'];
+    for (const id of ['26R', '08L']) {
+      const m = layout(as.runways.get(id)!, types.A320);
+      for (const name of wing) {
+        const s = m.stands.find((t) => t.name === name);
+        expect(s, name).toBeDefined();
+        const lanes = [...s!.outbound, ...s!.inbound].join(' ');
+        if (pier.includes(name)) expect(lanes, name).toMatch(/\bC[23]\b/);
+      }
+    }
+    // Stands 103-105 face the pier from the north, 106-108 from the south, across C2 and C3.
+    const pos = (name: string) => surface.parking.find((s) => s.name === name)!.path.at(-1)!;
+    expect(pos('105').y).toBeGreaterThan(pos('106').y);
+    expect(dist(pos('105'), pos('106')) * 1852).toBeGreaterThan(80);
+    expect(dist(pos('105'), pos('106')) * 1852).toBeLessThan(150);
+    // The old stands where the pier now stands are gone.
+    for (const old of ['102', '109A', '109B', '131', '132', '151', '152']) expect(surface.parking.some((s) => s.name === old)).toBe(false);
+  });
+
   it('shares stands across runway configurations without moving them', () => {
     const east = layout(as.runways.get('08R')!, types.C56X);
     const west = layout(as.runways.get('26R')!, types.C56X);
-    expect(east.stands).toHaveLength(183);
+    // Every named stand is connected to the taxiway network.
+    expect(east.stands).toHaveLength(205);
     for (const s of east.stands) expect(west.stands.find((t) => t.name === s.name)?.pos).toBe(s.pos);
   });
 

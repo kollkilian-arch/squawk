@@ -34,7 +34,8 @@ The database in [surface.json](src/data/eddm/surface.json) contains information 
 available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
 The adapted database is provided under the same license. The [importer](scripts/import-eddm-surface.mjs)
 extracts airport features, indexes shared geographic coordinates and orients parking lines.
-The data is a community mapping snapshot, for simulation only.
+The data is a community mapping snapshot, for simulation only. The Terminal 1 north wing (stands and taxi lines,
+[surface-overlay.json](src/data/eddm/surface-overlay.json)) was added from AIP Germany AD 2 EDDM 2-9 (DFS), see above.
 
 ## Vosk (local speech recognition)
 

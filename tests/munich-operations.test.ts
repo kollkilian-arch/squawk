@@ -28,7 +28,9 @@ describe('Munich ground procedures', () => {
           const stands = m.stands.filter((s) => tier.includes(s.name));
           expect(stands.length, airline.icao + ' ' + icao).toBe(tier.length);
           for (const s of stands) {
-            const base = north ? (s.name.startsWith('1') ? 1 : 3) : s.name.startsWith('1') ? 5 : 7;
+            // Terminal 1 stands are numbered 1xx, plus 99 on the new north wing.
+            const t1 = s.name.startsWith('1') || s.name === '99';
+            const base = north ? (t1 ? 1 : 3) : t1 ? 5 : 7;
             const gate = (out: boolean) =>
               (north ? 'N' : 'S') + (base + Number(out !== east && !(base === 1 && profile(ac.type).span > 52)));
             expect(s.departure.map((p) => apronEntries.get(p)).filter(Boolean), s.name).toEqual([gate(true)]);
