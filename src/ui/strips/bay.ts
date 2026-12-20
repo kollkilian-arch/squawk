@@ -1,4 +1,4 @@
-import { displayUnit } from '../../sim/aerodrome';
+import { displayUnit, nextStation } from '../../sim/aerodrome';
 import { procLabel } from '../../sim/airspace';
 import type { Aircraft } from '../../sim/types';
 import type { World } from '../../sim/world';
@@ -122,6 +122,7 @@ export class StripBay {
    * Strip layout (4 columns, 2 rows):
    *   callsign      | origin or destination | cleared level | runway
    *   type/wake cat | procedure             | clearances    | squawk
+   * plus, on flights you work, a note of the next station and its frequency.
    */
   private stripHtml(ac: Aircraft): string {
     const cfl =
@@ -161,7 +162,16 @@ export class StripBay {
       <div class="s-type">${ac.type.icao}/${ac.type.wtc} <span class="recat">${ac.type.recat}</span></div>
       <div class="s-proc">${proc}</div>
       <div class="s-clr">${clr.join(' ')}</div>
-      <div class="s-sq">${ac.squawk}</div>`;
+      <div class="s-sq">${ac.squawk}</div>${this.nextNote(ac)}`;
+  }
+
+  private nextNote(ac: Aircraft) {
+    const w = this.world;
+    if (!w.staffed(ac)) return '';
+    const next = nextStation(ac, w);
+    return next
+      ? `<div class="s-next" title="${next.station.callsign} ${next.station.freq}"><span class="tag">NEXT</span>${next.unit} ${next.station.freq}</div>`
+      : '';
   }
 
   private render() {

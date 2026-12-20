@@ -5,7 +5,7 @@ import { TranscriptLog, type TranscriptEntry } from '../ui/comms/transcripts';
 import { CALLSIGN_RE } from '../sim/commands';
 import type { Vec } from '../sim/geo';
 import type { Position } from '../sim/controllers';
-import { displayUnit, frequency, localActions, nextContact, sector, type LocalStation } from '../sim/aerodrome';
+import { displayUnit, frequency, localActions, nextContact, nextStation, sector, type LocalStation } from '../sim/aerodrome';
 import type { Metar } from '../sim/metar';
 import { lowVisibility } from '../sim/metar';
 import type { PlanClearance } from '../sim/predict';
@@ -77,6 +77,7 @@ export class Session {
   private radarWindows = new Set<Window>();
   private mini?: RadarScope;
   private miniOn = true;
+  private freqOn = true;
 
   constructor(opts: SessionOptions) {
     this.voices = new PilotVoices(opts.voice ?? 'browser');
@@ -357,6 +358,7 @@ export class Session {
       this.sweepAll();
       this.strips.update();
       this.dynamicHud();
+      this.freqNotes();
       if (this.selectedId && !this.world.get(this.selectedId)) this.select(null);
     }
   }
@@ -389,10 +391,72 @@ export class Session {
     const ac = this.world.get(id);
     this.follow(ac, true);
     if (ac && ac.control === 'incoming') this.world.assume(ac.id);
+    this.freqNotes();
+  }
+
+  /** The selected flight's next station, on the command lines and highlighted on the frequency card. */
+  private freqNotes() {
+    const ac = this.world.get(this.selectedId);
+    const next = ac && this.world.staffed(ac) ? nextStation(ac, this.world) : undefined;
     for (const l of this.lines) {
       l.sel.textContent = ac ? ac.callsign : 'no selection';
       l.sel.classList.toggle('none', !ac);
+      if (next) {
+        const note = document.createElement('span');
+        note.className = 'next';
+        note.textContent = `→ ${next.unit} ${next.station.freq}`;
+        note.title = `Next: ${next.station.callsign} ${next.station.freq}`;
+        l.sel.append(note);
+      }
     }
+    document.querySelectorAll<HTMLElement>('#freq-card .f').forEach((el) =>
+      el.classList.toggle('next', !!next && el.dataset.unit === next.unit && el.dataset.freq === next.station.freq),
+    );
+  }
+
+  /** Every station of the airport with its frequency, in the order a flight meets them. */
+  private freqCard() {
+    const st = this.world.airspace.stations;
+    const towers = new Map<string, string[]>();
+    for (const r of this.world.airspace.runways.values()) towers.set(r.tower.freq, [...(towers.get(r.tower.freq) ?? []), r.id]);
+    const rows: [string, [string, string][]][] = [
+      ['DEL', [['', st.delivery.freq]]],
+      ['APR', Object.entries(st.apron).map(([id, a]) => [id, a.freq])],
+      ['GRD', Object.entries(st.ground).map(([id, g]) => [id, g.freq])],
+      ['TWR', [...towers].map(([freq, ids]) => [ids.sort().join('/'), freq])],
+      ['DEP', Object.entries(st.departure).map(([id, d]) => [id, d.freq])],
+      ['APP', [['', st.approach.freq]]],
+      ['CTR', [['', st.center.freq]]],
+    ];
+    const card = $('freq-card');
+    card.replaceChildren(
+      ...rows.flatMap(([unit, freqs]) => {
+        const name = document.createElement('span');
+        name.className = 'unit';
+        name.textContent = unit;
+        const list = document.createElement('span');
+        for (const [label, freq] of freqs) {
+          const f = document.createElement('span');
+          f.className = 'f';
+          f.dataset.unit = unit;
+          f.dataset.freq = freq;
+          if (label) {
+            const k = document.createElement('span');
+            k.className = 'k';
+            k.textContent = label;
+            f.append(k);
+          }
+          f.append(freq);
+          list.append(f);
+        }
+        return [name, list];
+      }),
+    );
+    $('btn-freq').onclick = () => {
+      this.freqOn = !this.freqOn;
+      $('btn-freq').classList.toggle('on', this.freqOn);
+      card.hidden = !this.freqOn;
+    };
   }
 
   /**
@@ -768,6 +832,7 @@ export class Session {
         }
     }
     $('hud-freq').innerHTML = freqs.join('');
+    this.freqCard();
     $('hud-atis').textContent = w.atis;
     const rwy: string[] = [];
     if (arrs) rwy.push(kv('ARR', w.arrivalRunways.join(' ')));

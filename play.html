@@ -39,6 +39,7 @@
       <section id="scope-wrap">
         <canvas id="scope"></canvas>
         <div class="scope-info" id="hud-wx" hidden><span class="k" id="hud-wx-k">METAR</span> <span id="hud-metar"></span></div>
+        <div id="freq-card" class="freq-card" title="Frequency notes. The selected flight's next station is highlighted."></div>
         <canvas id="minimap" class="minimap" hidden title="Radar overview. Click a target to select it, or the map to open the radar."></canvas>
         <div class="scope-tools">
           <span id="view-controls" hidden>
@@ -47,6 +48,7 @@
             <button id="view-radar" title="Radar view (3)"><kbd>3</kbd> RADAR</button>
             <button id="btn-mini" class="on" title="Radar overview in the corner of the Surface and Tower views">MINI MAP</button>
           </span>
+          <button id="btn-freq" class="on" title="Frequency notes: every Munich station, with the selected flight's next one highlighted">FREQ</button>
           <button id="btn-tts" class="on" title="Pilot voices">VOICE</button>
           <button id="btn-vec" title="Speed vector length">VEC 1</button>
           <span class="gap"></span>

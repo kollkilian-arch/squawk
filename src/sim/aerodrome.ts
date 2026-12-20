@@ -45,6 +45,56 @@ export function frequency(ac: Aircraft, w: World, unit = unitOf(ac)): Station {
   }
 }
 
+/** The station a unit hands this flight to, with its frequency: the sector's Ground, the runway's Tower, the SID's Radar. */
+export function stationFor(ac: Aircraft, w: World, unit: string): Station | undefined {
+  const st = w.airspace.stations;
+  switch (unit) {
+    case 'DEL':
+    case 'APR':
+    case 'GRD':
+      return frequency(ac, w, unit);
+    case 'TWR':
+      return w.airspace.runways.get(ac.approach?.runway ?? ac.expectedRunway)?.tower;
+    case 'APP':
+      return st.approach;
+    case 'DEP':
+      return st.departure[(ac.sid && w.airspace.sids.get(ac.sid)?.sector) || 'N'];
+    case 'CTR':
+      return st.center;
+  }
+}
+
+const UNITS = ['DEL', 'APR', 'GRD', 'TWR', 'DEP', 'APP', 'CTR'];
+
+/**
+ * Who the flight talks to next, for the controller's frequency notes: a transfer already under way,
+ * the contact instruction it is waiting for, the contact that goes with its next instruction,
+ * or else the next unit along its way (departures DEL, APR, GRD, TWR, DEP, CTR; arrivals APP, TWR, GRD, APR).
+ */
+export function nextStation(ac: Aircraft, w: World): { unit: string; station: Station } | undefined {
+  if (ac.done || ac.control === 'transferred') return;
+  const at = (unit: string | undefined) => {
+    const station = unit ? stationFor(ac, w, unit) : undefined;
+    return unit && station ? { unit, station } : undefined;
+  };
+  const f = ac.local;
+  if (!f) return at(ac.kind === 'dep' ? 'CTR' : 'TWR');
+  if (f.nextContact) return at(f.nextContact);
+  const keys = localActions(ac).map(([key]) => key);
+  const contact = keys.find((k) => UNITS.includes(k));
+  if (contact) return at(contact);
+  for (const key of keys) {
+    const next = nextContact(ac, key);
+    if (next) return at(next.to);
+  }
+  const owner = f.owner ?? 'TWR';
+  const along =
+    ac.kind === 'dep'
+      ? { DEL: f.linked ? 'APR' : 'GRD', APR: 'GRD', GRD: 'TWR', TWR: 'DEP' }[owner]
+      : { TWR: 'GRD', GRD: f.linked ? 'APR' : undefined, APR: undefined, DEL: undefined }[owner];
+  return at(along);
+}
+
 const actions = {
   REQUEST: { CLR: 'Issue IFR clearance' },
   CLEARED: { GRD: 'Contact Ground' },
@@ -562,7 +612,6 @@ export class Aerodrome {
 
   instruction(ac: Aircraft, cmd: string) {
     const r = this.runway(ac);
-    const st = this.w.airspace.stations;
     const f = ac.local!;
     switch (cmd) {
       case 'CLR': {
@@ -573,15 +622,11 @@ export class Aerodrome {
         );
       }
       case 'APR':
-        return contact(frequency(ac, this.w, 'APR'));
       case 'GRD':
-        return contact(st.ground[sector(r)]);
       case 'TWR':
-        return contact(r.tower);
       case 'APP':
-        return contact(st.approach);
       case 'DEP':
-        return contact(st.departure[this.w.airspace.sids.get(ac.sid!)!.sector]);
+        return contact(stationFor(ac, this.w, cmd)!);
       case 'PUSH': {
         const stand = standFor(ac, r);
         const angle = bearing(stand.push.at(-1)!, stand.departure[0]);
