@@ -79,6 +79,8 @@ Select a position on the start page or use `?station=DEL`, `?station=APR`, `?sta
 
 Surface and Tower use an ASDE-X-inspired airport map. Green aircraft show controlled ground traffic and cyan arrows show controlled airborne traffic. Larger symbols indicate heavy or super aircraft. Calling aircraft stay yellow and alerts take priority. Local flight labels include aircraft type and ground speed in knots. Drag a label to reposition it or Alt-click to rotate it around the aircraft.
 
+The lower-left runway panel updates every local sweep, even when the runway is off screen. Amber **OCCUPIED** covers a departure past the holding point through liftoff, or an arrival from touchdown until vacated. A flashing red runway and red callsigns indicate **INCURSION** for an unauthorized aircraft on the pavement, or **CONFLICT** for multiple occupants or an arrival within 2 NM on final to an occupied runway. The warnings are advisory. Standalone Ground practice only simulates the taxi portion of each flight. Use a staffed position or continuous mode to see Tower traffic on the Ground display.
+
 Ground includes apron operations. Select a flight to highlight its planned taxi route and zoom in to read stand numbers. Ground reserves shared nodes during movement, including pending clearances. Tower reserves each runway independently from clearance until the departing aircraft lifts off or the arrival vacates. Local positions use these occupancy checks in place of radar separation alerts. Transfers end the flight in that session. Delivery and Ground frequencies follow [VATSIM Germany’s position list](https://vatsim-germany.org/controllers/restricted).
 
 ### Munich surface data

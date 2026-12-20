@@ -1,4 +1,5 @@
-import { drawSurface, drawSurfaceTarget } from './surface';
+import { runwayStatus, type RunwayStatus } from '../../sim/runway-status';
+import { drawSurface, drawSurfaceTarget, drawRunwayOverlay, drawRunwayPanel } from './surface';
 import { surface } from '../../sim/surface';
 import { airborne, clearedRoute, displayUnit } from '../../sim/aerodrome';
 import { flFromAlt, procLabel, trueToMag } from '../../sim/airspace';
@@ -96,6 +97,8 @@ export class RadarScope {
   private mapDirty = true;
   private cam = { x: 0, y: 0, scale: 11 }; // px per NM
   private plots = new Map<string, Plot>();
+  private runways: RunwayStatus[] = [];
+  private runwayWarnings = new Set<string>();
   private history = new Map<string, Vec[]>();
   private labelOffsets = new Map<string, { dx: number; dy: number }>();
   private labelRects: { id: string; x: number; y: number; w: number; h: number }[] = [];
@@ -219,13 +222,23 @@ export class RadarScope {
   /** Take a radar picture of the world (called every sweep, e.g. 4 s). */
   sweep() {
     const w = this.world;
+    // Monitor all traffic, including targets filtered out of the Tower view.
+    this.runwayWarnings.clear();
+    this.runways = this.view === 'radar' ? [] : w.arrivalRunways.map(id => {
+      const runway = w.airspace.runways.get(id)!;
+      const status = runwayStatus(runway, w.airspace.runways.get(runway.opposite)!, w.aircraft);
+      if (status.state === 'INCURSION' || status.state === 'CONFLICT') {
+        for (const ac of status.traffic) this.runwayWarnings.add(ac.id);
+      }
+      return status;
+    });
     const tl = w.transitionLevel;
     const seen = new Set<string>();
     for (const ac of w.aircraft) {
       if(ac.done || ac.local?.phase==='QUEUED' || ac.local?.phase==='DONE') continue;
-      if(w.local?.linked) {
-        if(!visibleIn(this.view, ac))continue;
-      } else if (ac.local && !ac.onFrequency) continue;
+      if (!this.runwayWarnings.has(ac.id)) {
+        if (w.local?.linked ? !visibleIn(this.view, ac) : ac.local && !ac.onFrequency) continue;
+      }
       seen.add(ac.id);
       const hist = this.history.get(ac.id) ?? [];
       const prev = this.plots.get(ac.id);
@@ -616,6 +629,7 @@ export class RadarScope {
     if (this.mini) return this.drawMini(ctx, flash);
     if (this.view==='radar') this.drawSelectedRoute(ctx);
     else {
+      drawRunwayOverlay(ctx, this.runways, p => this.toScreen(p), this.cam.scale, flash);
       const ac = this.world.get(this.selectedId);
       if (ac?.local) {
         // Only the route the pilot has been cleared along. Nothing is drawn for a flight with no clearance.
@@ -661,7 +675,7 @@ export class RadarScope {
       let col = p.control === 'assumed' ? C.assumed : p.control === 'transferred' ? C.transferred : C.incoming;
       if (p.control === 'incoming' && p.onFrequency && !flash) col = '#8a7430';
       if (p.alerts.msaw) col = C.msaw;
-      if (p.alerts.stca || p.alerts.los || p.alerts.wake) col = C.stca;
+      if (p.alerts.stca || p.alerts.los || p.alerts.wake || this.runwayWarnings.has(p.id)) col = C.stca;
 
       // History dots
       const hist = this.history.get(p.id) ?? [];
@@ -734,6 +748,7 @@ export class RadarScope {
     this.drawPreview(ctx);
     for (const r of this.rulers) this.drawRuler(ctx, r);
     if (this.draft) this.drawRuler(ctx, this.draft);
+    if (local) drawRunwayPanel(ctx, this.runways, this.w, this.h);
   }
 
   private drawMini(ctx: CanvasRenderingContext2D, flash: boolean) {

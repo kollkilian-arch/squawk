@@ -1,3 +1,4 @@
+import { runwayStatus } from '../src/sim/runway-status';
 import { describe, expect, it } from 'vitest';
 import { readSettings, settingsQuery } from '../src/game/settings';
 import type { Aircraft } from '../src/sim/types';
@@ -149,5 +150,78 @@ describe('Munich local stations', () => {
     expect(w.score.points).toBeLessThanOrEqual(-1000);
     expect(ac.local?.phase).toBe('DONE');
     expect(other.local?.phase).toBe('DONE');
+  });
+});
+
+describe('ASDE runway monitor', () => {
+  function status(w: World, ac: Aircraft) {
+    const r = w.airspace.runways.get(ac.expectedRunway)!;
+    return runwayStatus(r, w.airspace.runways.get(r.opposite)!, w.aircraft);
+  }
+
+  it.each(['08', '26'])('tracks lineup through liftoff on %s without counting a pending clearance', config => {
+    const { w, ac } = flight('TWR', 'dep', config);
+    expect(w.issue('LUAW', ac.id).ok).toBe(true);
+    expect(status(w, ac).state).toBe('VACANT');
+    wait(w, ac, 'ENTERING');
+    expect(status(w, ac).state).toBe('OCCUPIED');
+    wait(w, ac, 'LINED');
+    expect(status(w, ac).state).toBe('OCCUPIED');
+    issue(w, ac, 'TO');
+    expect(status(w, ac).state).toBe('OCCUPIED');
+    wait(w, ac, 'AIRBORNE');
+    expect(status(w, ac).state).toBe('VACANT');
+  });
+
+  it('counts rollout until the arrival vacates, not when cleared to land', () => {
+    const { w, ac } = flight('TWR', 'arr');
+    issue(w, ac, 'LAND');
+    expect(status(w, ac).state).toBe('VACANT');
+    wait(w, ac, 'ROLLOUT');
+    expect(status(w, ac).state).toBe('OCCUPIED');
+    wait(w, ac, 'VACATED');
+    expect(status(w, ac).state).toBe('VACANT');
+  });
+
+  it('warns both flights on short final and clears the conflict after a go-around', () => {
+    const { w, ac } = flight('TWR', 'dep');
+    const arrival = flight('TWR', 'arr').ac;
+    arrival.expectedRunway = ac.expectedRunway;
+    w.local!.enter(arrival);
+    while (!arrival.onFrequency && w.time < 40) w.step();
+    issue(w, arrival, 'LAND');
+    issue(w, ac, 'LUAW');
+    wait(w, ac, 'LINED');
+    expect(status(w, ac).state).toBe('OCCUPIED');
+    for (let i = 0; i < 300 && status(w, ac).state !== 'CONFLICT'; i++) w.step();
+    expect(status(w, ac).traffic).toEqual([ac, arrival]);
+    expect(status(w, ac).state).toBe('CONFLICT');
+    wait(w, arrival, 'MISSED');
+    expect(status(w, ac).state).toBe('OCCUPIED');
+  });
+
+  it('distinguishes a departure still approaching the hold from two occupants', () => {
+    const { w, ac } = flight('TWR', 'dep');
+    ac.local!.phase = 'ENTERING';
+    ac.local!.route = [ac.pos];
+    expect(status(w, ac).state).toBe('VACANT');
+    ac.local!.route = [];
+    const other = { ...ac, id: 'other', callsign: 'DLH123', local: { ...ac.local!, phase: 'ROLLOUT' as const } };
+    w.aircraft.push(other);
+    expect(status(w, ac).state).toBe('CONFLICT');
+    expect(status(w, ac).traffic).toEqual([ac, other]);
+  });
+
+  it('detects an unauthorized entry on the parallel runway even off frequency', () => {
+    const { w, ac } = flight('GRD', 'dep');
+    const r = w.airspace.runways.get(w.arrivalRunways.find(id => id !== ac.expectedRunway)!)!;
+    const opposite = w.airspace.runways.get(r.opposite)!;
+    ac.onFrequency = false;
+    ac.local!.phase = 'TAXI';
+    ac.pos = { x: (r.thr.x + opposite.thr.x) / 2, y: (r.thr.y + opposite.thr.y) / 2 };
+    expect(status(w, ac).state).toBe('VACANT');
+    expect(runwayStatus(r, opposite, w.aircraft).state).toBe('INCURSION');
+    ac.done = 'left';
+    expect(runwayStatus(r, opposite, w.aircraft).state).toBe('VACANT');
   });
 });

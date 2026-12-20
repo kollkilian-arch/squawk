@@ -1,3 +1,4 @@
+import type { RunwayStatus } from '../../sim/runway-status';
 import { surface } from '../../sim/surface';
 import { dirVec, dist, type Vec } from '../../sim/geo';
 import type { RunwayEnd } from '../../sim/airspace';
@@ -188,5 +189,50 @@ export function drawSurfaceTarget(
   ctx.stroke(symbol);
   ctx.fillStyle = color;
   ctx.fill(symbol);
+  ctx.restore();
+}
+
+export function drawRunwayOverlay(
+  ctx: CanvasRenderingContext2D, statuses: RunwayStatus[], project: (p: Vec) => Vec, scale: number, flash: boolean,
+) {
+  for (const { runway, opposite, state } of statuses) {
+    if (state === 'VACANT') continue;
+    const a = project(runway.thr), b = project(opposite.thr);
+    const length = Math.hypot(b.x - a.x, b.y - a.y);
+    const breadth = Math.max(5, (scale * 60) / 1852) + 5;
+    const warning = state !== 'OCCUPIED';
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.rotate(Math.atan2(b.y - a.y, b.x - a.x));
+    ctx.strokeStyle = warning ? '#ff5050' : '#ffc246';
+    ctx.fillStyle = warning ? (flash ? '#ff303080' : '#ff303030') : '#ffb22430';
+    ctx.lineWidth = warning && flash ? 3 : 1.5;
+    ctx.fillRect(-2, -breadth / 2, length + 4, breadth);
+    ctx.strokeRect(-2, -breadth / 2, length + 4, breadth);
+    ctx.restore();
+  }
+}
+
+export function drawRunwayPanel(ctx: CanvasRenderingContext2D, statuses: RunwayStatus[], width: number, height: number) {
+  ctx.save();
+  ctx.font = 'bold 12px ui-monospace, Menlo, monospace';
+  ctx.textBaseline = 'middle';
+  const rows = statuses.map(({ runway, state, traffic }) => ({
+    state,
+    text: [runway.id, state.padEnd(9), ...traffic.map(ac => ac.callsign)].join('  ').trimEnd(),
+  }));
+  const w = Math.min(width - 16, Math.max(144, ...rows.map(row => ctx.measureText(row.text).width + 20)));
+  let y = height - 49 - rows.length * 22;
+  for (const { state, text } of rows) {
+    const warning = state === 'CONFLICT' || state === 'INCURSION';
+    const color = warning ? '#ff5050' : state === 'OCCUPIED' ? '#ffc246' : '#92ada7';
+    ctx.fillStyle = warning ? '#810f1a' : '#091014f5';
+    ctx.fillRect(8, y, w, 21);
+    ctx.fillStyle = color;
+    ctx.fillRect(8, y, 3, 21);
+    ctx.fillStyle = warning ? '#fff' : color;
+    ctx.fillText(text, 19, y + 11, w - 18);
+    y += 22;
+  }
   ctx.restore();
 }
