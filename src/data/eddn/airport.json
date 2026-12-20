@@ -1,0 +1,942 @@
+{
+ "_source": "AIP Germany (DFS BasicIFR), effective 26 NOV 2026: AD 2.2, 2.12 (runway), 2.13 (intersections), 2.17-2.19 (airspace, frequencies, navaids), 2.20 (regulations), AD 2 EDDN 3-1-1..3-1-6 (RNAV STARs/transitions and holdings), 4-2-1/4-2-2 (ILS 10/28), 5-7-5..5-7-10 (RNAV SIDs). Waypoint coordinates as published in the coded tables; FAFs VENUB/OSNUB computed from AD 2.12 thresholds and the published FAF-THR distances (9.8/9.1 NM). Omitted: conventional NUB 1A/1B SIDs, ERL 2C/2G (local IFR training), LOC 28Y. Simplified game data, NOT FOR NAVIGATION.",
+ "icao": "EDDN",
+ "name": "Nuremberg",
+ "arp": {
+  "lat": 49.4987,
+  "lon": 11.078008
+ },
+ "elevation": 1044,
+ "magVar": 4,
+ "transitionAltitude": 5000,
+ "_noteStations": "No Delivery or Apron frequency (AD 2.18; apron control by DFS aerodrome control): clearances and apron taxi on Nuernberg Ground. Approach and departures by Muenchen Radar 129.525. Center frequency fictional.",
+ "stations": {
+  "apron": {
+   "1": {
+    "callsign": "Nuernberg Ground",
+    "freq": "121.760"
+   }
+  },
+  "delivery": {
+   "callsign": "Nuernberg Ground",
+   "freq": "121.760"
+  },
+  "ground": {
+   "N": {
+    "callsign": "Nuernberg Ground",
+    "freq": "121.760"
+   },
+   "S": {
+    "callsign": "Nuernberg Ground",
+    "freq": "121.760"
+   }
+  },
+  "approach": {
+   "callsign": "Muenchen Radar",
+   "freq": "129.525"
+  },
+  "departure": {
+   "N": {
+    "callsign": "Muenchen Radar",
+    "freq": "129.525"
+   },
+   "S": {
+    "callsign": "Muenchen Radar",
+    "freq": "129.525"
+   }
+  },
+  "center": {
+   "callsign": "Langen Radar",
+   "freq": "133.680",
+   "_note": "ACC sector frequency is fictional (not modelled)"
+  }
+ },
+ "runways": [
+  {
+   "ids": [
+    "10",
+    "28"
+   ],
+   "ends": [
+    {
+     "lat": 49.500551,
+     "lon": 11.05917
+    },
+    {
+     "lat": 49.496925,
+     "lon": 11.096025
+    }
+   ]
+  }
+ ],
+ "runwayData": {
+  "10": {
+   "elevation": 1020,
+   "ils": {
+    "ident": "INUE",
+    "freq": "109.55",
+    "course": 95,
+    "gp": 3.0
+   },
+   "faf": {
+    "fix": "VENUB",
+    "alt": 4200
+   },
+   "tower": {
+    "callsign": "Nuernberg Tower",
+    "freq": "118.305"
+   },
+   "missed": {
+    "turnAlt": 3500,
+    "turn": "R",
+    "fix": "NUB",
+    "alt": 5000
+   }
+  },
+  "28": {
+   "elevation": 1044,
+   "ils": {
+    "ident": "INUW",
+    "freq": "109.10",
+    "course": 275,
+    "gp": 3.0
+   },
+   "faf": {
+    "fix": "OSNUB",
+    "alt": 4000
+   },
+   "tower": {
+    "callsign": "Nuernberg Tower",
+    "freq": "118.305"
+   },
+   "missed": {
+    "turnAlt": 3500,
+    "turn": "R",
+    "fix": "NUB",
+    "alt": 5000
+   }
+  }
+ },
+ "_noteMissed": "Published missed approaches turn right at DN490 (8.0 DME NUB, RWY 10) / DN440 (9.0 DME NUB, RWY 28) direct NUB, cross NUB at 5000. turnAlt 3500 approximates reaching those points.",
+ "configs": {
+  "28": {
+   "arrivals": [
+    "28"
+   ],
+   "departures": {
+    "north": "28",
+    "south": "28"
+   }
+  },
+  "10": {
+   "arrivals": [
+    "10"
+   ],
+   "departures": {
+    "north": "10",
+    "south": "10"
+   }
+  }
+ },
+ "fixes": {
+  "AGIKO": {
+   "lat": 49.592939,
+   "lon": 11.319397
+  },
+  "BABAV": {
+   "lat": 49.839286,
+   "lon": 11.111358
+  },
+  "BOLSI": {
+   "lat": 49.231822,
+   "lon": 10.758508
+  },
+  "DN105": {
+   "lat": 49.310606,
+   "lon": 11.232667
+  },
+  "DN107": {
+   "lat": 49.481389,
+   "lon": 11.252569
+  },
+  "DN109": {
+   "lat": 49.254492,
+   "lon": 10.893553
+  },
+  "DN110": {
+   "lat": 49.491392,
+   "lon": 11.152039
+  },
+  "DN113": {
+   "lat": 49.479839,
+   "lon": 11.448228
+  },
+  "DN282": {
+   "lat": 49.513703,
+   "lon": 10.924353
+  },
+  "DN283": {
+   "lat": 49.618964,
+   "lon": 10.927181
+  },
+  "DN286": {
+   "lat": 49.70185,
+   "lon": 10.929306
+  },
+  "DN287": {
+   "lat": 49.545258,
+   "lon": 10.593536
+  },
+  "DN290": {
+   "lat": 49.523383,
+   "lon": 10.824
+  },
+  "DN295": {
+   "lat": 49.513317,
+   "lon": 10.92835
+  },
+  "DN296": {
+   "lat": 49.462325,
+   "lon": 10.762561
+  },
+  "DN411": {
+   "lat": 49.731758,
+   "lon": 10.756347
+  },
+  "DN412": {
+   "lat": 49.706097,
+   "lon": 11.023067
+  },
+  "DN413": {
+   "lat": 49.687906,
+   "lon": 11.208106
+  },
+  "DN420": {
+   "lat": 49.652008,
+   "lon": 10.531058
+  },
+  "DN421": {
+   "lat": 49.642511,
+   "lon": 10.632592
+  },
+  "DN422": {
+   "lat": 49.632925,
+   "lon": 10.734056
+  },
+  "DN423": {
+   "lat": 49.623244,
+   "lon": 10.835478
+  },
+  "DN424": {
+   "lat": 49.607319,
+   "lon": 11.000228
+  },
+  "DN425": {
+   "lat": 49.589167,
+   "lon": 11.184889
+  },
+  "DN426": {
+   "lat": 49.572725,
+   "lon": 11.3494
+  },
+  "DN427": {
+   "lat": 49.562489,
+   "lon": 11.450564
+  },
+  "DN428": {
+   "lat": 49.552161,
+   "lon": 11.551683
+  },
+  "DN429": {
+   "lat": 49.541742,
+   "lon": 11.652786
+  },
+  "DN430": {
+   "lat": 49.553136,
+   "lon": 10.509272
+  },
+  "DN439": {
+   "lat": 49.443103,
+   "lon": 11.628714
+  },
+  "DN450": {
+   "lat": 49.454261,
+   "lon": 10.487578
+  },
+  "DN451": {
+   "lat": 49.444806,
+   "lon": 10.588697
+  },
+  "DN452": {
+   "lat": 49.435258,
+   "lon": 10.689747
+  },
+  "DN453": {
+   "lat": 49.425622,
+   "lon": 10.790756
+  },
+  "DN454": {
+   "lat": 49.409764,
+   "lon": 10.954836
+  },
+  "DN455": {
+   "lat": 49.391689,
+   "lon": 11.138744
+  },
+  "DN456": {
+   "lat": 49.375317,
+   "lon": 11.302589
+  },
+  "DN457": {
+   "lat": 49.365125,
+   "lon": 11.403342
+  },
+  "DN458": {
+   "lat": 49.354842,
+   "lon": 11.50405
+  },
+  "DN459": {
+   "lat": 49.344464,
+   "lon": 11.604744
+  },
+  "DN461": {
+   "lat": 49.336428,
+   "lon": 10.667731
+  },
+  "DN462": {
+   "lat": 49.310986,
+   "lon": 10.932281
+  },
+  "DN463": {
+   "lat": 49.29295,
+   "lon": 11.115817
+  },
+  "DODAS": {
+   "lat": 49.809836,
+   "lon": 10.704522,
+   "type": "iaf"
+  },
+  "EMKIR": {
+   "lat": 49.450775,
+   "lon": 10.577672
+  },
+  "ERETO": {
+   "lat": 49.931,
+   "lon": 11.408214
+  },
+  "LETKU": {
+   "lat": 49.347586,
+   "lon": 10.553564,
+   "type": "iaf"
+  },
+  "MOOCE": {
+   "lat": 49.566522,
+   "lon": 11.546572
+  },
+  "NUB": {
+   "lat": 49.502919,
+   "lon": 11.035,
+   "type": "vor"
+  },
+  "OSNUB": {
+   "lat": 49.474209,
+   "lon": 11.326908,
+   "type": "faf"
+  },
+  "PIVIR": {
+   "lat": 49.667081,
+   "lon": 11.416064,
+   "type": "iaf"
+  },
+  "RODIS": {
+   "lat": 49.474356,
+   "lon": 11.949814
+  },
+  "SUKAD": {
+   "lat": 49.550972,
+   "lon": 10.532478
+  },
+  "SULUS": {
+   "lat": 50.075192,
+   "lon": 10.728808
+  },
+  "UPALA": {
+   "lat": 49.214372,
+   "lon": 11.221436,
+   "type": "iaf"
+  },
+  "VENUB": {
+   "lat": 49.525016,
+   "lon": 10.810509,
+   "type": "faf"
+  },
+  "NOVEMBER": {
+   "lat": 49.58667,
+   "lon": 10.96,
+   "type": "vrp"
+  },
+  "OSCAR": {
+   "lat": 49.565,
+   "lon": 11.20167,
+   "type": "vrp"
+  },
+  "FOXTROT": {
+   "lat": 49.405,
+   "lon": 11.19833,
+   "type": "vrp"
+  },
+  "SIERRA": {
+   "lat": 49.41833,
+   "lon": 10.98167,
+   "type": "vrp"
+  }
+ },
+ "holds": {
+  "DODAS": {
+   "inbound": 170,
+   "turn": "L",
+   "minAlt": 5000
+  },
+  "LETKU": {
+   "inbound": 42,
+   "turn": "L",
+   "minAlt": 5000
+  },
+  "PIVIR": {
+   "inbound": 204,
+   "turn": "R",
+   "minAlt": 5000
+  },
+  "UPALA": {
+   "inbound": 315,
+   "turn": "R",
+   "minAlt": 5000
+  },
+  "NUB": {
+   "inbound": 5,
+   "turn": "L",
+   "minAlt": 5000
+  }
+ },
+ "_noteEntries": "Holding inbound courses (AD 2 EDDN 3-1-3/3-1-6, MAX 230 KT). Crossing levels at the clearance limits are game approximations: the AIP publishes no en-route STAR restriction for them.",
+ "entries": {
+  "DODAS": {
+   "inbound": 170,
+   "crossMaxFL": 80,
+   "maxIas": 230,
+   "side": "N"
+  },
+  "PIVIR": {
+   "inbound": 204,
+   "crossMaxFL": 80,
+   "maxIas": 230,
+   "side": "N"
+  },
+  "LETKU": {
+   "inbound": 42,
+   "crossMaxFL": 80,
+   "maxIas": 230,
+   "side": "S"
+  },
+  "UPALA": {
+   "inbound": 315,
+   "crossMaxFL": 80,
+   "maxIas": 230,
+   "side": "S"
+  }
+ },
+ "transitions": {
+  "DODAS28": {
+   "config": "28",
+   "entry": "DODAS",
+   "runway": "28",
+   "fixes": [
+    "DN422",
+    "DN423",
+    "DN424",
+    "DN425",
+    "DN426",
+    "DN427",
+    "DN428",
+    "DN429",
+    "DN439"
+   ],
+   "star": "DODAS1V"
+  },
+  "LETKU28": {
+   "config": "28",
+   "entry": "LETKU",
+   "runway": "28",
+   "fixes": [
+    "DN452",
+    "DN453",
+    "DN454",
+    "DN455",
+    "DN456",
+    "DN457",
+    "DN458",
+    "DN459",
+    "DN439"
+   ],
+   "star": "LETKU1V"
+  },
+  "PIVIR28": {
+   "config": "28",
+   "entry": "PIVIR",
+   "runway": "28",
+   "fixes": [
+    "DN413",
+    "DN412",
+    "DN411",
+    "DN422",
+    "DN423",
+    "DN424",
+    "DN425",
+    "DN426",
+    "DN427",
+    "DN428",
+    "DN429",
+    "DN439"
+   ],
+   "star": "PIVIR1V"
+  },
+  "UPALA28": {
+   "config": "28",
+   "entry": "UPALA",
+   "runway": "28",
+   "fixes": [
+    "DN463",
+    "DN462",
+    "DN461",
+    "DN452",
+    "DN453",
+    "DN454",
+    "DN455",
+    "DN456",
+    "DN457",
+    "DN458",
+    "DN459",
+    "DN439"
+   ],
+   "star": "UPALA1V"
+  },
+  "DODAS10": {
+   "config": "10",
+   "entry": "DODAS",
+   "runway": "10",
+   "fixes": [
+    "DN411",
+    "DN412",
+    "DN413",
+    "DN425",
+    "DN424",
+    "DN423",
+    "DN422",
+    "DN421",
+    "DN420",
+    "DN430"
+   ],
+   "star": "DODAS1T"
+  },
+  "LETKU10": {
+   "config": "10",
+   "entry": "LETKU",
+   "runway": "10",
+   "fixes": [
+    "DN461",
+    "DN462",
+    "DN463",
+    "DN455",
+    "DN454",
+    "DN453",
+    "DN452",
+    "DN451",
+    "DN450",
+    "DN430"
+   ],
+   "star": "LETKU1T"
+  },
+  "PIVIR10": {
+   "config": "10",
+   "entry": "PIVIR",
+   "runway": "10",
+   "fixes": [
+    "DN426",
+    "DN425",
+    "DN424",
+    "DN423",
+    "DN422",
+    "DN421",
+    "DN420",
+    "DN430"
+   ],
+   "star": "PIVIR1T"
+  },
+  "UPALA10": {
+   "config": "10",
+   "entry": "UPALA",
+   "runway": "10",
+   "fixes": [
+    "DN463",
+    "DN455",
+    "DN454",
+    "DN453",
+    "DN452",
+    "DN451",
+    "DN450",
+    "DN430"
+   ],
+   "star": "UPALA1T"
+  }
+ },
+ "_approx": "MVA sector below is a game approximation (MSA 3800 ft within 25 NM of the ARP), not AIP data.",
+ "mva": [
+  {
+   "alt": 4000,
+   "poly": [
+    [
+     -60,
+     -60
+    ],
+    [
+     -60,
+     60
+    ],
+    [
+     60,
+     60
+    ],
+    [
+     60,
+     -60
+    ]
+   ]
+  }
+ ],
+ "sidInitialFL": 70,
+ "sids": {
+  "BOLSI1C": {
+   "runway": "10",
+   "exit": "BOLSI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DN107"
+    },
+    {
+     "fix": "DN105",
+     "maxIas": 250
+    },
+    {
+     "fix": "BOLSI"
+    }
+   ]
+  },
+  "ERETO1C": {
+   "runway": "10",
+   "exit": "ERETO",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DN110",
+     "minAlt": 1700
+    },
+    {
+     "fix": "AGIKO",
+     "maxIas": 250
+    },
+    {
+     "fix": "ERETO"
+    }
+   ]
+  },
+  "RODIS1C": {
+   "runway": "10",
+   "exit": "RODIS",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DN107"
+    },
+    {
+     "fix": "DN113"
+    },
+    {
+     "fix": "RODIS"
+    }
+   ]
+  },
+  "SUKAD1C": {
+   "runway": "10",
+   "exit": "SUKAD",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DN107"
+    },
+    {
+     "fix": "DN105",
+     "maxIas": 250
+    },
+    {
+     "fix": "DN109"
+    },
+    {
+     "fix": "EMKIR"
+    },
+    {
+     "fix": "SUKAD"
+    }
+   ]
+  },
+  "SULUS1C": {
+   "runway": "10",
+   "exit": "SULUS",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DN110",
+     "minAlt": 1700
+    },
+    {
+     "fix": "AGIKO",
+     "maxIas": 250
+    },
+    {
+     "fix": "BABAV"
+    },
+    {
+     "fix": "SULUS"
+    }
+   ]
+  },
+  "BOLSI1G": {
+   "runway": "28",
+   "exit": "BOLSI",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DN295"
+    },
+    {
+     "fix": "DN296",
+     "maxIas": 250
+    },
+    {
+     "fix": "BOLSI"
+    }
+   ]
+  },
+  "ERETO1G": {
+   "runway": "28",
+   "exit": "ERETO",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DN282"
+    },
+    {
+     "fix": "DN283",
+     "maxIas": 250
+    },
+    {
+     "fix": "DN286"
+    },
+    {
+     "fix": "BABAV"
+    },
+    {
+     "fix": "ERETO"
+    }
+   ]
+  },
+  "RODIS1G": {
+   "runway": "28",
+   "exit": "RODIS",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DN282"
+    },
+    {
+     "fix": "DN283",
+     "maxIas": 250
+    },
+    {
+     "fix": "DN286"
+    },
+    {
+     "fix": "DN413"
+    },
+    {
+     "fix": "MOOCE"
+    },
+    {
+     "fix": "RODIS"
+    }
+   ]
+  },
+  "SUKAD1G": {
+   "runway": "28",
+   "exit": "SUKAD",
+   "sector": "S",
+   "legs": [
+    {
+     "fix": "DN282"
+    },
+    {
+     "fix": "DN290"
+    },
+    {
+     "fix": "DN287"
+    },
+    {
+     "fix": "SUKAD"
+    }
+   ]
+  },
+  "SULUS1G": {
+   "runway": "28",
+   "exit": "SULUS",
+   "sector": "N",
+   "legs": [
+    {
+     "fix": "DN282"
+    },
+    {
+     "fix": "DN283",
+     "maxIas": 250
+    },
+    {
+     "fix": "DN286"
+    },
+    {
+     "fix": "SULUS"
+    }
+   ]
+  }
+ },
+ "vfr": {
+  "_source": "AIP VFR Germany (BasicVFR, effective 10 DEC 2026), EDDN Visual Operation Chart (EDDN Nuernberg 3): reporting points as published; route points from the chart grid (about 0.1 NM). All flights in the CTR max 3000 ft MSL (EDDN Nuernberg 2).",
+  "maxAlt": 3000,
+  "patternAlt": 2000,
+  "routes": {
+   "NOVEMBER": [
+    [
+     49.58667,
+     10.96
+    ],
+    [
+     49.52417,
+     11.0415
+    ]
+   ],
+   "OSCAR": [
+    [
+     49.565,
+     11.20167
+    ],
+    [
+     49.51817,
+     11.09833
+    ]
+   ],
+   "FOXTROT": [
+    [
+     49.405,
+     11.19833
+    ],
+    [
+     49.47383,
+     11.11217
+    ]
+   ],
+   "SIERRA": [
+    [
+     49.41833,
+     10.98167
+    ],
+    [
+     49.4495,
+     10.98333
+    ],
+    [
+     49.46783,
+     11.00167
+    ],
+    [
+     49.47667,
+     11.0575
+    ]
+   ]
+  }
+ },
+ "airspaces": [
+  {
+   "name": "NUERNBERG CTR",
+   "kind": "CTR",
+   "cls": "D",
+   "lower": "GND",
+   "upper": "3500",
+   "poly": [
+    [
+     49.57467,
+     10.8195
+    ],
+    [
+     49.5595,
+     10.99233
+    ],
+    [
+     49.56867,
+     11.014
+    ],
+    [
+     49.58367,
+     11.07217
+    ],
+    [
+     49.57867,
+     11.12783
+    ],
+    [
+     49.56067,
+     11.17417
+    ],
+    [
+     49.53917,
+     11.19233
+    ],
+    [
+     49.52117,
+     11.36833
+    ],
+    [
+     49.4235,
+     11.34667
+    ],
+    [
+     49.4395,
+     11.17067
+    ],
+    [
+     49.41617,
+     11.0955
+    ],
+    [
+     49.4315,
+     11.02917
+    ],
+    [
+     49.45983,
+     10.965
+    ],
+    [
+     49.476,
+     10.79783
+    ]
+   ]
+  }
+ ],
+ "_sourceCtr": "CTR outline traced from the EDDN Visual Operation Chart (about 0.2 NM), display only."
+}

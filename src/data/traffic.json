@@ -343,5 +343,7 @@
     "LEBL": "ALG",
     "LIRF": "TULSI",
     "LIMC": "MERSI"
-  }
+  },
+  "_noteNorth": "Exits flown off the north runway (AIP: RWY 26R is to be used especially for departures to N and NE).",
+  "northExits": ["GIVMI", "EVIVA", "INPUD", "ANKER", "AKINI"]
 }

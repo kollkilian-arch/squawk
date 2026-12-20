@@ -20,7 +20,7 @@ export interface RunwayEnd {
   missed: { turnAlt: number; turn: 'L' | 'R'; fix: string; alt: number };
 }
 
-export type FixType = 'wpt' | 'iaf' | 'faf' | 'vor' | 'ndb' | 'dme';
+export type FixType = 'wpt' | 'iaf' | 'faf' | 'vor' | 'ndb' | 'dme' | 'vrp';
 
 export interface Fix {
   name: string;
@@ -105,6 +105,7 @@ export function starLabel(as: Airspace, transition: string): string {
 
 /** Procedure an aircraft is cleared on, as shown on strips and labels: its SID, or the STAR of its transition. */
 export function procLabel(as: Airspace, ac: Aircraft): string {
+  if (ac.vfr) return 'VFR ' + (ac.vfr.vrp || 'CIRCUITS');
   if (ac.kind === 'dep') return ac.sid ? sidLabel(ac.sid) : '';
   return starLabel(as, ac.star);
 }
@@ -135,6 +136,8 @@ export interface Airspace {
   sidInitialFL: number;
   airspaces: AirspaceVolume[];
   mva: { alt: number; poly: Vec[] }[];
+  /** VFR: circuit altitude, CTR ceiling for VFR flights, and the routes from each reporting point to the field. */
+  vfr?: { patternAlt: number; maxAlt: number; routes: Map<string, Vec[]> };
 }
 
 interface RunwayDataJson {
@@ -164,6 +167,7 @@ interface AirportJson {
   sidInitialFL: number;
   airspaces?: (Omit<AirspaceVolume, 'poly' | 'label'> & { poly: [number, number][]; label?: [number, number] })[];
   mva: { alt: number; poly: [number, number][] }[];
+  vfr?: { patternAlt: number; maxAlt: number; routes: Record<string, [number, number][]> };
 }
 
 export function loadAirspace(json: unknown): Airspace {
@@ -235,6 +239,11 @@ export function loadAirspace(json: unknown): Airspace {
       label: a.label ? proj({ lat: a.label[0], lon: a.label[1] }) : undefined,
     })),
     mva: j.mva.map((m) => ({ alt: m.alt, poly: m.poly.map(toVec) })),
+    vfr: j.vfr && {
+      patternAlt: j.vfr.patternAlt,
+      maxAlt: j.vfr.maxAlt,
+      routes: new Map(Object.entries(j.vfr.routes).map(([vrp, pts]) => [vrp, pts.map(([lat, lon]) => proj({ lat, lon }))])),
+    },
   };
 }
 

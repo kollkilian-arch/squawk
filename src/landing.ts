@@ -1,19 +1,35 @@
 import './landing.css';
 import { positions, type Position } from './sim/controllers';
-import { DEFAULTS, RATES, defaultVoice, settingsQuery, type Settings } from './game/settings';
+import { DEFAULTS, RATES, VFR_RATES, defaultVoice, settingsQuery, type Settings } from './game/settings';
 import { loadLiveWeather, runwayConfigFor, type LiveWeather } from './game/weather';
 import { ceiling, lowVisibility } from './sim/metar';
 import { World } from './sim/world';
+import { hasApron } from './sim/aerodrome';
+import { AIRPORTS, CONFIGS, ICAO, RUNWAY_NAMES, type Icao } from './data/airport';
 import { RadarScope } from './ui/radar/scope';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 // ---------------------------------------------------------------- setup form
 
+const airport = $<HTMLSelectElement>('opt-apt');
+for (const [id, name] of Object.entries(AIRPORTS)) airport.add(new Option(`${id} · ${name}`, id, false, id === ICAO));
+// The airport's data is chosen at module load, so switching it reloads the page.
+airport.addEventListener('change', () => (location.search = airport.value === 'EDDM' ? '' : `?apt=${airport.value}`));
+const rwySelect = $<HTMLSelectElement>('opt-rwy');
+CONFIGS.forEach((c, i) => rwySelect.add(new Option(`${RUNWAY_NAMES[c]} (${i ? 'easterly' : 'westerly'})`, c)));
+const airportName = AIRPORTS[ICAO as Icao];
+$('wx-title').textContent = `${airportName} METAR`;
+$('wx-raw').textContent = `Loading the latest ${airportName} METAR`;
+$('hero-name').textContent = `${airportName} Airport.`;
+
 for (const key of ['arr', 'dep'] as const) {
   const sel = $<HTMLSelectElement>(`opt-${key}`);
   for (const r of RATES[key]) sel.add(new Option(r.label, String(r.value), false, r.value === DEFAULTS[key]));
 }
+const vfrSelect = $<HTMLSelectElement>('opt-vfr');
+for (const r of VFR_RATES) vfrSelect.add(new Option(r.label, String(r.value), false, r.value === DEFAULTS.vfr));
+$('vfr-rate').hidden = !DEFAULTS.vfr;
 
 $<HTMLSelectElement>('opt-voice').value = defaultVoice();
 // Neural voices contact third parties; say so as soon as they are chosen.
@@ -61,11 +77,11 @@ function updateMode() {
     $('mode-note').textContent = 'Work all six stations. Follow each flight across frequencies, from stand to Center or approach to gate.';
   } else if (mode === 'staffed') {
     $('mode-note').textContent = 'Choose one or more stations. AI controllers handle the rest and pass flights to you.';
-    for (const id of positions) station.add(new Option(names[id], 'AI-' + id, false, previous === id));
+    for (const id of positions) if (hasApron || id !== 'APR') station.add(new Option(names[id], 'AI-' + id, false, previous === id));
   } else {
     $('mode-note').textContent = 'Practise one position in isolation. Flights leave your workload after handoff.';
     for (const id of ['DEL', 'APR', 'GRD', 'TWR', 'APP/DEP'] as const)
-      station.add(new Option(names[id], id === 'APP/DEP' ? '' : id, false, previous === id));
+      if (hasApron || id !== 'APR') station.add(new Option(names[id], id === 'APP/DEP' ? '' : id, false, previous === id));
   }
   updateTraffic();
 }
@@ -100,6 +116,7 @@ $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
       : { station: (station.value || undefined) as Settings['station'] }),
     arr: arrivals.disabled ? 0 : Number(arrivals.value),
     dep: Number($<HTMLSelectElement>('opt-dep').value),
+    vfr: DEFAULTS.vfr ? Number(vfrSelect.value) : 0,
     living: operations.value === '1',
     startMinute: $('start-time').hidden ? undefined : Number($<HTMLSelectElement>('opt-start').value),
     rwy: $<HTMLSelectElement>('opt-rwy').value as Settings['rwy'],
@@ -108,7 +125,7 @@ $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
     stt: $<HTMLSelectElement>('opt-stt').value as Settings['stt'],
     seed: /^\d+$/.test(seed) ? Number(seed) : null,
   };
-  if (s.arr === 0 && s.dep === 0) {
+  if (s.arr === 0 && s.dep === 0 && s.vfr === 0) {
     arrivals.setCustomValidity('Choose some arrivals or departures to start.');
     arrivals.reportValidity();
     arrivals.setCustomValidity('');
@@ -154,14 +171,14 @@ function showWeather(lw: LiveWeather | null) {
   if (c !== null) row('Ceiling', `${c} ft`);
   if (m.qnh !== null) row('QNH', `${m.qnh} hPa`);
   const cfg = runwayConfigFor(m);
-  row('Runways', `${cfg === '26' ? '26L and 26R' : '08L and 08R'} in use${lowVisibility(m) ? ', low visibility' : ''}`);
+  row('Runways', `${RUNWAY_NAMES[cfg]} in use${lowVisibility(m) ? ', low visibility' : ''}`);
 }
 
 // ---------------------------------------------------------------- demo radar behind the hero
 
 function startDemo(lw: LiveWeather | null) {
   const canvas = $<HTMLCanvasElement>('demo');
-  const config = lw ? runwayConfigFor(lw.metar) : '26';
+  const config = lw ? runwayConfigFor(lw.metar) : CONFIGS[0];
   const world = new World({ seed: 42, config, meanInterval: 320, depInterval: 460, metar: lw?.metar ?? null });
   // Warm up so the picture is busy from the first frame; everything is left on its published procedure.
   for (let i = 0; i < 700; i++) world.step(1);

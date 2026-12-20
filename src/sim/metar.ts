@@ -118,12 +118,12 @@ export function headwind(windDir: number, windSpeed: number, runwayCourse: numbe
 }
 
 /**
- * Runway configuration for the wind: the direction with a headwind, keeping 26 (westerly
- * operations) when the wind is light or variable and the 26 tailwind stays within 3 kt.
+ * Runway configuration for the wind: the direction with a headwind, keeping the preferred (westerly)
+ * one when the wind is light or variable and its tailwind stays within 3 kt.
  */
-export function configForWind(wind: MetarWind | null, course26: number): '26' | '08' {
-  if (!wind || wind.dir === null || wind.speed < 4) return '26';
-  return headwind(wind.dir, wind.gust ?? wind.speed, course26) >= -3 ? '26' : '08';
+export function configForWind(wind: MetarWind | null, preferredCourse: number, [preferred, other] = ['26', '08']): string {
+  if (!wind || wind.dir === null || wind.speed < 4) return preferred;
+  return headwind(wind.dir, wind.gust ?? wind.speed, preferredCourse) >= -3 ? preferred : other;
 }
 
 /** Low-visibility conditions (visibility below 1500 m or ceiling below 300 ft): shown in the HUD. */

@@ -60,7 +60,7 @@ describe('METAR decoding', () => {
 
 describe('session settings in the URL', () => {
   it('round-trips and falls back to defaults', () => {
-    const s = { arr: 75, dep: 0, rwy: '08' as const, wx: 'random' as const, seed: 42, voice: 'browser' as const, stt: 'local' as const };
+    const s = { arr: 75, dep: 0, vfr: 0, rwy: '08' as const, wx: 'random' as const, seed: 42, voice: 'browser' as const, stt: 'local' as const };
     expect(readSettings(`?${settingsQuery(s)}`)).toEqual(s);
     expect(readSettings('')).toEqual({ ...DEFAULTS, voice: 'browser' });
     expect(readSettings('?voice=off').voice).toBe('off');

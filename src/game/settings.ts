@@ -1,3 +1,4 @@
+import { CONFIGS, ICAO } from '../data/airport';
 import { positions, type Position } from '../sim/controllers';
 /** Session settings, carried from the landing page to the game in the URL (shareable, e.g. play.html?seed=42). */
 export interface Settings {
@@ -9,7 +10,10 @@ export interface Settings {
   arr: number;
   /** Mean seconds between departures (0 = none). */
   dep: number;
-  rwy: 'auto' | '26' | '08';
+  /** Mean seconds between VFR flights (0 = none); only at airports with VFR routes. */
+  vfr: number;
+  /** 'auto' or one of the airport's runway configurations. */
+  rwy: string;
   wx: 'live' | 'random';
   seed: number | null;
   /** Pilot voices: Kokoro neural (downloaded once), the browser's own, or none. */
@@ -26,9 +30,32 @@ export function defaultVoice(): Settings['voice'] {
   return 'browser';
 }
 
-export const DEFAULTS: Omit<Settings, 'voice'> = { arr: 110, dep: 100, rwy: 'auto', wx: 'live', seed: null, stt: 'browser' };
+// Nuremberg has one runway and one apron lane: 3-hour AI runs stay clean at 240 s each way and jam at 180 s.
+const nuremberg = ICAO === 'EDDN';
+export const DEFAULTS: Omit<Settings, 'voice'> = { arr: nuremberg ? 300 : 110, dep: nuremberg ? 300 : 100, vfr: nuremberg ? 900 : 0, rwy: 'auto', wx: 'live', seed: null, stt: 'browser' };
 
-export const RATES = {
+/** VFR traffic needs the airport's reporting points (Nuremberg only). */
+export const VFR_RATES = [
+  { value: 0, label: 'None' },
+  { value: 1200, label: 'Light, about 3 per hour' },
+  { value: 900, label: 'Medium, about 4 per hour' },
+  { value: 600, label: 'Busy, about 6 per hour' },
+];
+
+export const RATES = nuremberg ? {
+  arr: [
+    { value: 0, label: 'None' },
+    { value: 480, label: 'Light, about 8 per hour' },
+    { value: 300, label: 'Medium, about 12 per hour' },
+    { value: 240, label: 'Busy, about 15 per hour' },
+  ],
+  dep: [
+    { value: 0, label: 'None' },
+    { value: 480, label: 'Light, about 8 per hour' },
+    { value: 300, label: 'Medium, about 12 per hour' },
+    { value: 240, label: 'Busy, about 15 per hour' },
+  ],
+} : {
   arr: [
     { value: 0, label: 'None' },
     { value: 160, label: 'Light, about 22 per hour' },
@@ -69,18 +96,20 @@ export function readSettings(search: string): Settings {
     ...(q.get('living') === '1' ? { living: true } : {}),
     arr: num('arr', DEFAULTS.arr),
     dep: num('dep', DEFAULTS.dep),
-    rwy: rwy === '26' || rwy === '08' ? rwy : 'auto',
+    vfr: nuremberg ? num('vfr', DEFAULTS.vfr) : 0,
+    rwy: rwy && CONFIGS.includes(rwy) ? rwy : 'auto',
     wx: q.get('wx') === 'random' ? 'random' : 'live',
     seed: seed && /^\d+$/.test(seed) ? Number(seed) : null,
   };
 }
 
 export function settingsQuery(s: Settings): string {
-  const q = new URLSearchParams({ arr: String(s.arr), dep: String(s.dep), rwy: s.rwy, wx: s.wx, voice: s.voice, stt: s.stt });
+  const q = new URLSearchParams({ arr: String(s.arr), dep: String(s.dep), vfr: String(s.vfr), rwy: s.rwy, wx: s.wx, voice: s.voice, stt: s.stt });
   if (s.living && s.wx === 'random' && s.startMinute !== undefined) q.set('start', String(s.startMinute));
   if (s.living) q.set('living', '1');
   if (s.position) q.set('position', s.position);
   else if (s.station) q.set('station', s.station);
   if (s.seed !== null) q.set('seed', String(s.seed));
+  if (ICAO !== 'EDDM') q.set('apt', ICAO);
   return q.toString();
 }

@@ -1,7 +1,6 @@
 import { intersections, profile } from './parking';
 import type { AircraftType } from './types';
-import airport from '../data/eddm/airport.json';
-import data from '../data/eddm/surface.json';
+import { airportData as airport, ICAO, surfaceData as data } from '../data/airport';
 import { dirVec, dist, makeProjection, type Vec } from './geo';
 import type { RunwayEnd } from './airspace';
 
@@ -31,6 +30,8 @@ interface Edge {
   label: string;
 }
 function spanLimit(name: string, colour: string | undefined, p: Vec) {
+  // shortcut: Nuremberg has no published wingspan limits per taxiway; add them here when its stands need them.
+  if (ICAO !== 'EDDM') return 80;
   // D6 east of the satellite serves apron 5. E3 north of stand 313 has the lower limit.
   if (name === 'N2') return 52;
   if (name === 'K1') return 30.5;
@@ -65,7 +66,7 @@ export const apronEntries = new Map([...entries].map(([id, name]) => [points[id]
 // Search outwards from the selected runway connector. For departures the
 // aircraft travels in reverse search order, including on the parallel taxiways.
 export function permittedEntries(r: RunwayEnd, span: number, departure: boolean, business: boolean) {
-  const east = r.id.startsWith('08');
+  const east = r.course < 180;
   const odd = departure === east;
   const north = r.id === '08L' || r.id === '26R';
   const allowed = new Set(north ? [odd || span > 52 ? 'N1' : 'N2', odd ? 'N3' : 'N4'] : odd ? ['S5', 'S7'] : ['S6', 'S8']);
@@ -86,7 +87,7 @@ export function runwayAccess(r:RunwayEnd,name:string){
 }
 
 function routesTo(root: number, r: RunwayEnd, span: number, departure: boolean, business: boolean) {
-  const east=r.id.startsWith('08');
+  const east=r.course<180;
   const allowed=permittedEntries(r,span,departure,business);
   const connectorName = graph[root][0].name;
   const next: (Edge | undefined)[] = [];
@@ -163,8 +164,9 @@ export interface Stand {
 function buildLayout(r: RunwayEnd, type: AircraftType) {
   const [entryName, exitName] = intersections(r.id, type);
   const { span, category } = profile(type);
-  const entry = connector(entryName, r, span, true, category === 'light'),
-    exit = connector(exitName, r, span, false, category === 'light');
+  const small = category === 'light' || category === 'ga';
+  const entry = connector(entryName, r, span, true, small),
+    exit = connector(exitName, r, span, false, small);
   const stands: Stand[] = [];
   for (const { name, nodes } of data.parking) {
     if (!name) continue;

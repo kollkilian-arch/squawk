@@ -5,6 +5,7 @@ import { sidSpeedLimit } from './pilot';
 import { angleDiff, bearing, dist } from './geo';
 import { RELEASE_CUTOFF_NM } from './runway-status';
 import { wakeMinimum } from './separation';
+import { BASE_NM } from './vfr';
 import type { Aircraft, Recat } from './types';
 import type { World } from './world';
 
@@ -119,7 +120,10 @@ export class Controllers {
       if (last && w.time - last.time < Math.max(90, wakeMinimum(last.recat, ac.type.recat) * 24)) return;
       // Leave room for line-up and the roll before a landing aircraft reaches the threshold.
       if (w.aircraft.some((b) => b.approach?.runway === r.id && b.approach.locEstablished && runwayFrame(r, b.pos).along < RELEASE_CUTOFF_NM)) return;
-      if (!this.clearClimb(ac, true)) {
+      // Nor in front of a VFR flight cleared to land or turning final.
+      if (w.aircraft.some((b) => b.vfr && b.expectedRunway === r.id && (['FINAL', 'LANDING'].includes(b.local?.phase ?? '') || b.local?.landing))) return;
+      // VFR departures are not separated from IFR traffic: no climb check.
+      if (!ac.vfr && !this.clearClimb(ac, true)) {
         this.plans.get(ac)!.next = w.time + 10;
         return;
       }
@@ -137,7 +141,30 @@ export class Controllers {
         )
       )
         return 'GA';
-      return 'LAND';
+      return ac.vfr?.circuits ? 'TGO' : 'LAND';
+    }
+    if (phase === 'DOWNWIND' && ac.vfr) {
+      const r = w.airspace.runways.get(ac.expectedRunway)!;
+      // Seconds until this flight has landed and vacated (or lifted off again), flying base and final at about 75 kt.
+      const p = runwayFrame(r, ac.pos);
+      const miles = Math.max(0, BASE_NM - p.along) + Math.abs(p.xte) + Math.max(p.along, BASE_NM);
+      const needed = (miles / 75) * 3600 + (ac.vfr.circuits ? 20 : 60);
+      // A departure ready at the holding point goes first, unless the circuit has already extended for 6 minutes
+      // and the departure queue is short (at three or more the circuit keeps waiting).
+      const queue = w.aircraft.filter((b) => b.kind === 'dep' && b.expectedRunway === r.id && b.local?.owner === 'TWR' && ['SHORT', 'QUEUED', 'TAXI'].includes(b.local.phase)).length;
+      const patient = queue >= 3 || w.time - (ac.local!.downwindAt ?? w.time) < 360;
+      const busy = w.aircraft.some((b) => {
+        if (b === ac || b.done || b.expectedRunway !== r.id) return false;
+        const phase = b.local?.phase ?? '';
+        if (['ENTERING', 'LINED', 'ROLL', 'ROLLOUT'].includes(phase) || (patient && phase === 'SHORT')) return true;
+        if (b.vfr) return ['FINAL', 'LANDING'].includes(phase) || !!b.local?.landing;
+        // IFR arrivals on the ILS or turned onto base: keep their time to the threshold clear, plus 30 s.
+        if (b.kind !== 'arr' || !(b.approach || this.plans.get(b)?.base)) return false;
+        const q = runwayFrame(r, b.pos);
+        return q.along > -0.5 && ((Math.max(0, q.along) + Math.abs(q.xte)) / Math.max(b.gs, 120)) * 3600 < needed + 30;
+      });
+      if (busy) return;
+      return ac.vfr.circuits ? 'TGO' : 'LAND';
     }
     // HOLD and GA are discretionary, never routine taxi or landing instructions.
     return localActions(ac).find(([key]) => key !== 'HOLD' && key !== 'GA')?.[0];
@@ -278,6 +305,16 @@ export class Controllers {
     return RELEASE_CUTOFF_NM + 6 + Math.min(waiting - 1, 2) * 3;
   }
 
+  /** Lateral offset that still counts as downwind: 7 NM, or wider where the published downwind lies further out (EDDN ~7.5 NM). */
+  private downwindWidth(runway: string) {
+    const as = this.w.airspace;
+    const r = as.runways.get(runway)!;
+    let width = 7;
+    for (const t of as.transitions.values())
+      if (t.runway === runway) width = Math.max(width, Math.abs(runwayFrame(r, as.fixes.get(t.fixes.at(-5)!)!).xte) + 1.5);
+    return width;
+  }
+
   private approach(ac: Aircraft, plan: Plan) {
     const w = this.w;
     const r = w.airspace.runways.get(ac.expectedRunway)!;
@@ -315,7 +352,10 @@ export class Controllers {
       plan.downwind = undefined;
     }
     const outbound = Math.abs(angleDiff(ac.track, r.course + 180)) < 35;
-    const downwind = Math.abs(xte) < 7 && outbound;
+    const downwind = Math.abs(xte) < this.downwindWidth(r.id) && outbound;
+    // A published transition can itself turn onto base at the end of its downwind (EDDN DN430/DN439).
+    const onBase = !downwind && ac.alt < 5300 && along > 6 && Math.abs(angleDiff(ac.track, r.course - Math.sign(xte) * 90)) < 35;
+    if (!plan.base && !ac.approach && onBase) plan.base = w.time;
     if (!plan.base && !ac.approach) {
       if (!downwind) {
         if (ac.lateral.kind === 'route' && ac.lateral.index > 0 && ac.clearedAlt > 8500) {
@@ -338,7 +378,9 @@ export class Controllers {
       const speed = Math.max(180, ac.type.minLow);
       // Stagger the two base turns vertically until established on parallel localizers.
       const north = sector(r) === 'N';
-      if (!north && ac.clearedAlt > 4200) return 'A40 S' + speed;
+      // Never above the FAF altitude, or the glideslope is intercepted from above (EDDN 4200/4000 ft).
+      const intercept = Math.min(north ? 5000 : 4000, r.faf.alt);
+      if (ac.clearedAlt > intercept + 200) return 'A' + intercept / 100 + ' S' + speed;
       if (north && ac.assignedSpeed !== speed) return 'S' + speed;
       if (along < (north ? 14 : 16)) return;
       // Extend the downwind until preceding traffic has opened a usable final gap.

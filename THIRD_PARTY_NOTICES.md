@@ -37,6 +37,13 @@ extracts airport features, indexes shared geographic coordinates and orients par
 The data is a community mapping snapshot, for simulation only. The Terminal 1 north wing (stands and taxi lines,
 [surface-overlay.json](src/data/eddm/surface-overlay.json)) was added from AIP Germany AD 2 EDDM 2-9 (DFS), see above.
 
+## OpenStreetMap (Nuremberg airport surface)
+
+[src/data/eddn/surface.json](src/data/eddn/surface.json) contains information from
+[OpenStreetMap](https://www.openstreetmap.org/copyright) © OpenStreetMap contributors, available under the
+[Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/), and is provided under the same license.
+It was extracted by [import-eddn-surface.mjs](scripts/import-eddn-surface.mjs). Community mapping snapshot, for simulation only.
+
 ## Vosk (local speech recognition)
 
 Local speech recognition uses [vosk-browser](https://github.com/ccoreilly/vosk-browser) and the

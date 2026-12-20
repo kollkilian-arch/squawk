@@ -25,7 +25,8 @@ import { checkSafety } from './separation';
 import { TrafficGenerator } from './traffic';
 import type { Aircraft } from './types';
 import { Wind } from './wind';
-import airportJson from '../data/eddm/airport.json';
+import { VfrTraffic } from './vfr';
+import { airportData, CONFIGS } from '../data/airport';
 
 export type Speaker = 'ATC' | 'PILOT' | 'SYS';
 
@@ -95,6 +96,8 @@ export interface WorldOptions {
   startUtc?: number; // seconds since midnight
   /** Live weather: surface wind and QNH come from this METAR (overrides wind/qnh). */
   metar?: Metar | null;
+  /** Mean seconds between VFR flights (0 = none). Only where the airport publishes VFR routes, and only with Tower open. */
+  vfrInterval?: number;
 }
 
 interface RadioItem {
@@ -142,6 +145,7 @@ export class World implements PilotContext {
   readonly controllers?: Controllers;
   readonly local?: Aerodrome;
   readonly traffic: TrafficGenerator;
+  readonly vfr?: VfrTraffic;
   spawnEnabled: boolean;
 
   private tasks: { at: number; fn: () => void }[] = [];
@@ -170,15 +174,15 @@ export class World implements PilotContext {
       opts = { ...opts, station: 'ALL' };
     }
     this.rng = new Rng(opts.seed ?? 1);
-    this.airspace = loadAirspace(airportJson);
-    this.config = opts.config ?? '26';
+    this.airspace = loadAirspace(airportData);
+    this.config = opts.config ?? CONFIGS[0];
     this.metar = opts.metar ?? null;
     const mw = this.metar?.wind;
     this.qnh = this.metar?.qnh ?? opts.qnh ?? this.rng.int(1003, 1023);
-    // Wind from the METAR, else consistent with the runway configuration (westerly for 26, easterly for 08).
+    // Wind from the METAR, else consistent with the runway configuration (westerly or easterly).
     const w = mw
       ? { dir: mw.dir ?? this.rng.int(0, 35) * 10, speed: mw.speed }
-      : (opts.wind ?? { dir: (this.config === '08' ? this.rng.int(6, 11) : this.rng.int(24, 29)) * 10, speed: this.rng.int(5, 15) });
+      : (opts.wind ?? { dir: (this.config !== CONFIGS[0] ? this.rng.int(6, 11) : this.rng.int(24, 29)) * 10, speed: this.rng.int(5, 15) });
     this.wind = new Wind(w.dir, w.speed);
     this.atis = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[this.rng.int(0, 25)];
     const mt = this.metar?.time;
@@ -192,6 +196,8 @@ export class World implements PilotContext {
     if (opts.station) {
       this.local = new Aerodrome(this, opts.station);
       this.traffic.nextDeparture = 8;
+      if ((opts.station === 'TWR' || opts.station === 'ALL') && opts.vfrInterval)
+        this.vfr = new VfrTraffic(new Rng(seed ^ 0x5f0e), this.airspace, this.departureRunways[0], opts.vfrInterval);
     }
     this.spawnEnabled = opts.spawn ?? true;
   }
@@ -242,6 +248,8 @@ export class World implements PilotContext {
       if (ac) this.local ? this.local.enter(ac) : this.addAircraft(ac);
       const dep = this.traffic.maybeSpawnDeparture(this.time, this.aircraft, this.qnh);
       if (dep) this.local ? this.local.enter(dep) : this.addAircraft(dep);
+      const vfr = this.vfr?.maybeSpawn(this.time, this.aircraft);
+      if (vfr) this.local!.enter(vfr);
     }
 
     for (const ac of this.aircraft) {
@@ -393,7 +401,8 @@ export class World implements PilotContext {
   }
 
   private safety() {
-    const res = checkSafety(this.aircraft.filter(airborne), this.airspace);
+    // Class D: VFR flights are not separated from IFR or from each other (traffic information only).
+    const res = checkSafety(this.aircraft.filter((a) => airborne(a) && !a.vfr), this.airspace);
     const key = (a: Aircraft, b: Aircraft) => [a.id, b.id].sort().join('|');
 
     const los = new Set<string>();

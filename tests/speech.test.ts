@@ -28,6 +28,13 @@ it.each([
   ['Lufthansa 123, cleared as filed', 'DLH123 CLR'],
 ])('translates %s', (text, cmd) => expect(spokenCommand(text, [a, b], a.id)).toBe(cmd));
 
+const ga = makeAircraft({ callsign: 'DEABC', tele: 'Delta', flightId: 'EABC', expectedRunway: '28' });
+it.each([
+  ['Delta Echo Alpha Bravo Charlie, runway two eight, cleared touch and go', 'DEABC TGO'],
+  ['Delta Echo Alpha Bravo Charlie, runway two eight, cleared to land', 'DEABC LAND'],
+  ['Delta Echo Alpha Bravo Charlie, squawk seven thousand, frequency change approved', 'DEABC FCA'],
+])('translates %s for a single runway and a GA registration', (text, cmd) => expect(spokenCommand(text, [a, ga], a.id)).toBe(cmd));
+
 it('rejects unknown callsigns, runway mismatches and partial instructions', () => {
   for (const text of [
     'Lufthansa 124 cleared to land',
