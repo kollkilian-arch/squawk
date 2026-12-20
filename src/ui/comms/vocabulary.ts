@@ -24,7 +24,7 @@ const BASE = `
   issue clearance cleared as filed approved approve i f r q n h l s
   pushback push back facing north east south west line
   taxi taxiway to the entry stand holding point via hold short of position continue resume runway left right
-  line up and wait for takeoff take off land go around
+  line up and wait for immediate takeoff take off land go around
   initial climb descend maintain flight level altitude feet squawk
   turn fly heading degrees knots speed reduce increase own normal then direct proceed at as published approach
   when airborne vacated after vacating

@@ -9,6 +9,8 @@ const b = makeAircraft({ callsign: 'BAW4AB', tele: 'Speedbird', flightId: '4AB' 
 it.each([
   ['Lufthansa one two three, contact Munich Ground', 'DLH123 GRD'],
   ['Speedbird four alpha bravo, cleared for takeoff', 'BAW4AB TO'],
+  ['Runway two six right, cleared four immediate take off', 'DLH123 ITO'],
+  ['Lufthansa one two three, immediate departure', 'DLH123 ITO'],
   ['Runway two six right, cleared to land', 'DLH123 LAND'],
   ['turn left heading zero niner zero', 'DLH123 L090'],
   ['descend to five thousand feet', 'DLH123 A5000'],

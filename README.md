@@ -46,6 +46,7 @@ Select an aircraft or include its callsign. Leave the command line empty, hold *
 | “Pushback approved” | `PUSH` |
 | “Taxi to entry” or “Continue taxi” | `ENTRY` or `TAXI` |
 | “Runway two six right, cleared for takeoff” | `TO` after a runway check |
+| “Runway two six right, cleared for immediate takeoff” | `ITO` or `IMMEDIATE` |
 | “Turn left heading two seven zero” | `L270` |
 | “Climb flight level one five zero” | `FL150` |
 | “Cleared ILS approach runway zero eight left” | `ILS08L` |
@@ -75,11 +76,13 @@ Select a position on the start page or use `?station=DEL`, `?station=APR`, `?sta
 | Delivery | `CLR` issues the filed destination, SID, runway, initial level and squawk. Transfer with `GRD`. | Departures only |
 | Apron | `PUSH`, then `ENTRY`, then transfer to `GRD`. | `TAXI` from the entry to the stand. |
 | Ground | `PUSH`, then `TAXI` when ready, then `TWR` at the holding point. | `TAXI` to the assigned stand. Use `HOLD` and `TAXI` to stop and resume either flow. |
-| Tower | Optional `LUAW` to line up, `TO` for takeoff, then `DEP` once airborne. | `LAND` before 1 NM final, then `GRD` after vacating. Use `GA` for a go-around and `APP` to transfer it. |
+| Tower | Optional `LUAW` to line up, `TO` for takeoff or `ITO` for immediate departure, then `DEP` once airborne. | `LAND` before 1 NM final, then `GRD` after vacating. Use `GA` for a go-around and `APP` to transfer it. |
 
 Surface and Tower use an ASDE-X-inspired airport map. Green aircraft show controlled ground traffic and cyan arrows show controlled airborne traffic. Larger symbols indicate heavy or super aircraft. Calling aircraft stay yellow and alerts take priority. Local flight labels include aircraft type and ground speed in knots. Drag a label to reposition it or Alt-click to rotate it around the aircraft.
 
 The lower-left runway panel updates every local sweep, even when the runway is off screen. Amber **OCCUPIED** covers a departure past the holding point through liftoff, or an arrival from touchdown until vacated. A flashing red runway and red callsigns indicate **INCURSION** for an unauthorized aircraft on the pavement, or **CONFLICT** for multiple occupants or an arrival within 2 NM on final to an occupied runway. The warnings are advisory. Standalone Ground practice only simulates the taxi portion of each flight. Use a staffed position or continuous mode to see Tower traffic on the Ground display.
+
+**Immediate departure** is available from the Tower menu wherever takeoff clearance is available. The pilot expedites runway entry and rolls straight into takeoff. If already lined up, the pilot begins the roll on readback as with `TO`. Use `ITO DEP` to include the airborne frequency change. The runway checks and countdown are unchanged.
 
 The runway panel in Tower view and in **APR/GRD/TWR** Surface view tracks the nearest arrival established on each localizer, including flights still with Approach. **ETA** is the estimated time to the threshold. **DEP TO 6 NM** counts down to the AI Tower departure cutoff, turning amber at 30 seconds and showing **CLOSED** inside 6 NM. Times are in simulated minutes and seconds at current closing speed. **NO FINAL** means no arrival is established yet. Check occupancy, wake and departure spacing separately. In isolated Tower practice arrivals start at the cutoff.
 

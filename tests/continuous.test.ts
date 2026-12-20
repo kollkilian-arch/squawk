@@ -241,7 +241,7 @@ describe('Apron boundaries', () => {
     expect(localActions(ac).map(([cmd]) => cmd)).toContain('TO');
   });
 
-  it('lets Tower clear a departure for takeoff while it is still taxiing into the holding point', () => {
+  it.each(['TO', 'ITO'])('lets Tower issue %s while taxiing into the holding point', (cmd) => {
     const w = makeWorld({ station: 'ALL', config: '26' });
     const ac = departureToHold(w, 'DLH444');
     command(w, ac, 'ENTRY');
@@ -254,7 +254,7 @@ describe('Apron boundaries', () => {
     expect(localActions(ac).some(([cmd]) => cmd === 'TO')).toBe(false);
     until(w, ac, () => localActions(ac).some(([cmd]) => cmd === 'TO'), 600);
     expect(ac.local!.phase).toBe('TAXI');
-    command(w, ac, 'TO');
+    command(w, ac, cmd);
     const phases = new Set<string>();
     for (let i = 0; i < 400 && ac.local!.phase !== 'AIRBORNE'; i++) {
       w.step();
@@ -323,14 +323,14 @@ describe('Tower line-up', () => {
     });
     return said;
   }
-  it('lets the controller line up a second aircraft; the pilot will not line up on top of the first', () => {
+  it.each(['LUAW', 'ITO'])('refuses %s when another aircraft is lined up', (cmd) => {
     const { w, first, second } = queue();
     const said = radio(w);
     command(w, first, 'LUAW');
     until(w, first, () => first.local!.phase === 'LINED');
     until(w, second, () => second.onFrequency);
     // The clearance is accepted. The pilot looks out of the window and says no.
-    command(w, second, 'LUAW');
+    command(w, second, cmd);
     for (let i = 0; i < 20 && second.local!.pending; i++) w.step();
     expect(said.some((t) => /unable, runway occupied/.test(t))).toBe(true);
     expect(second.local!.phase).toBe('SHORT');

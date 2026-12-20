@@ -1,6 +1,6 @@
 import { spellChars } from '../../sim/phraseology';
 import { parseCommand } from '../../sim/commands';
-import { frequency, nextContact, localActions } from '../../sim/aerodrome';
+import { frequency, isTakeoff, nextContact, localActions } from '../../sim/aerodrome';
 import { handoffStation } from '../../sim/pilot';
 import type { World } from '../../sim/world';
 import type { Aircraft } from '../../sim/types';
@@ -44,7 +44,7 @@ function normalize(text: string) {
     .replace(/\bx ray\b/g, 'xray')
     .replace(/\btake off\b/g, 'takeoff')
     // A restricted vocabulary hears the homophone the parser cannot place: "cleared four takeoff".
-    .replace(/\bcleared four takeoff\b/g, 'cleared for takeoff')
+    .replace(/\bcleared four (?=(?:immediate )?(?:takeoff|departure)\b)/g, 'cleared for ')
     // Dictation slips with one obvious reading: "descent flat level", digits run together ("sevenzero").
     .replace(/\bdescent\b/g, 'descend')
     .replace(/\b(?:flat|fight|flight|light) (?:level|label|lever)\b/g, 'flight level')
@@ -82,6 +82,9 @@ const actions: Record<string, string> = {
   'hold position': 'HOLD',
   'line up and wait': 'LUAW',
   'cleared for takeoff': 'TO',
+  'cleared for immediate takeoff': 'ITO',
+  'cleared for immediate departure': 'ITO',
+  'immediate departure': 'ITO',
   'cleared to land': 'LAND',
   'go around': 'GA',
   'resume own speed': 'SR',
@@ -106,7 +109,7 @@ function contact(text: string, ac: Aircraft, w: World | undefined, primary: stri
   const to =
     m[1] === 'radar'
       ? ac.local
-        ? ac.local.phase === 'AIRBORNE' || primary === 'TO'
+        ? ac.local.phase === 'AIRBORNE' || isTakeoff(primary)
           ? 'DEP'
           : ac.local.phase === 'MISSED' || primary === 'GA'
             ? 'APP'
@@ -264,7 +267,7 @@ const WIND =
 const COURTESY =
   /\b(?:please|roger|wilco|thank you|thanks|goodbye|good bye|bye|good (?:day|morning|afternoon|evening)|hello|hi)\b/g;
 const INSTRUCTION_START =
-  'cleared|runway|line|hold|taxi|push|pushback|turn|climb|descend|maintain|fly|direct|heading|speed|reduce|increase|resume|proceed|go|ils|continue';
+  'cleared|immediate|runway|line|hold|taxi|push|pushback|turn|climb|descend|maintain|fly|direct|heading|speed|reduce|increase|resume|proceed|go|ils|continue';
 
 const tidy = (s: string) => s.replace(WIND, ' ').replace(COURTESY, ' ').replace(/\s+/g, ' ').trim();
 

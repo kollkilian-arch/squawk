@@ -95,6 +95,12 @@ export function nextStation(ac: Aircraft, w: World): { unit: string; station: St
   return at(along);
 }
 
+export function isTakeoff(cmd?: string): cmd is 'TO' | 'ITO' {
+  return cmd === 'TO' || cmd === 'ITO';
+}
+
+const takeoffActions = { TO: 'Clear for takeoff', ITO: 'Immediate departure' };
+
 const actions = {
   REQUEST: { CLR: 'Issue IFR clearance' },
   CLEARED: { GRD: 'Contact Ground' },
@@ -106,9 +112,9 @@ const actions = {
   STOPPED: { TAXI: 'Resume taxi' },
   HOLDING: { TWR: 'Contact Tower' },
   QUEUED: {},
-  SHORT: { LUAW: 'Line up and wait', TO: 'Clear for takeoff' },
+  SHORT: { LUAW: 'Line up and wait', ...takeoffActions },
   ENTERING: {},
-  LINED: { TO: 'Clear for takeoff' },
+  LINED: takeoffActions,
   ROLL: {},
   AIRBORNE: { DEP: 'Contact Departure' },
   FINAL: { LAND: 'Clear to land', GA: 'Go around' },
@@ -129,7 +135,7 @@ export interface LocalFlight {
   route: Vec[];
   pending?: string;
   nextContact?: string;
-  takeoff?: boolean;
+  takeoff?: 'TO' | 'ITO';
   entry?: string;
   remaining?: Vec[];
   intersection: string;
@@ -157,7 +163,7 @@ export function nextContact(ac: Aircraft, cmd: string) {
   if (cmd === 'CLR') return { to: f.linked ? 'APR' : 'GRD', when: '' };
   if (cmd === 'ENTRY' && (f.linked || f.owner === 'APR')) return { to: ac.kind === 'dep' ? 'GRD' : 'APR', when: 'at entry ' + f.entry };
   if (cmd === 'TAXI' && ac.kind === 'dep' && f.owner === 'GRD' && f.phase !== 'STOPPED') return { to: 'TWR', when: 'at the holding point' };
-  if (cmd === 'TO') return { to: 'DEP', when: 'when airborne' };
+  if (isTakeoff(cmd)) return { to: 'DEP', when: 'when airborne' };
   if (cmd === 'LAND') return { to: 'GRD', when: 'when vacated' };
   if (cmd === 'GA') return { to: 'APP', when: '' };
 }
@@ -193,7 +199,8 @@ export function localActions(ac: Aircraft): [string, string][] {
   if (f.phase === 'TAXI' && ac.kind === 'dep' && f.owner === 'TWR' && !f.yielding && f.route.length && routeLength(ac) < CLEARANCE_RANGE)
     return [
       ['LUAW', 'Line up and wait'],
-      ['TO', 'Clear for takeoff'],
+      ['TO', takeoffActions.TO],
+      ['ITO', takeoffActions.ITO],
       ['HOLD', 'Hold position'],
     ];
   // Ground may hand a departure to Tower on the last stretch to the holding point, before it stops.
@@ -474,10 +481,10 @@ export class Aerodrome {
    * Clearances typed by the player are never checked, and have the consequences.
    */
   private clash(ac: Aircraft, cmd: string): string | undefined {
-    if (['TO', 'LUAW', 'LAND'].includes(cmd)) {
+    if (['TO', 'ITO', 'LUAW', 'LAND'].includes(cmd)) {
       const busy = this.others(ac).some(
         (b) =>
-          ['TO', 'LUAW', 'LAND'].includes(b.local!.pending ?? '') || ['ENTERING', 'LINED', 'ROLL', 'LANDING', 'ROLLOUT'].includes(b.local!.phase),
+          ['TO', 'ITO', 'LUAW', 'LAND'].includes(b.local!.pending ?? '') || ['ENTERING', 'LINED', 'ROLL', 'LANDING', 'ROLLOUT'].includes(b.local!.phase),
       );
       return busy ? 'Runway occupied or reserved' : undefined;
     }
@@ -499,7 +506,7 @@ export class Aerodrome {
     return this.others(ac).some((b) => {
       const phase = b.local!.phase;
       if (phase === 'ENTERING' || phase === 'LINED') return true;
-      return cmd === 'TO' && phase === 'ROLLOUT';
+      return isTakeoff(cmd) && phase === 'ROLLOUT';
     });
   }
 
@@ -514,6 +521,7 @@ export class Aerodrome {
     if (tokens.length) {
       let cmd = tokens[0];
       if (cmd === 'APRON') cmd = 'APR';
+      if (cmd === 'IMMEDIATE') cmd = 'ITO';
       if (f.pending) return fail('Awaiting readback');
       // A taxi instruction with a route: "TAXI VIA N W2 D1 TWR" or "TAXI TO HOLDING POINT A13 VIA …".
       // The pilot flies the taxiways in the order named. Without a route it is the standard routing.
@@ -541,7 +549,7 @@ export class Aerodrome {
       }
       // The player's clearances are not checked against traffic: that is the controller's job. A pilot will not, however,
       // line up on top of another aircraft or take off through one, and says so.
-      const unable = (cmd === 'LUAW' || cmd === 'TO') && this.obstruction(ac, cmd) ? phrase('unable, runway occupied') : undefined;
+      const unable = (cmd === 'LUAW' || isTakeoff(cmd)) && this.obstruction(ac, cmd) ? phrase('unable, runway occupied') : undefined;
       let instruction = plan ? taxiClearance(plan) : this.instruction(ac, cmd);
       if (follow) {
         const contact = this.instruction(ac, follow.to);
@@ -560,7 +568,7 @@ export class Aerodrome {
           // An approaching flight can reach the limit during its readback.
           const arrived =
             phase === 'TAXI' &&
-            (f.phase === 'ENTRY' || (f.phase === 'HOLDING' && cmd === 'TWR') || (f.phase === 'SHORT' && (cmd === 'TO' || cmd === 'LUAW'))) &&
+            (f.phase === 'ENTRY' || (f.phase === 'HOLDING' && cmd === 'TWR') || (f.phase === 'SHORT' && (isTakeoff(cmd) || cmd === 'LUAW'))) &&
             cmd !== 'HOLD';
           if (!unable && (phase === f.phase || arrived)) {
             this.apply(ac, cmd, plan);
@@ -656,7 +664,10 @@ export class Aerodrome {
         return phrase('taxi to ' + dest + ' via ' + via.join(' '), 'taxi to ' + spoken + ' via ' + via.map(speak).join(', '));
       }
       default: {
-        const action = cmd === 'LAND' ? 'cleared to land' : cmd === 'TO' ? 'cleared for takeoff' : 'line up and wait';
+        const action = cmd === 'LAND' ? 'cleared to land'
+          : cmd === 'ITO' ? 'cleared for immediate takeoff'
+          : cmd === 'TO' ? 'cleared for takeoff'
+          : 'line up and wait';
         return phrase(`runway ${r.id}, ${action}`, `runway ${spokenRunway(r.id)}, ${action}`);
       }
     }
@@ -716,13 +727,14 @@ export class Aerodrome {
         break;
       case 'LUAW':
       case 'TO':
+      case 'ITO':
         if (f.phase === 'LINED') f.phase = 'ROLL';
         else {
           // From the last stretch of the taxi the aircraft carries straight on to the runway without stopping.
           const lineup = this.access(ac).lineup;
           f.route = f.phase === 'TAXI' ? [...f.route, ...lineup] : [...lineup];
           f.phase = 'ENTERING';
-          f.takeoff = cmd === 'TO';
+          f.takeoff = isTakeoff(cmd) ? cmd : undefined;
         }
         break;
       case 'LAND':
@@ -944,7 +956,7 @@ export class Aerodrome {
         const distance = f.route[0] === turn ? dist(ac.pos, turn) : 0;
         const deceleration = (ac.gs ** 2 - 30 ** 2) / (7200 * Math.max(distance, 0.001));
         ac.gs = Math.max(25, ac.gs - dt * (distance ? Math.max(0, deceleration) : 1.4));
-      } else ac.gs = f.phase === 'PUSHING' ? 5 : f.phase === 'ENTERING' ? 12 : 18;
+      } else ac.gs = f.phase === 'PUSHING' ? 5 : f.phase === 'ENTERING' && f.takeoff !== 'ITO' ? 12 : 18;
       // Preserve remaining travel distance across densely digitised curves.
       let remaining = (ac.gs * dt) / 3600;
       while (f.route.length) {
@@ -960,7 +972,8 @@ export class Aerodrome {
         remaining -= d;
         f.route.shift();
       }
-      ac.gs = ac.ias = 0;
+      // An immediate departure keeps its entry speed through the turn onto the runway.
+      ac.ias = ac.gs = f.phase === 'ENTERING' && f.takeoff === 'ITO' ? ac.gs : 0;
       if (f.phase === 'ENTERING') {
         ac.hdg = ac.track = r.course;
         f.phase = f.takeoff ? 'ROLL' : 'LINED';

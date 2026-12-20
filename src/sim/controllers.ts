@@ -1,4 +1,4 @@
-import { airborne, localActions, sector, unitOf } from './aerodrome';
+import { airborne, isTakeoff, localActions, sector, unitOf } from './aerodrome';
 import { altFromFL, runwayFrame, trueToMag } from './airspace';
 import { headingForTrack, trueAirspeed, updateAircraft } from './aircraft';
 import { sidSpeedLimit } from './pilot';
@@ -100,7 +100,7 @@ export class Controllers {
         continue;
       }
       plan.next = w.time + (ac.local ? 4 : 14);
-      if (cmd === 'TO') this.releases.set(ac.expectedRunway, { time: w.time, recat: ac.type.recat });
+      if (isTakeoff(cmd)) this.releases.set(ac.expectedRunway, { time: w.time, recat: ac.type.recat });
     }
   }
 
@@ -263,7 +263,7 @@ export class Controllers {
     for (const ac of this.w.aircraft) {
       if (ac.done || ac.kind !== 'dep' || ac.expectedRunway !== runway || !ac.local) continue;
       const { phase, owner, pending, takeoff } = ac.local;
-      if (pending === 'TO') continue;
+      if (isTakeoff(pending)) continue;
       if (
         ['HOLDING', 'QUEUED', 'SHORT', 'LINED'].includes(phase) ||
         (phase === 'ENTERING' && !takeoff) ||

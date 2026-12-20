@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { readSettings, settingsQuery } from '../src/game/settings';
 import type { Aircraft } from '../src/sim/types';
 import { World } from '../src/sim/world';
-import type { LocalStation } from '../src/sim/aerodrome';
+import { localActions, type LocalStation } from '../src/sim/aerodrome';
 
 function flight(station: LocalStation, kind: 'arr' | 'dep', config = '26') {
   const w = new World({ seed: 39, station, config, meanInterval: kind === 'arr' ? 100 : 0, depInterval: kind === 'dep' ? 100 : 0 });
@@ -97,6 +97,32 @@ describe('Munich local stations', () => {
     expect(w.score.goArounds).toBe(1);
     issue(w, ac, 'APP');
     expect(w.score.points).toBe(-150);
+  });
+
+  it('expedites runway entry and keeps rolling on an immediate departure', () => {
+    const normal = flight('TWR', 'dep');
+    const { w, ac } = flight('TWR', 'dep');
+    const replies: string[] = [];
+    w.onTransmission(t => { if (t.from === 'PILOT') replies.push(t.text); });
+    expect(localActions(ac)).toContainEqual(['ITO', 'Immediate departure']);
+    issue(w, ac, 'ITO');
+    expect(replies.join(' ')).toContain('cleared for immediate takeoff');
+    wait(w, ac, 'ROLL');
+    expect(ac.gs).toBeGreaterThan(0);
+    wait(w, ac, 'AIRBORNE');
+    issue(normal.w, normal.ac, 'TO');
+    wait(normal.w, normal.ac, 'AIRBORNE');
+    expect(w.time).toBeLessThan(normal.w.time);
+  });
+
+  it('accepts immediate departure after lineup but not for an arrival', () => {
+    const { w, ac } = flight('TWR', 'dep');
+    issue(w, ac, 'LUAW');
+    wait(w, ac, 'LINED');
+    issue(w, ac, 'IMMEDIATE');
+    expect(ac.local?.phase).toBe('ROLL');
+    const inbound = flight('TWR', 'arr');
+    expect(inbound.w.issue('ITO', inbound.ac.id).ok).toBe(false);
   });
 
   it('Tower clears takeoff and transfers after liftoff while an arrival has its own clearance', () => {

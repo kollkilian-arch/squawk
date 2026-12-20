@@ -113,11 +113,13 @@ it.each(['26', '08'])('works Apron, Ground and Tower in one departure on %s', (c
   expect(unitOf(a)).toBe('GRD');
   wait(w, () => unitOf(a) === 'TWR' && a.onFrequency);
   expect(f.phase).toBe('SHORT');
+  const immediate = config === '08';
+  const clearance = immediate ? 'cleared for immediate takeoff' : 'cleared for takeoff';
   send(
     w,
     a,
-    'runway ' + rw + ' cleared for takeoff, when airborne contact Munich Radar ' + spokenFrequency(frequency(a, w, 'DEP').freq),
-    'TO DEP',
+    'runway ' + rw + ' ' + clearance + ', when airborne contact Munich Radar ' + spokenFrequency(frequency(a, w, 'DEP').freq),
+    immediate ? 'ITO DEP' : 'TO DEP',
   );
   wait(w, () => f.phase === 'ROLL');
   expect(unitOf(a)).toBe('TWR');
