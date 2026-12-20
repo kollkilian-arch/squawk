@@ -1,0 +1,30 @@
+{
+  "_note": "Origin -> clearance limit (DODAS NW, PIVIR NE, LETKU SW, UPALA S) and airline mix for arrival generation. Simulation mix, not a timetable.",
+  "airlines": [
+    { "icao": "EWG", "tele": "Eurowings", "weight": 18, "alnum": true, "origins": ["LEPA", "EDDH", "EDDB", "EDDL", "EDDK", "LGAV", "LIRF"], "types": ["A319", "A320"] },
+    { "icao": "RYR", "tele": "Ryanair", "weight": 12, "alnum": true, "origins": ["LEPA", "GCLP", "LIRF", "LEBL", "EGSS"], "types": ["B738"] },
+    { "icao": "DLH", "tele": "Lufthansa", "weight": 10, "alnum": false, "origins": ["EDDF"], "types": ["A320", "A321"] },
+    { "icao": "CLH", "tele": "Hansaline", "weight": 6, "alnum": true, "origins": ["EDDF"], "types": ["CRJ9", "E195"] },
+    { "icao": "KLM", "tele": "KLM", "weight": 6, "alnum": false, "origins": ["EHAM"], "types": ["E190", "E195"] },
+    { "icao": "AFR", "tele": "Airfrans", "weight": 3, "alnum": false, "origins": ["LFPG"], "types": ["E190"] },
+    { "icao": "THY", "tele": "Turkish", "weight": 5, "alnum": false, "origins": ["LTFM"], "types": ["A321", "B738"] },
+    { "icao": "SXS", "tele": "Sunexpress", "weight": 6, "alnum": false, "origins": ["LTAI", "LTFM", "HEGN"], "types": ["B738"] },
+    { "icao": "CFG", "tele": "Condor", "weight": 4, "alnum": false, "origins": ["LEPA", "GCTS", "HEGN"], "types": ["A320", "A321"] },
+    { "icao": "AUA", "tele": "Austrian", "weight": 3, "alnum": false, "origins": ["LOWW"], "types": ["DH8D", "E195"] },
+    { "icao": "SWR", "tele": "Swiss", "weight": 2, "alnum": false, "origins": ["LSZH"], "types": ["A320"] }
+  ],
+  "originEntry": {
+    "EHAM": "DODAS", "EGSS": "DODAS", "EDDL": "DODAS", "EDDK": "DODAS", "EDDF": "DODAS",
+    "EDDH": "PIVIR", "EDDB": "PIVIR",
+    "LFPG": "LETKU", "LEPA": "LETKU", "LEBL": "LETKU", "GCLP": "LETKU", "GCTS": "LETKU", "LSZH": "LETKU",
+    "LIRF": "UPALA", "LGAV": "UPALA", "LTFM": "UPALA", "LTAI": "UPALA", "HEGN": "UPALA", "LOWW": "UPALA"
+  },
+  "_noteDest": "Destination -> SID exit (SULUS NW, ERETO N, RODIS E, BOLSI SW, SUKAD W).",
+  "destExit": {
+    "EHAM": "SULUS", "EGSS": "SULUS", "EDDL": "SULUS", "EDDK": "SULUS", "EDDF": "SUKAD", "LFPG": "SUKAD",
+    "EDDH": "ERETO", "EDDB": "ERETO",
+    "LEPA": "BOLSI", "LEBL": "BOLSI", "GCLP": "BOLSI", "GCTS": "BOLSI", "LSZH": "BOLSI", "LIRF": "BOLSI",
+    "LGAV": "RODIS", "LTFM": "RODIS", "LTAI": "RODIS", "HEGN": "RODIS", "LOWW": "RODIS"
+  },
+  "northExits": []
+}

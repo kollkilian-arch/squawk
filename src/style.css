@@ -37,6 +37,8 @@ body {
 .hud-group .v + .k { margin-left: 8px; }
 .hud-group .big { font-size: 15px; }
 .hud-spacer { flex: 1; }
+/* fits "EDDN APR/GRD/TWR AI CREW", so selecting an aircraft never rewraps the HUD */
+.station { min-width: 26ch; }
 .station b { color: var(--accent); margin-right: 4px; }
 .freqs { display: flex; align-items: baseline; gap: 6px; }
 .stats { gap: 12px; }

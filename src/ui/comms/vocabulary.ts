@@ -30,6 +30,7 @@ const BASE = `
   when airborne vacated after vacating
   please roger wilco thank you thanks goodbye good bye day morning afternoon evening hello hi
   surface wind calm variable gusting heavy super
+  touch enter control zone join downwind report change v
 `;
 
 /** Telephony designators the recogniser only knows as separate words; callsign.ts matches these spellings. */

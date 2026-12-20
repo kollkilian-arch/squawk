@@ -1,3 +1,4 @@
+import { CONFIGS, ICAO } from '../data/airport';
 import { configForWind, parseMetar, type Metar } from '../sim/metar';
 
 export interface LiveWeather {
@@ -13,7 +14,7 @@ const MAX_AGE_MIN = 180;
 /** Loads the METAR copy deployed next to the game (see scripts/fetch-metar.mjs). Null if missing or stale. */
 export async function loadLiveWeather(): Promise<LiveWeather | null> {
   try {
-    const res = await fetch('weather/metar.json', { cache: 'no-cache' });
+    const res = await fetch(ICAO === 'EDDM' ? 'weather/metar.json' : `weather/metar-${ICAO}.json`, { cache: 'no-cache' });
     if (!res.ok) return null;
     const j = (await res.json()) as { raw?: string; observed?: string | null };
     if (!j.raw) return null;
@@ -27,10 +28,10 @@ export async function loadLiveWeather(): Promise<LiveWeather | null> {
   }
 }
 
-/** True course of runway 26R/26L (AD 2.12: 263.40°). */
-const COURSE_26 = 263.4;
+/** True course of the preferred runway direction (AD 2.12: EDDM 26R/26L 263.40°, EDDN 28 278.59°). */
+const PREFERRED_COURSE = { EDDM: 263.4, EDDN: 278.59 }[ICAO];
 
 /** Runway configuration for the reported wind. */
-export function runwayConfigFor(metar: Metar): '26' | '08' {
-  return configForWind(metar.wind, COURSE_26);
+export function runwayConfigFor(metar: Metar): string {
+  return configForWind(metar.wind, PREFERRED_COURSE, CONFIGS);
 }

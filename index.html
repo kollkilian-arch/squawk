@@ -26,7 +26,7 @@
     <header class="hero">
       <div class="pitch">
         <p class="eyebrow">EDDM &nbsp; / &nbsp; Air traffic control simulator</p>
-        <h1>Take control of<br /><span>Munich Airport.</span></h1>
+        <h1>Take control of<br /><span id="hero-name">Munich Airport.</span></h1>
         <p class="lede">Guide aircraft from the gate to takeoff and bring arrivals in to land. Work one frequency or run the entire airport in your browser.</p>
         <p class="cta-row">
           <a class="btn" href="squawk-guide.pdf" target="_blank" rel="noopener">
@@ -43,6 +43,7 @@
 
       <form id="setup" class="setup" autocomplete="off">
         <h2>Session setup</h2>
+        <label>Airport <select id="opt-apt"></select></label>
         <fieldset>
           <legend>Game mode</legend>
           <div class="modes">
@@ -62,11 +63,10 @@
         <p class="fine" id="living-note">Living Airport adds traffic peaks, pilot requests, readback mistakes and departure delays.</p>
         <label>Arrivals <select id="opt-arr"></select></label>
         <label>Departures <select id="opt-dep"></select></label>
+        <label id="vfr-rate" hidden title="VFR flights work with Tower: Continuous, or With AI and Practice at Tower">VFR traffic <select id="opt-vfr"></select></label>
         <label>Runways
           <select id="opt-rwy">
             <option value="auto">From the wind</option>
-            <option value="26">26L and 26R (westerly)</option>
-            <option value="08">08L and 08R (easterly)</option>
           </select>
         </label>
         <label>Weather
@@ -85,7 +85,7 @@
           </select>
         </label>
         <details id="wx" class="wx" aria-live="polite">
-          <summary class="wx-head"><span class="k">Munich METAR</span><span id="wx-age" class="age"></span></summary>
+          <summary class="wx-head"><span class="k" id="wx-title">Munich METAR</span><span id="wx-age" class="age"></span></summary>
           <code id="wx-raw">Loading the latest Munich METAR</code>
           <dl id="wx-decoded"></dl>
         </details>

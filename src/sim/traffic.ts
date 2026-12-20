@@ -4,7 +4,7 @@ import { dirVec, dist, norm360 } from './geo';
 import type { Rng } from './rng';
 import type { Aircraft, AircraftType } from './types';
 import typesJson from '../data/aircraft-types.json';
-import trafficJson from '../data/traffic.json';
+import { trafficData as trafficJson } from '../data/airport';
 
 interface AirlineDef {
   icao: string;
@@ -22,8 +22,8 @@ export const AIRCRAFT_TYPES: Record<string, AircraftType> = Object.fromEntries(
 const AIRLINES = trafficJson.airlines as AirlineDef[];
 const ORIGIN_ENTRY = trafficJson.originEntry as Record<string, string>;
 const DEST_EXIT = trafficJson.destExit as Record<string, string>;
-/** Exits flown off the north runway (AIP: "RWY 26R is to be used especially for departures to N and NE"). */
-const NORTH_EXITS = new Set(['GIVMI', 'EVIVA', 'INPUD', 'ANKER', 'AKINI']);
+/** Exits flown off the north runway of a parallel pair. */
+const NORTH_EXITS = new Set(trafficJson.northExits as string[]);
 /** Tower transfers departures about this far past the departure end, passing ~2500 ft. */
 const DEP_HANDOFF_NM = 1.5;
 const DEP_HANDOFF_AGL = 1100;

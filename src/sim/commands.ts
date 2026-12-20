@@ -17,7 +17,8 @@ export interface ParseResult {
   error: string | null;
 }
 
-export const CALLSIGN_RE = /^([A-Z]{3}[0-9][A-Z0-9]{0,3}|[0-9][A-Z0-9]{0,3})$/;
+// German GA registrations (D-EABC) are written without the hyphen.
+export const CALLSIGN_RE = /^([A-Z]{3}[0-9][A-Z0-9]{0,3}|[0-9][A-Z0-9]{0,3}|D[A-Z]{4})$/;
 const FIX_RE = /^[A-Z][A-Z0-9]{1,5}$/;
 
 function parseToken(tok: string, next: () => string | undefined): Command | string {

@@ -63,7 +63,8 @@ function normalize(text: string) {
 }
 
 const compact = (s: string) => s.toUpperCase().replace(/\s+/g, '');
-const runway = (n: string, side: string) => n.padStart(2, '0') + side[0].toUpperCase();
+// Single runways (EDDN 10/28) have no side.
+const runway = (n: string, side?: string) => n.padStart(2, '0') + (side ? side[0].toUpperCase() : '');
 const actions: Record<string, string> = {
   'issue clearance': 'CLR',
   'cleared as filed': 'CLR',
@@ -86,6 +87,10 @@ const actions: Record<string, string> = {
   'cleared for immediate departure': 'ITO',
   'immediate departure': 'ITO',
   'cleared to land': 'LAND',
+  'cleared touch and go': 'TGO',
+  'frequency change approved': 'FCA',
+  'squawk 7000 frequency change approved': 'FCA',
+  'squawk vfr frequency change approved': 'FCA',
   'go around': 'GA',
   'resume own speed': 'SR',
   'resume normal speed': 'SR',
@@ -103,7 +108,7 @@ const stations: Record<string, string> = {
 
 function contact(text: string, ac: Aircraft, w: World | undefined, primary: string) {
   const m = text.match(
-    /^(?:munich )?(ground|tower|apron|departure|approach|arrival|center|centre|radar)(?: (?:on |frequency )?(\d{3})(?: (?:decimal|point) )?(\d{1,3}))?$/,
+    /^(?:(?:munich|nuernberg|nuremberg) )?(ground|tower|apron|departure|approach|arrival|center|centre|radar)(?: (?:on |frequency )?(\d{3})(?: (?:decimal|point) )?(\d{1,3}))?$/,
   );
   if (!m) return;
   const to =
@@ -142,7 +147,7 @@ export function taxiWords(s: string): string[] | undefined {
   const h = rest.match(/(?:^| )(?:and )?hold short(?: of)? (.+)$/);
   if (h) {
     rest = rest.slice(0, h.index);
-    const rw = h[1].match(/^runway (\d{1,2}) (left|right|center)$/);
+    const rw = h[1].match(/^runway (\d{1,2})(?: (left|right|center))?$/);
     const names = rw ? [] : segmentTaxiways(h[1].split(' '));
     if (!rw && !names?.length) return;
     hold = ['HOLD', 'SHORT', 'OF', ...(rw ? ['RUNWAY', runway(rw[1], rw[2])] : names!)];
@@ -157,11 +162,11 @@ export function taxiWords(s: string): string[] | undefined {
   let m: RegExpMatchArray | null;
   if (!text) dest = [];
   else if ((m = text.match(/^(?:apron )?entry(?: (.+))?$/))) dest = m[1] ? ['TO', 'ENTRY', squash(m[1])] : [];
-  else if ((m = text.match(/^holding point(?: (?:runway (\d{1,2}) (left|right|center)|(.+?)(?: runway (\d{1,2}) (left|right|center))?))?$/))) {
+  else if ((m = text.match(/^holding point(?: (?:runway (\d{1,2})(?: (left|right|center))?|(.+?)(?: runway (\d{1,2})(?: (left|right|center))?)?))?$/))) {
     const point = m[3] ? squash(m[3]) : '';
     const rwy = m[1] ? runway(m[1], m[2]) : m[4] ? runway(m[4], m[5]) : '';
     dest = point || rwy ? ['TO', 'HOLDING', 'POINT', ...(point ? [point] : []), ...(rwy ? ['RUNWAY', rwy] : [])] : [];
-  } else if ((m = text.match(/^runway (\d{1,2}) (left|right|center)$/))) dest = ['TO', 'RUNWAY', runway(m[1], m[2])];
+  } else if ((m = text.match(/^runway (\d{1,2})(?: (left|right|center))?$/))) dest = ['TO', 'RUNWAY', runway(m[1], m[2])];
   else if ((m = text.match(/^stand (.+)$/))) dest = ['TO', 'STAND', squash(m[1])];
   else if (tail === undefined) {
     // "taxi W2 D2": just the taxiways.
@@ -192,7 +197,7 @@ function taxi(s: string, ac: Aircraft, w: World | undefined) {
 function localInstruction(s: string, ac: Aircraft, w?: World) {
   const f = ac.local;
   if (f && w && s.startsWith('taxi ') && taxiWords(s)?.length) return taxi(s, ac, w);
-  const rw = s.match(/^runway (\d{1,2}) (left|right) (.+)$/) ?? s.match(/^(.+) runway (\d{1,2}) (left|right)$/);
+  const rw = s.match(/^runway (\d{1,2})(?: (left|right))? (.+)$/) ?? s.match(/^(.+) runway (\d{1,2})(?: (left|right))?$/);
   if (rw) {
     const first = s.startsWith('runway ');
     if (runway(rw[first ? 1 : 2], rw[first ? 2 : 3]) !== ac.expectedRunway) return;
@@ -202,7 +207,7 @@ function localInstruction(s: string, ac: Aircraft, w?: World) {
   if (!f) return;
   if (f.phase === 'REQUEST' && s.startsWith('cleared to ')) {
     const m = s.match(
-      /^cleared to (.+?) departure runway (\d{1,2}) (left|right) (?:initial )?climb (?:to )?(?:flight level |fl ?)(\d+) squawk (\d{4})$/,
+      /^cleared to (.+?) departure runway (\d{1,2})(?: (left|right))? (?:initial )?climb (?:to )?(?:flight level |fl ?)(\d+) squawk (\d{4})$/,
     );
     if (
       m &&
@@ -213,6 +218,7 @@ function localInstruction(s: string, ac: Aircraft, w?: World) {
     )
       return 'CLR';
   }
+  if (f.phase === 'VFRIN' && /^(?:enter (?:the )?control zone|join)\b/.test(s)) return 'JOIN';
   if (f.phase === 'STAND' && w && s.startsWith('pushback approved ')) {
     const expected = normalize(w.local!.instruction(ac, 'PUSH').spoken);
     if (expected === s || expected.replace(/ (?:blue|orange) line$/, '') === s) return 'PUSH';
@@ -240,7 +246,7 @@ function radar(s: string, w?: World) {
       out.push('S' + m[1]);
     } else if ((m = s.match(/^resume (?:own|normal) speed\b/))) {
       out.push('SR');
-    } else if ((m = s.match(/^(?:cleared (?:for )?(?:the )?)?ils (?:approach )?(?:runway )?(\d{1,2}) (left|right)(?: approach)?\b/))) {
+    } else if ((m = s.match(/^(?:cleared (?:for )?(?:the )?)?ils (?:approach )?(?:runway )?(\d{1,2})(?: (left|right))?(?: approach)?\b/))) {
       out.push('ILS' + runway(m[1], m[2]));
     } else if ((m = s.match(/^(?:proceed )?(direct|hold at) (?:to )?((?:[A-Z] ){1,5}[A-Z0-9]+|[a-zA-Z0-9]+)(?: as published)?\b/))) {
       out.push((m[1] === 'direct' ? 'D ' : 'HOLD ') + compact(m[2]));
@@ -267,13 +273,13 @@ const WIND =
 const COURTESY =
   /\b(?:please|roger|wilco|thank you|thanks|goodbye|good bye|bye|good (?:day|morning|afternoon|evening)|hello|hi)\b/g;
 const INSTRUCTION_START =
-  'cleared|immediate|runway|line|hold|taxi|push|pushback|turn|climb|descend|maintain|fly|direct|heading|speed|reduce|increase|resume|proceed|go|ils|continue';
+  'cleared|immediate|runway|line|hold|taxi|push|pushback|turn|climb|descend|maintain|fly|direct|heading|speed|reduce|increase|resume|proceed|go|ils|continue|enter|join|squawk|frequency';
 
 const tidy = (s: string) => s.replace(WIND, ' ').replace(COURTESY, ' ').replace(/\s+/g, ' ').trim();
 
 function identification(s: string) {
   return s
-    .replace(new RegExp(`^munich(?: (?:${STATION}))? ?`), '')
+    .replace(new RegExp(`^(?:munich|nuernberg|nuremberg)(?: (?:${STATION}))? ?`), '')
     .replace(new RegExp(`^(?:${STATION}) (?=(?:${INSTRUCTION_START})\\b)`), '')
     .replace(/^(?:heavy|super) /, '');
 }

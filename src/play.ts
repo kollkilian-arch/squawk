@@ -1,10 +1,11 @@
 import { Session } from './game/session';
 import { readSettings } from './game/settings';
+import { CONFIGS } from './data/airport';
 import { loadLiveWeather, runwayConfigFor } from './game/weather';
 
 const settings = readSettings(location.search);
 const weather = settings.wx === 'live' ? await loadLiveWeather() : null;
-const config = settings.rwy !== 'auto' ? settings.rwy : weather ? runwayConfigFor(weather.metar) : '26';
+const config = settings.rwy !== 'auto' ? settings.rwy : weather ? runwayConfigFor(weather.metar) : CONFIGS[0];
 const seed = settings.seed ?? Math.floor(Math.random() * 1e9);
 
 const now = new Date();
@@ -15,6 +16,7 @@ const session = new Session({
   position: settings.position,
   meanInterval: settings.arr,
   depInterval: settings.dep,
+  vfrInterval: settings.vfr,
   config,
   metar: weather?.metar ?? null,
   // With live weather the session clock starts at the real UTC time.

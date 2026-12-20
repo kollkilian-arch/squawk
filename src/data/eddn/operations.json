@@ -1,0 +1,25 @@
+{
+  "_source": "Simulation rules from the AIP EDDN ground movement chart (AD 2 EDDN 2-7) and AD 2.20. Pool names follow the Munich file: t1 = the terminal, business = west apron. Code D/E/F need PPR (AD 2.20 9.1), so no super stands.",
+  "terminal2": [],
+  "regional": [],
+  "spanClassMetres": {
+    "C56X": 30, "CRJ9": 30, "DH8D": 30,
+    "A319": 36, "A320": 36, "A321": 36, "B738": 36, "E190": 36, "E195": 36,
+    "C172": 11, "P28A": 11, "DA40": 12,
+    "A333": 65, "A359": 65, "B744": 65, "B77W": 65, "B789": 65, "A388": 80
+  },
+  "standPools": {
+    "t1Contact": ["01", "02", "03", "04", "05", "06", "09", "10", "11", "12", "13", "14", "15", "16"],
+    "t1Remote": ["26", "27", "28", "30", "31", "32", "33", "34", "35"],
+    "t1Heavy": ["26D", "27E", "28D", "40D", "40E", "41D", "43D"],
+    "t1Super": [],
+    "t2Contact": [], "t2Regional": [], "t2Heavy": [], "t2Super": [],
+    "business": ["40", "41", "42", "43", "44"],
+    "ga": ["81", "82", "83", "84", "85", "86"]
+  },
+  "_noteRunways": "[entry, exit] per category. Aircraft up to 2000 kg MTOW (ga) depart from B (28) or E (10) and vacate via C (28) or D (10), AIP VFR EDDN Nuernberg 1.",
+  "runways": {
+    "10": { "heavy": ["F", "A"], "jet": ["F", "B"], "light": ["E", "C"], "prop": ["F", "C"], "ga": ["E", "D"] },
+    "28": { "heavy": ["A", "E"], "jet": ["A", "D"], "light": ["B", "C"], "prop": ["A", "C"], "ga": ["B", "C"] }
+  }
+}

@@ -1,4 +1,5 @@
 import { PushToTalk, hear, spokenTaxi, type Listener } from '../ui/comms/speech';
+import { AIRPORTS, ICAO } from '../data/airport';
 import { LocalPushToTalk } from '../ui/comms/vosk';
 import { vocabulary } from '../ui/comms/vocabulary';
 import { TranscriptLog, type TranscriptEntry } from '../ui/comms/transcripts';
@@ -32,6 +33,7 @@ export interface SessionOptions {
   seed: number;
   meanInterval: number;
   depInterval?: number;
+  vfrInterval?: number;
   config: string;
   metar?: Metar | null;
   startUtc?: number;
@@ -98,6 +100,7 @@ export class Session {
       living: opts.living,
       meanInterval: opts.meanInterval,
       depInterval: opts.depInterval ?? 0,
+      vfrInterval: opts.vfrInterval,
       config: opts.config,
       metar: opts.metar ?? null,
       startUtc: opts.startUtc,
@@ -140,7 +143,7 @@ export class Session {
     this.staticHud();
     const local = this.world.local;
     if (local) {
-      document.title = 'SQUAWK | Munich ' + (opts.position ?? local.station);
+      document.title = `SQUAWK | ${AIRPORTS[ICAO]} ` + (opts.position ?? local.station);
       $('approach-help').hidden = !local.linked;
       $('linked-help').hidden = !local.linked;
       $('practice-help').hidden = local.linked;
@@ -324,8 +327,8 @@ export class Session {
         if (unit && this.radarWindows.size === 0 && (selected || this.lastUnit !== unit) && !this.shows(ac!))
           this.showView(unit === 'TWR' ? 'tower' : 'surface');
         this.lastUnit = unit;
-        $('hud-station').textContent = 'EDDM ' + (unit || role);
-      } else $('hud-station').textContent = 'EDDM ' + role;
+        $('hud-station').textContent = ICAO + ' ' + (unit || role);
+      } else $('hud-station').textContent = ICAO + ' ' + role;
       $('hud-freq').textContent = own ? frequency(ac, this.world).freq : 'AI CREW';
       return;
     }
@@ -334,7 +337,7 @@ export class Session {
       this.showView(!ac.local ? 'radar' : unit === 'TWR' ? 'tower' : 'surface');
     }
     this.lastUnit = unit;
-    $('hud-station').textContent = 'EDDM ' + (unit || 'ALL');
+    $('hud-station').textContent = ICAO + ' ' + (unit || 'ALL');
     $('hud-freq').textContent =
       !ac || unit === 'PARK' ? '' : (unit === 'CTR' ? this.world.airspace.stations.center : frequency(ac, this.world)).freq;
   }
@@ -812,14 +815,14 @@ export class Session {
     const st = w.airspace.stations;
     const deps = w.traffic.depInterval > 0;
     const arrs = w.traffic.meanInterval > 0;
-    $('hud-station').textContent = arrs && deps ? 'EDDM APP/DEP' : deps ? 'EDDM DEP' : 'EDDM APP';
+    $('hud-station').textContent = arrs && deps ? `${ICAO} APP/DEP` : deps ? `${ICAO} DEP` : `${ICAO} APP`;
     const kv = (k: string, v: string) => `<span class="k">${k}</span><span class="v">${v}</span>`;
     const freqs: string[] = [];
     if (arrs) freqs.push(kv('APP', st.approach.freq));
     if (deps) freqs.push(kv('DEP N', st.departure.N.freq), kv('DEP S', st.departure.S.freq));
     if (w.local) {
       const code = w.local.station;
-      $('hud-station').textContent = 'EDDM ' + code;
+      $('hud-station').textContent = ICAO + ' ' + code;
       freqs.length = 0;
       if (code === 'APR') freqs.push(...Object.entries(st.apron).map(([id, a]) => kv(id, a.freq)));
       else if (code === 'DEL') freqs.push(kv('DEL', st.delivery.freq));

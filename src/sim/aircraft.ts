@@ -184,7 +184,8 @@ export function updateAircraft(ac: Aircraft, dt: number, env: Env): void {
   const prevAlt = ac.alt;
   if (appr?.gsCaptured && along !== null) {
     const g = gsAltitude(airspace.runways.get(appr.runway)!, Math.max(0, along));
-    ac.alt += clamp(g - ac.alt, (-2500 / 60) * dt, (1000 / 60) * dt);
+    // A VFR flight turning final high stays level until it meets the glide path rather than climbing onto it.
+    ac.alt += clamp(g - ac.alt, (-2500 / 60) * dt, ac.vfr ? 0 : (1000 / 60) * dt);
   } else {
     const d = ac.clearedAlt - ac.alt;
     const rate = (d > 0 ? ac.type.climb : ac.type.descent) / 60; // ft/s

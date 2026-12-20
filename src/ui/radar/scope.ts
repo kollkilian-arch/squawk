@@ -7,6 +7,7 @@ import { dist, type Vec } from '../../sim/geo';
 import { mmss, planToPoint, predictPath, roundMag, type PlanClearance } from '../../sim/predict';
 import type { Aircraft, ControlState, Alerts } from '../../sim/types';
 import type { World } from '../../sim/world';
+import { CONFIGS } from '../../data/airport';
 
 /** What the radar "saw" on the last sweep. The display never reads live sim state between sweeps. */
 interface Plot {
@@ -148,7 +149,7 @@ export class RadarScope {
     if(view==='radar') this.setView({x:0,y:0},100);
     else if (view === 'tower') {
       const offset = this.world.local?.linked ? 5 : 2;
-      this.setView({ x: this.world.config === '26' ? offset : -offset, y: 0 }, this.world.local?.linked ? 26 : 18);
+      this.setView({ x: this.world.config === CONFIGS[0] ? offset : -offset, y: 0 }, this.world.local?.linked ? 26 : 18);
     }
     else this.setView({x:0,y:0},3.8);
     this.sweep();

@@ -73,7 +73,7 @@ function search(start:number,goal:number,via:string[],limit:string|undefined,gat
       let leg=s.leg;
       if(leg<via.length && match(label,via[leg]))leg++;
       if(limit && leg===via.length && at(e.to,limit))leg++;
-      const forward=(points[e.to].x-points[s.node].x)*(r.id.startsWith('08')?1:-1);
+      const forward=(points[e.to].x-points[s.node].x)*(r.course<180?1:-1);
       const against=/^[MT]$/.test(e.name)?forward<0:/^[NS]$/.test(e.name)&&forward>0;
       const requested=via.some(v=>match(label,v));
       const cost=s.cost+e.length*(requested?1:against?6:1.15)+(label && label!==s.label && !requested?0.035:0);
@@ -119,7 +119,7 @@ export function planTaxi(ac:Aircraft,r:RunwayEnd,input:string):TaxiPlan|string {
   if(!f.stand || !['READY','INBOUND','ENTRY','TAXI','STOPPED'].includes(f.phase))return 'Aircraft is not ready to taxi';
   const dep=ac.kind==='dep';
   const boundary=dep?'APR':'GRD';
-  const split=f.linked||f.owner==='APR';
+  const split=(f.linked||f.owner==='APR')&&apronEntries.size>0;
   const first=split && f.owner===boundary;
   if(first && f.phase==='ENTRY')return 'Transfer at the apron boundary first';
   let text=input.toUpperCase().replace(/[,·]/g,' ').replace(/\s+/g,' ').trim()

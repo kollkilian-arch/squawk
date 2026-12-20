@@ -1,4 +1,4 @@
-import rules from '../data/eddm/operations.json';
+import { operations as rules } from '../data/airport';
 import type { Aircraft, AircraftType } from './types';
 import type { Stand } from './surface';
 
@@ -7,13 +7,14 @@ import { dist } from './geo';
 
 export function profile(type: AircraftType) {
   const span: number = rules.spanClassMetres[type.icao as keyof typeof rules.spanClassMetres];
-  if (!span) throw new Error('Missing Munich wingspan class for ' + type.icao);
-  const category = span >= 65 ? 'heavy' : type.icao === 'DH8D' ? 'prop' : type.wtc === 'L' ? 'light' : 'jet';
+  if (!span) throw new Error('Missing wingspan class for ' + type.icao);
+  // GA: light singles up to 2 t MTOW, which have their own intersections and stands (EDDN only).
+  const category = span >= 65 ? 'heavy' : type.icao === 'DH8D' ? 'prop' : span <= 15 ? 'ga' : type.wtc === 'L' ? 'light' : 'jet';
   return { span, category } as const;
 }
 
 export function intersections(runway: string, type: AircraftType) {
-  return rules.runways[runway as keyof typeof rules.runways][profile(type).category];
+  return (rules.runways[runway as keyof typeof rules.runways] as Record<string, string[]>)[profile(type).category];
 }
 
 // Preference tiers are a simulation policy. Never spill into an incompatible bay.
@@ -24,6 +25,7 @@ export function parkingPools(ac: Aircraft) {
   if (span === 80) return [t2 ? p.t2Super : p.t1Super];
   if (span === 65) return t2 ? [p.t2Heavy, p.t2Super] : [p.t1Heavy, p.t1Super];
   if (ac.type.icao === 'C56X') return [p.business];
+  if (profile(ac.type).category === 'ga') return [(p as { ga?: string[] }).ga ?? []];
   if (!t2) return [p.t1Contact, p.t1Remote];
   return rules.regional.includes(ac.type.icao) ? [p.t2Regional, p.t2Contact] : [p.t2Contact];
 }

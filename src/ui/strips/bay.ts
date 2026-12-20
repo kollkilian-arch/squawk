@@ -190,7 +190,7 @@ export class StripBay {
     const { traffic, time } = this.world;
     const plan = traffic.schedule;
     const forecast = plan
-      ? `<div class="bay-title" title="Scheduled entries across Munich, before spacing and capacity checks"><span class="name">Next 15 min</span>
+      ? `<div class="bay-title" title="Scheduled entries across the airport, before spacing and capacity checks"><span class="name">Next 15 min</span>
           <span class="count">ARR ${plan.arrivals.forecast(time, traffic.meanInterval)}</span>
           <span class="count">DEP ${plan.departures.forecast(time, traffic.depInterval)}</span></div>`
       : '';

@@ -4,6 +4,15 @@
 
 A browser air traffic control game focused on realism. Work all stations at **Munich (EDDM)** in one continuous session or practise a single position. Radar procedures are digitised from the German AIP.
 
+**Nuremberg (EDDN)** is a smaller starter airport: one runway (10/28), no apron unit (Ground works the stands) and lighter traffic. Choose it under Airport on the landing page, or open `?apt=EDDN`.
+
+At Tower (or All positions) Nuremberg also has **VFR traffic** (landing page: VFR traffic, None to Busy). It comes in three kinds:
+- Arrivals call at a reporting point (NOVEMBER, OSCAR, FOXTROT or SIERRA) and orbit until you `JOIN` them. They fly the published route into the downwind, report downwind and wait for `LAND` or `TGO`. After landing they taxi to GA stands 81–86.
+- Departures taxi out and line up at B (28) or E (10). After takeoff they leave via their reporting point, and you release them with `FCA` (squawk 7000, frequency change approved).
+- Circuit traffic flies one or two touch-and-goes (`TGO`) before a full-stop `LAND`.
+
+VFR flights stay below 3000 ft and are not separated from IFR (class D). Watch the runway yourself.
+
 - Center hands you arrivals approaching the four clearance limits: **ROKIL** (NW), **LANDU** (NE), **NAPSA** (SE) and **BETOS** (SW).
 - Each arrival is on its STAR (e.g. ROKIL 1B) and flies the RNAV transition behind it onto the downwind.
 - You descend and vector it onto the ILS for 26L/26R (or 08L/08R) and keep it separated: 3 NM / 1000 ft, plus RECAT-EU wake minima on final.
@@ -216,3 +225,11 @@ This is simplified game data, **not for navigation**.
 - `src/ui/`: radar scope (Canvas 2D), strip bay, comms log, context menus, pilot voices.
 - `src/landing.ts` and `src/play.ts`: entry points of the two pages.
 - `src/data/`: airport, aircraft performance and traffic-mix JSON.
+
+## EDDN data sources
+
+From **AIP Germany (DFS BasicIFR), effective 26 NOV 2026**: AD 2.12 thresholds and bearings, AD 2.18 frequencies, the RNAV transitions DODAS/LETKU/PIVIR/UPALA 1T (RWY 10) and 1V (RWY 28) with their holds, ILS INUE/INUW with FAFs VENUB (4200 ft) and OSNUB (4000 ft), missed approach direct NUB 5000 ft, and the RNAV SIDs BOLSI/ERETO/RODIS/SUKAD/SULUS 1C/1G to FL70. Waypoints come from the AIP coordinate tables; 60 published leg distances match to within 0.15 NM.
+
+Approximations: one 4000 ft MVA sector, STAR crossing levels, the missed-approach turn altitude and the Center frequency are estimates; the CTR, conventional and LOC procedures are left out. The surface comes from OpenStreetMap (`node scripts/import-eddn-surface.mjs`). GA stands 81–86 are used by VFR traffic only.
+
+VFR data from **DFS BasicVFR, effective 10 DEC 2026** (Visual Operation Chart EDDN): the reporting points NOVEMBER, OSCAR, FOXTROT and SIERRA, their routes to the field, the 3000 ft CTR ceiling and the GA intersections B/C (28) and E/D (10). The route points and the CTR outline were read off the chart (about ±0.2 NM), and the CTR is drawn for display only. Circuits use 2000 ft and are flown on the side of the route the flight joins from (circuit traffic flies north). Traffic information and special VFR are not modelled.
