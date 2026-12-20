@@ -134,6 +134,9 @@ export interface LocalFlight {
   standPos?: Vec;
   route: Vec[];
   pending?: string;
+  readyAt?: number;
+  rollAcceleration?: number;
+  exitSpeed?: number;
   nextContact?: string;
   takeoff?: 'TO' | 'ITO';
   entry?: string;
@@ -178,7 +181,7 @@ export function taxiVia(ac: Aircraft, r: RunwayEnd, cmd: string) {
 
 export function localActions(ac: Aircraft): [string, string][] {
   const f = ac.local!;
-  if (!ac.onFrequency || f.pending || (f.phase === 'AIRBORNE' && f.nextContact)) return [];
+  if (!ac.onFrequency || f.readyAt !== undefined || f.pending || (f.phase === 'AIRBORNE' && f.nextContact)) return [];
   if (f.phase === 'INBOUND' && !f.stand) return [];
   const boundary = ac.kind === 'dep' ? 'APR' : 'GRD';
   if (f.linked || f.owner === 'APR') {
@@ -431,10 +434,41 @@ export class Aerodrome {
     });
   }
 
+  private delayDeparture(ac: Aircraft, unit: Station) {
+    const f = ac.local!;
+    const rng = this.w.living;
+    const atStand = f.phase === 'STAND';
+    const atTower = f.owner === 'TWR' && (f.phase === 'SHORT' || f.phase === 'TAXI');
+    if (rng && ac.kind === 'dep' && (atStand || atTower) && rng.next() < (atStand ? 0.22 : 0.15)) {
+      const minutes = rng.int(1, atStand ? 4 : 2);
+      const reason = atStand ? rng.pick(['waiting for bags', 'boarding incomplete']) : 'finishing checks';
+      const delay = reason + ', ready in ' + minutes + (minutes === 1 ? ' minute' : ' minutes');
+      const location = atStand ? 'stand ' + f.stand
+        : (f.phase === 'TAXI' ? 'approaching holding point ' : 'holding short at ') + f.intersection;
+      const report = phrase(location + ', ' + delay, location.replace(/[A-Z0-9]+$/, spellChars) + ', ' + delay);
+      this.w.queuePilot(ac, join([phrase(unit.callsign), callsignPhrase(ac), report]), 0, () => {
+        ac.onFrequency = true;
+        ac.lastContactCall = this.w.time;
+        f.readyAt = this.w.time + minutes * 60;
+        this.w.schedule(minutes * 60, () => {
+          if (ac.done || ac.local !== f) return;
+          const ready = phrase(atStand ? 'ready, request pushback' : 'ready for departure');
+          this.w.queuePilot(ac, join([callsignPhrase(ac), ready]), 0, () => {
+            f.readyAt = undefined;
+            ac.lastContactCall = this.w.time;
+          });
+        });
+      });
+      return true;
+    }
+    return false;
+  }
+
   private checkIn(ac: Aircraft) {
     const r = this.runway(ac);
     const unit = frequency(ac, this.w);
     const f = ac.local!;
+    if (this.delayDeparture(ac, unit)) return;
     const msg =
       f.phase === 'TAXI' && f.owner === 'TWR'
         ? `approaching holding point at ${f.intersection}, runway ${r.id}, ready for departure`
@@ -522,6 +556,7 @@ export class Aerodrome {
       let cmd = tokens[0];
       if (cmd === 'APRON') cmd = 'APR';
       if (cmd === 'IMMEDIATE') cmd = 'ITO';
+      if (f.readyAt !== undefined) return fail('Wait for pilot to report ready');
       if (f.pending) return fail('Awaiting readback');
       // A taxi instruction with a route: "TAXI VIA N W2 D1 TWR" or "TAXI TO HOLDING POINT A13 VIA …".
       // The pilot flies the taxiways in the order named. Without a route it is the standard routing.
@@ -895,7 +930,7 @@ export class Aerodrome {
       f.phase = 'SHORT';
       this.checkIn(ac);
     }
-    if (ac.onFrequency && ac.control === 'incoming' && w.time - ac.lastContactCall > 90) {
+    if (ac.onFrequency && f.readyAt === undefined && ac.control === 'incoming' && w.time - ac.lastContactCall > 90) {
       ac.lastContactCall = w.time;
       w.queuePilot(ac, join([callsignPhrase(ac), phrase('how do you read?')]));
     }
@@ -911,6 +946,7 @@ export class Aerodrome {
         f.phase = 'ROLLOUT';
         const map = layout(r, ac.type);
         f.route = [...map.rollout];
+        f.exitSpeed = w.living?.range(20, 38);
         ac.alt = r.elevation;
         ac.approach = null;
         ac.vs = 0;
@@ -919,7 +955,9 @@ export class Aerodrome {
         w.emitEvent('landed', ac, `${ac.callsign} landed runway ${r.id}`);
       }
     } else if (f.phase === 'ROLL') {
-      ac.gs = ac.ias = Math.min(160, ac.gs + 4 * dt);
+      const heavy = ac.type.wtc === 'H' || ac.type.wtc === 'J';
+      f.rollAcceleration ??= w.living?.range(heavy ? 3 : 3.6, heavy ? 3.9 : 4.7) ?? 4;
+      ac.gs = ac.ias = Math.min(160, ac.gs + f.rollAcceleration * dt);
       const u = dirVec(r.course);
       ac.pos = { x: ac.pos.x + (u.x * ac.gs * dt) / 3600, y: ac.pos.y + (u.y * ac.gs * dt) / 3600 };
       if (ac.gs >= 155) {
@@ -954,8 +992,8 @@ export class Aerodrome {
         // Decelerate to rapid-exit speed by the selected turnoff.
         const turn = layout(r, ac.type).rollout[0];
         const distance = f.route[0] === turn ? dist(ac.pos, turn) : 0;
-        const deceleration = (ac.gs ** 2 - 30 ** 2) / (7200 * Math.max(distance, 0.001));
-        ac.gs = Math.max(25, ac.gs - dt * (distance ? Math.max(0, deceleration) : 1.4));
+        const deceleration = (ac.gs ** 2 - (f.exitSpeed ?? 30) ** 2) / (7200 * Math.max(distance, 0.001));
+        ac.gs = Math.max(f.exitSpeed ? Math.min(25, f.exitSpeed) : 25, ac.gs - dt * (distance ? Math.max(0, deceleration) : 1.4));
       } else ac.gs = f.phase === 'PUSHING' ? 5 : f.phase === 'ENTERING' && f.takeoff !== 'ITO' ? 12 : 18;
       // Preserve remaining travel distance across densely digitised curves.
       let remaining = (ac.gs * dt) / 3600;

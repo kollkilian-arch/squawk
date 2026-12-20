@@ -29,6 +29,19 @@ const showSttNote = () => {
 sttSelect.addEventListener('change', showSttNote);
 showSttNote();
 
+const operations = $<HTMLSelectElement>('opt-living');
+const weatherMode = $<HTMLSelectElement>('opt-wx');
+function updateOperations() {
+  const living = operations.value === '1';
+  $('start-time').hidden = !living || weatherMode.value === 'live';
+  $('living-note').textContent = living
+    ? 'Traffic peaks, crew delays and occasional readback mistakes. Choose generated weather to set the start time.'
+    : 'Steady traffic with standard runway timing and crew readiness.';
+}
+operations.addEventListener('change', updateOperations);
+weatherMode.addEventListener('change', updateOperations);
+updateOperations();
+
 const station = $<HTMLSelectElement>('opt-station');
 const arrivals = $<HTMLSelectElement>('opt-arr');
 const departures = $<HTMLSelectElement>('opt-dep');
@@ -87,6 +100,8 @@ $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
       : { station: (station.value || undefined) as Settings['station'] }),
     arr: arrivals.disabled ? 0 : Number(arrivals.value),
     dep: Number($<HTMLSelectElement>('opt-dep').value),
+    living: operations.value === '1',
+    startMinute: $('start-time').hidden ? undefined : Number($<HTMLSelectElement>('opt-start').value),
     rwy: $<HTMLSelectElement>('opt-rwy').value as Settings['rwy'],
     wx: $<HTMLSelectElement>('opt-wx').value as Settings['wx'],
     voice: $<HTMLSelectElement>('opt-voice').value as Settings['voice'],
@@ -112,7 +127,8 @@ function showWeather(lw: LiveWeather | null) {
     box.classList.add('off');
     $('wx-raw').textContent = 'No current METAR available. The session will use generated weather.';
     $('wx-age').textContent = '';
-    $<HTMLSelectElement>('opt-wx').value = 'random';
+    weatherMode.value = 'random';
+    updateOperations();
     return;
   }
   const m = lw.metar;

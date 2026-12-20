@@ -4,7 +4,7 @@ import { altFromFL, flFromAlt, loadAirspace, runwayFrame, transitionLevel, type 
 import { updateAircraft } from './aircraft';
 import { parseCommand, type Command } from './commands';
 import { dist } from './geo';
-import { join, type Phrase } from './phraseology';
+import { join, spokenFix, type Phrase } from './phraseology';
 import {
   applyCommand,
   atcTransmission,
@@ -88,6 +88,7 @@ export interface WorldOptions {
   meanInterval?: number;
   /** Mean seconds between departures (0 = arrivals only). */
   depInterval?: number;
+  living?: boolean;
   spawn?: boolean;
   qnh?: number;
   wind?: { dir: number; speed: number };
@@ -120,6 +121,7 @@ export class World implements PilotContext {
   readonly qnh: number;
   readonly atis: string;
   readonly config: string;
+  readonly living?: Rng;
   readonly startUtc: number;
   readonly metar: Metar | null;
   aircraft: Aircraft[] = [];
@@ -145,6 +147,7 @@ export class World implements PilotContext {
   private tasks: { at: number; fn: () => void }[] = [];
   private radioQueue: RadioItem[] = [];
   private busyUntil = new Map<string, number>();
+  private misheard = new WeakSet<Aircraft>();
   private radarTransfers = new Set<string>();
 
   private channel(ac: Aircraft) {
@@ -155,7 +158,7 @@ export class World implements PilotContext {
     const channel = this.channel(ac);
     this.busyUntil.set(channel, Math.max(this.busyUntil.get(channel) ?? 0, this.time) + this.duration(phrase));
   }
-  private lastLanding = new Map<string, number>();
+  private occupiedUntil = new Map<string, number>();
   private lateCalled = new Set<string>();
   private active = { los: new Set<string>(), wake: new Set<string>(), msaw: new Set<string>(), stca: new Set<string>() };
   private txListeners: ((t: Transmission) => void)[] = [];
@@ -182,7 +185,10 @@ export class World implements PilotContext {
     this.startUtc = opts.startUtc ?? (mt ? mt.hour * 3600 + mt.minute * 60 + 5 * 60 : 14 * 3600);
     const arrivals = opts.station === 'DEL' ? 0 : (opts.meanInterval ?? 110);
     const departures = opts.station === 'DEL' ? opts.depInterval || 100 : (opts.depInterval ?? (opts.station ? 100 : 0));
-    this.traffic = new TrafficGenerator(this.rng, this.airspace, this.config, arrivals, departures, !!opts.station);
+    const seed = opts.seed ?? 1;
+    if (opts.living) this.living = new Rng(seed ^ 0xa173);
+    this.traffic = new TrafficGenerator(this.rng, this.airspace, this.config, arrivals, departures, !!opts.station,
+      opts.living ? { seed, start: this.startUtc } : undefined);
     if (opts.station) {
       this.local = new Aerodrome(this, opts.station);
       this.traffic.nextDeparture = 8;
@@ -231,10 +237,9 @@ export class World implements PilotContext {
     while (this.tasks.length && this.tasks[0].at <= this.time) this.tasks.shift()!.fn();
 
     if (this.spawnEnabled) {
-      const ac = this.traffic.maybeSpawn(this.time, this.aircraft, this.qnh);
-      if (ac && this.controllers && !this.staffed(ac) && !this.controllers.canAccept(ac)) {
-        this.traffic.nextSpawn = this.time + 20;
-      } else if (ac) this.local ? this.local.enter(ac) : this.addAircraft(ac);
+      const ac = this.traffic.maybeSpawn(this.time, this.aircraft, this.qnh,
+        (a) => !this.controllers || this.staffed(a) || this.controllers.canAccept(a));
+      if (ac) this.local ? this.local.enter(ac) : this.addAircraft(ac);
       const dep = this.traffic.maybeSpawnDeparture(this.time, this.aircraft, this.qnh);
       if (dep) this.local ? this.local.enter(dep) : this.addAircraft(dep);
     }
@@ -272,7 +277,16 @@ export class World implements PilotContext {
         ac.lastContactCall = this.time;
       };
       if (!this.local?.linked) contacted();
-      this.queuePilot(ac, initialCall(ac, this, this.atis), 0, this.local?.linked ? contacted : undefined);
+      let call = initialCall(ac, this, this.atis);
+      if (this.living && this.staffed(ac) && this.living.next() < 0.25) {
+        const exit = ac.sid && this.airspace.sids.get(ac.sid)?.exit;
+        if (exit && this.airspace.fixes.has(exit)) {
+          call = join([call, { text: 'request direct ' + exit, spoken: 'request direct ' + spokenFix(exit) }]);
+        } else if (ac.kind === 'arr' && ac.alt > ac.clearedAlt + 500) {
+          call = join([call, { text: 'request lower when available', spoken: 'request lower when available' }]);
+        }
+      }
+      this.queuePilot(ac, call, 0, this.local?.linked ? contacted : undefined);
     } else if (ac.onFrequency && ac.control === 'incoming' && this.time - ac.lastContactCall > REPEAT_CALL_S) {
       const first = !this.lateCalled.has(ac.id);
       ac.lastContactCall = this.time;
@@ -306,12 +320,13 @@ export class World implements PilotContext {
         return;
       }
       if (appr.gsCaptured && along < 0.05) {
-        const last = this.lastLanding.get(rwy.id) ?? -Infinity;
-        if (this.time - last < RUNWAY_OCCUPANCY_S) {
+        if (this.time < (this.occupiedUntil.get(rwy.id) ?? 0)) {
           this.goAround(ac, `runway ${rwy.id} occupied`);
           return;
         }
-        this.lastLanding.set(rwy.id, this.time);
+        const heavy = ac.type.wtc === 'H' || ac.type.wtc === 'J';
+        const occupancy = this.living?.range(heavy ? 52 : 40, heavy ? 75 : 62) ?? RUNWAY_OCCUPANCY_S;
+        this.occupiedUntil.set(rwy.id, this.time + occupancy);
         ac.done = 'landed';
         this.score.landed++;
         this.score.points += POINTS.landed;
@@ -575,6 +590,14 @@ export class World implements PilotContext {
       return;
     }
 
+    // Only an isolated vector can be misheard. A correction cannot be misheard a second time.
+    const vector = cmds[0];
+    if (this.living && this.staffed(ac) && cmds.length === 1 && vector.k === 'heading' &&
+        !ac.approach && !this.misheard.has(ac) && this.living.next() < 0.07) {
+      this.misheard.add(ac);
+      const hdg = vector.hdg > 340 ? vector.hdg - 20 : vector.hdg + 20;
+      cmds = [{ ...vector, hdg }];
+    }
     const accepted: Command[] = [];
     const parts: Phrase[] = [];
     for (const c of cmds) {

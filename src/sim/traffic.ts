@@ -1,3 +1,4 @@
+import { Timetable } from './timetable';
 import { altFromFL, type Airspace } from './airspace';
 import { dirVec, dist, norm360 } from './geo';
 import type { Rng } from './rng';
@@ -53,6 +54,7 @@ export interface DepartureSpec {
 }
 
 export class TrafficGenerator {
+  readonly schedule?: { arrivals: Timetable; departures: Timetable };
   nextSpawn = 5;
   nextDeparture = 40;
   private counter = 0;
@@ -68,14 +70,23 @@ export class TrafficGenerator {
     public depInterval = 0,
     /** Local positions place flights at their stands or holding points and control runway use themselves. */
     private local = false,
-  ) {}
+    living?: { seed: number; start: number },
+  ) {
+    if (living) {
+      this.schedule = {
+        arrivals: new Timetable(living.seed ^ 0x31ab, living.start, false, this.nextSpawn),
+        departures: new Timetable(living.seed ^ 0x6501, living.start, true, local ? 8 : this.nextDeparture),
+      };
+    }
+  }
 
   /** Returns a new departure (airborne, just transferred by Tower) if one is due and the runway is free. */
   maybeSpawnDeparture(time: number, existing: Aircraft[], qnh: number): Aircraft | null {
     if (this.depInterval <= 0 || time < this.nextDeparture) return null;
     const spec = this.randomDepartureSpec(existing);
     const ac = spec ? this.placeDeparture(spec, time, existing, qnh) : null;
-    this.nextDeparture = time + (ac ? this.rng.range(0.6, 1.4) * this.depInterval : 15);
+    this.nextDeparture = !ac ? time + 15
+      : this.schedule?.departures.release(time, this.depInterval) ?? time + this.rng.range(0.6, 1.4) * this.depInterval;
     return ac;
   }
 
@@ -179,11 +190,17 @@ export class TrafficGenerator {
   }
 
   /** Returns a new arrival if one is due and can be placed without conflict. */
-  maybeSpawn(time: number, existing: Aircraft[], qnh: number): Aircraft | null {
+  maybeSpawn(time: number, existing: Aircraft[], qnh: number, accept?: (ac: Aircraft) => boolean): Aircraft | null {
     if (this.meanInterval <= 0 || time < this.nextSpawn) return null;
     const spec = this.randomSpec(existing);
     const ac = spec ? this.place(spec, time, existing, qnh) : null;
-    this.nextSpawn = time + (ac ? this.rng.range(0.6, 1.4) * this.meanInterval : 20);
+    // A held arrival retries its current slot rather than consuming the next one.
+    if (ac && accept && !accept(ac)) {
+      this.nextSpawn = time + 20;
+      return null;
+    }
+    this.nextSpawn = !ac ? time + 20
+      : this.schedule?.arrivals.release(time, this.meanInterval) ?? time + this.rng.range(0.6, 1.4) * this.meanInterval;
     return ac;
   }
 

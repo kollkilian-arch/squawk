@@ -1,6 +1,8 @@
 import { positions, type Position } from '../sim/controllers';
 /** Session settings, carried from the landing page to the game in the URL (shareable, e.g. play.html?seed=42). */
 export interface Settings {
+  living?: boolean;
+  startMinute?: number;
   position?: Position;
   station?: import('../sim/aerodrome').LocalStation;
   /** Mean seconds between arrivals (0 = none). */
@@ -51,6 +53,8 @@ export function readSettings(search: string): Settings {
   const station = q.get('station')?.toUpperCase();
   const role = q.get('position')?.toUpperCase() ?? (station === 'APR/GRD/TWR' ? station : undefined);
   const position = positions.find((p) => p === role);
+  const start = q.get('start');
+  const startMinute = start && /^\d+$/.test(start) && Number(start) < 1440 ? Number(start) : undefined;
   const seed = q.get('seed');
   const voice = q.get('voice');
   return {
@@ -61,6 +65,8 @@ export function readSettings(search: string): Settings {
         : {}),
     voice: voice === 'neural' || voice === 'browser' || voice === 'off' ? voice : defaultVoice(),
     stt: q.get('stt') === 'local' ? 'local' : 'browser',
+    ...(startMinute !== undefined && q.get('living') === '1' && q.get('wx') === 'random' ? { startMinute } : {}),
+    ...(q.get('living') === '1' ? { living: true } : {}),
     arr: num('arr', DEFAULTS.arr),
     dep: num('dep', DEFAULTS.dep),
     rwy: rwy === '26' || rwy === '08' ? rwy : 'auto',
@@ -71,6 +77,8 @@ export function readSettings(search: string): Settings {
 
 export function settingsQuery(s: Settings): string {
   const q = new URLSearchParams({ arr: String(s.arr), dep: String(s.dep), rwy: s.rwy, wx: s.wx, voice: s.voice, stt: s.stt });
+  if (s.living && s.wx === 'random' && s.startMinute !== undefined) q.set('start', String(s.startMinute));
+  if (s.living) q.set('living', '1');
   if (s.position) q.set('position', s.position);
   else if (s.station) q.set('station', s.station);
   if (s.seed !== null) q.set('seed', String(s.seed));

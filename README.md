@@ -21,6 +21,15 @@ Press **F1** in the game for the command reference. Example command: `DLH4AB R17
 
 The landing page (`index.html`) shows the live Munich weather and sets up the session: arrival and departure rates (either can be off), runway direction (from the wind, or forced 26/08), live or random weather, and an optional seed. **Start session** opens the game (`play.html`) with those settings in the URL.
 
+## Living Airport
+
+New sessions from the setup page default to Living Airport. Choose **Steady practice** for the original traffic and crew behaviour. Shared links enable Living Airport with `living=1`. Older links keep steady traffic. Choose generated weather to select a start time, or use live weather for the current UTC time.
+
+- The simulated timetable alternates arrival and departure peaks each hour, with extra morning departures, more evening arrivals and lighter overnight traffic. Rates are daytime averages. **Next 15 min** forecasts airport-wide entries before spacing and capacity checks. These are synthetic schedules using the game's airline and route mix.
+- Crews may request direct routing to their SID exit or a lower level. Use normal clearances when appropriate. A pilot can mishear a standalone heading by 20 degrees once per flight. The aircraft flies the readback. Repeat the correct heading to fix it.
+- Delays at stands last one to four simulated minutes. Final checks at Tower take one or two minutes. **DLY** shows seconds remaining. Both player and AI wait for the ready call, which may queue behind other transmissions.
+- Takeoff acceleration and landing exit speeds vary. Radar-only sessions use a variable occupancy timer.
+
 ## Continuous operations
 
 Select **Continuous** on the start page or open `play.html?station=ALL`. You work every position. Select a strip to follow the aircraft between Surface, Tower and Radar. Its station and frequency appear at the top. Each handoff keeps the same aircraft, flight plan and squawk. After the readback, allow five simulated seconds for retuning plus any radio queue before giving the next instruction.

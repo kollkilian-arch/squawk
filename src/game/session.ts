@@ -29,6 +29,7 @@ const FIELD_TITLE: Record<LabelField, string> = { callsign: '', level: 'Level', 
 export interface SessionOptions {
   position?: Position;
   station?: LocalStation;
+  living?: boolean;
   seed: number;
   meanInterval: number;
   depInterval?: number;
@@ -95,6 +96,7 @@ export class Session {
       station: opts.station,
       position: opts.position,
       seed: opts.seed,
+      living: opts.living,
       meanInterval: opts.meanInterval,
       depInterval: opts.depInterval ?? 0,
       config: opts.config,
@@ -176,6 +178,7 @@ export class Session {
   private welcome(opts: SessionOptions) {
     const w = this.world;
     const parts = [`Position open, information ${w.atis}.`];
+    if (opts.living) parts.push('Living Airport active. Check heading readbacks and watch for crew delays.');
     if (opts.position) parts.push('You control ' + opts.position + '. AI covers the other stations. Only your frequencies are audible.');
     if (w.traffic.meanInterval > 0) parts.push(`Arrivals ${w.arrivalRunways.join(' and ')}.`);
     if (w.traffic.depInterval > 0) parts.push(`Departures ${w.departureRunways.join(' and ')}.`);

@@ -148,7 +148,8 @@ export class StripBay {
       clr.splice(
         0,
         clr.length,
-        ac.local.pending ? ac.local.pending + '…' : ac.local.nextContact ? ac.local.phase + '→' + ac.local.nextContact : ac.local.phase,
+        ac.local.readyAt !== undefined ? 'DLY ' + Math.max(0, Math.ceil(ac.local.readyAt - this.world.time)) + 's'
+          : ac.local.pending ? ac.local.pending + '…' : ac.local.nextContact ? ac.local.phase + '→' + ac.local.nextContact : ac.local.phase,
       );
     const unit = displayUnit(ac);
     const owner = this.world.local?.linked
@@ -186,7 +187,14 @@ export class StripBay {
           return `<div class="${cls}" data-id="${s.id}" data-section="${section}" draggable="${section === 'controlled'}">${s.html}${s.outcome ? `<div class="s-stamp">${s.outcome}</div>` : ''}</div>`;
         })
         .join('')}</div>`;
-    this.root.innerHTML =
+    const { traffic, time } = this.world;
+    const plan = traffic.schedule;
+    const forecast = plan
+      ? `<div class="bay-title" title="Scheduled entries across Munich, before spacing and capacity checks"><span class="name">Next 15 min</span>
+          <span class="count">ARR ${plan.arrivals.forecast(time, traffic.meanInterval)}</span>
+          <span class="count">DEP ${plan.departures.forecast(time, traffic.depInterval)}</span></div>`
+      : '';
+    this.root.innerHTML = forecast +
       sec('Pending', 'calling or about to call', by('pending'), 'pending') +
       sec('Controlled', 'drag to set the sequence', controlled, 'controlled') +
       sec('Transferred', '', transferred, 'transferred');

@@ -88,7 +88,7 @@ export class Controllers {
     // Prioritise time-critical intercepts over routine descent and speed instructions.
     const priority = (a: Aircraft) => (this.plans.get(a)?.base || a.approach?.locEstablished ? 0 : 1);
     for (const ac of [...w.aircraft].sort((a, b) => priority(a) - priority(b))) {
-      if (this.staffed(ac) || !ac.onFrequency || ac.control === 'transferred' || ac.local?.pending) continue;
+      if (this.staffed(ac) || !ac.onFrequency || ac.control === 'transferred' || ac.local?.pending || ac.local?.readyAt !== undefined) continue;
       let plan = this.plans.get(ac);
       if (!plan) this.plans.set(ac, (plan = { next: 0 }));
       if (w.time < plan.next || w.time - ac.lastContactCall < 3 || !canSpeak(ac)) continue;

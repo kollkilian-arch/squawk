@@ -53,6 +53,13 @@
           <p id="mode-note" aria-live="polite"></p>
           <label id="position" hidden>Position <select id="opt-station"></select></label>
         </fieldset>
+        <label>Operations
+          <select id="opt-living" aria-describedby="living-note">
+            <option value="1">Living Airport</option>
+            <option value="0">Steady practice</option>
+          </select>
+        </label>
+        <p class="fine" id="living-note">Living Airport adds traffic peaks, pilot requests, readback mistakes and departure delays.</p>
         <label>Arrivals <select id="opt-arr"></select></label>
         <label>Departures <select id="opt-dep"></select></label>
         <label>Runways
@@ -69,6 +76,14 @@
           </select>
         </label>
 
+        <label id="start-time" hidden>Start UTC
+          <select id="opt-start">
+            <option value="330">05:30 · Morning departures</option>
+            <option value="840" selected>14:00 · Afternoon arrivals</option>
+            <option value="1140">19:00 · Evening arrivals</option>
+            <option value="1380">23:00 · Night shift</option>
+          </select>
+        </label>
         <details id="wx" class="wx" aria-live="polite">
           <summary class="wx-head"><span class="k">Munich METAR</span><span id="wx-age" class="age"></span></summary>
           <code id="wx-raw">Loading the latest Munich METAR</code>
