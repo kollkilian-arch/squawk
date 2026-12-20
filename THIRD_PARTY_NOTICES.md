@@ -35,3 +35,10 @@ available under the [Open Database License 1.0](https://opendatacommons.org/lice
 The adapted database is provided under the same license. The [importer](scripts/import-eddm-surface.mjs)
 extracts airport features, indexes shared geographic coordinates and orients parking lines.
 The data is a community mapping snapshot, for simulation only.
+
+## Vosk (local speech recognition)
+
+Local speech recognition uses [vosk-browser](https://github.com/ccoreilly/vosk-browser) and the
+[vosk-model-small-en-us-0.15](https://alphacephei.com/vosk/models) model by Alpha Cephei, both under the
+[Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The [fetch script](scripts/fetch-vosk-model.mjs)
+repackages the unmodified model files into the archive layout vosk-browser loads; they are served from this site.

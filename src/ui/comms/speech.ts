@@ -43,6 +43,8 @@ function normalize(text: string) {
     .replace(/\bi f r\b/g, 'ifr')
     .replace(/\bx ray\b/g, 'xray')
     .replace(/\btake off\b/g, 'takeoff')
+    // A restricted vocabulary hears the homophone the parser cannot place: "cleared four takeoff".
+    .replace(/\bcleared four takeoff\b/g, 'cleared for takeoff')
     .replace(/\b(\d{1,2})([lr])\b/g, (_, n, side) => n + (side === 'l' ? ' left' : ' right'))
     .replace(
       /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?: (one|two|three|four|five|six|seven|eight|nine))?\b/g,
@@ -379,7 +381,15 @@ function rankedAlternatives(finals: SpeechRecognitionResult[], best: string) {
   return [...out].slice(0, 12);
 }
 
-export class PushToTalk {
+/** A push-to-talk recogniser: the browser's own (Web Speech) or the local Vosk one. */
+export interface Listener {
+  readonly active: boolean;
+  start(status: (s: string) => void, complete: (text: string, alternatives: string[]) => void, interim?: (text: string) => void): void;
+  cancel(): void;
+  release(): void;
+}
+
+export class PushToTalk implements Listener {
   private cancelCurrent?: () => void;
   private releaseCurrent?: () => void;
   get active() {

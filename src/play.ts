@@ -20,6 +20,7 @@ const session = new Session({
   startUtc: weather ? now.getUTCHours() * 3600 + now.getUTCMinutes() * 60 + now.getUTCSeconds() : undefined,
   wantedLive: settings.wx === 'live',
   voice: settings.voice,
+  stt: settings.stt,
 });
 (window as unknown as { atc: Session }).atc = session; // handy for debugging in the console
 document.getElementById('boot')!.hidden = true;

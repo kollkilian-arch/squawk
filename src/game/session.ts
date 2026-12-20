@@ -1,4 +1,7 @@
-import { PushToTalk, hear, spokenTaxi } from '../ui/comms/speech';
+import { PushToTalk, hear, spokenTaxi, type Listener } from '../ui/comms/speech';
+import { LocalPushToTalk } from '../ui/comms/vosk';
+import { vocabulary } from '../ui/comms/vocabulary';
+import { TranscriptLog, type TranscriptEntry } from '../ui/comms/transcripts';
 import { CALLSIGN_RE } from '../sim/commands';
 import type { Vec } from '../sim/geo';
 import type { Position } from '../sim/controllers';
@@ -35,6 +38,8 @@ export interface SessionOptions {
   /** Live weather was requested (to explain a fallback to generated weather). */
   wantedLive?: boolean;
   voice?: VoiceMode;
+  /** Speech recognition engine (default: the browser's). */
+  stt?: 'browser' | 'local';
 }
 
 /** A command line: the main one under the radar, or the one at the bottom of a pop-out window. */
@@ -52,7 +57,13 @@ export class Session {
   private scopes: RadarScope[] = [];
   private strips: StripBay;
   private log: CommsLog;
-  private ptt = new PushToTalk();
+  private ptt: Listener;
+  /** Recent voice transmissions, for working out why one was not understood (also `atc.speechLog` in the console). */
+  get speechLog() {
+    return this.transcripts;
+  }
+  private stt: 'browser' | 'local';
+  private transcripts = new TranscriptLog();
   private voices: PilotVoices;
   private menu = new ContextMenu();
   private paused = false;
@@ -69,6 +80,16 @@ export class Session {
 
   constructor(opts: SessionOptions) {
     this.voices = new PilotVoices(opts.voice ?? 'browser');
+    this.stt = opts.stt ?? 'browser';
+    if (this.stt === 'local') {
+      const local = new LocalPushToTalk(() => vocabulary(this.world));
+      local.onState = (s) => {
+        if (s.kind === 'ready') this.log.info('Local speech recognition ready');
+        else if (s.kind === 'error') this.log.error('Local speech recognition failed · ' + s.message);
+      };
+      local.load();
+      this.ptt = local;
+    } else this.ptt = new PushToTalk();
     this.world = new World({
       station: opts.station,
       position: opts.position,
@@ -496,17 +517,31 @@ export class Session {
             $('ptt').classList.remove('on');
             this.clearTaxi();
             const { cmd, text: heard, reason } = hear([text, ...alternatives], this.world.aircraft, selected, this.world);
+            const entry: TranscriptEntry = {
+              at: new Date().toISOString(),
+              engine: this.stt,
+              heard: [text, ...alternatives],
+              ...(heard !== text ? { used: heard } : {}),
+              selected: this.world.get(selected)?.callsign,
+              traffic: this.world.aircraft.filter((a) => this.world.staffed(a)).map((a) => `${a.callsign} ${a.tele}`),
+              ...(this.stt === 'local' ? { words: vocabulary(this.world).length } : {}),
+            };
             if (!cmd) {
               const message = 'Not sent · “' + text + '” · ' + reason;
               line.err.textContent = message;
               this.log.info(message);
+              this.transcripts.add({ ...entry, reason });
               return;
             }
             if (this.send(cmd, win.document)) {
               line.history.unshift(cmd);
               line.idx = -1;
               this.log.info('Heard “' + heard + '” → ' + cmd);
-            } else this.log.error('Not sent · ' + heard + ' · ' + line.err.textContent);
+              this.transcripts.add({ ...entry, cmd });
+            } else {
+              this.log.error('Not sent · ' + heard + ' · ' + line.err.textContent);
+              this.transcripts.add({ ...entry, cmd, reason: 'Simulator refused · ' + line.err.textContent });
+            }
           },
           (heard) => this.previewSpoken(heard, selected),
         );
@@ -659,6 +694,8 @@ export class Session {
 
   private bindHud() {
     $('btn-pause').onclick = () => this.togglePause();
+    $('btn-transcripts').onclick = () => this.transcripts.download();
+    if (this.stt === 'local') $('ptt').title = 'Hold Space with an empty command line. Speech is recognised in this browser; audio never leaves the device.';
     document.querySelectorAll<HTMLButtonElement>('[data-warp]').forEach((b) => {
       b.onclick = () => {
         this.warp = Number(b.dataset.warp);

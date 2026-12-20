@@ -20,6 +20,13 @@ const voiceSelect = $<HTMLSelectElement>('opt-voice');
 const showVoiceNote = () => ($('voice-note').hidden = voiceSelect.value !== 'neural');
 voiceSelect.addEventListener('change', showVoiceNote);
 showVoiceNote();
+const sttSelect = $<HTMLSelectElement>('opt-stt');
+const showSttNote = () => {
+  $('stt-note-browser').hidden = sttSelect.value !== 'browser';
+  $('stt-note-local').hidden = sttSelect.value !== 'local';
+};
+sttSelect.addEventListener('change', showSttNote);
+showSttNote();
 
 const station = $<HTMLSelectElement>('opt-station');
 const arrivals = $<HTMLSelectElement>('opt-arr');
@@ -49,6 +56,7 @@ $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
     rwy: $<HTMLSelectElement>('opt-rwy').value as Settings['rwy'],
     wx: $<HTMLSelectElement>('opt-wx').value as Settings['wx'],
     voice: $<HTMLSelectElement>('opt-voice').value as Settings['voice'],
+    stt: $<HTMLSelectElement>('opt-stt').value as Settings['stt'],
     seed: /^\d+$/.test(seed) ? Number(seed) : null,
   };
   if (s.arr === 0 && s.dep === 0) {

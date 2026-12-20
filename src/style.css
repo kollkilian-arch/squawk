@@ -276,4 +276,6 @@ body.popout .radar-pane { display: block; min-height: 0; }
 @media (max-width: 900px) { .legal-links { display: none; } }
 #ptt { font: bold 11px var(--mono); color: var(--accent); white-space: nowrap; padding: 5px 7px; border: 1px solid var(--line); border-radius: 3px; }
 #ptt.on { background: var(--accent); color: #0b1117; }
-@media (max-width: 700px) { #ptt { display: none; } }
+#btn-transcripts { font: 11px var(--mono); color: var(--dim); background: none; border: 0; padding: 0; cursor: pointer; white-space: nowrap; text-decoration: underline; }
+#btn-transcripts:hover { color: var(--accent); }
+@media (max-width: 700px) { #ptt, #btn-transcripts { display: none; } }

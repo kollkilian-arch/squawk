@@ -21,8 +21,8 @@
 
       <h2>2. Kurzfassung</h2>
       <p>
-        SQUAWK ist eine statische Webseite. Es gibt kein Benutzerkonto, keine Cookies, keinen lokalen Speicher für Ihre Daten, keine
-        Werbung und keine Reichweitenmessung. Spielstand und Einstellungen verlassen Ihren Browser nicht. Personenbezogene Daten
+        SQUAWK ist eine statische Webseite. Es gibt kein Benutzerkonto, keine Cookies, keine Werbung und keine Reichweitenmessung.
+        Spielstand, Einstellungen und das Sprachprotokoll (Abschnitt 6) verlassen Ihren Browser nicht. Personenbezogene Daten
         entstehen nur beim Abruf der Seite (Hosting) und, nur auf Ihren Wunsch, bei der Sprachausgabe mit Neural-Stimmen und bei der
         Spracheingabe.
       </p>
@@ -74,6 +74,19 @@
         selbst speichert und übermittelt keine Audiodaten; nur der erkannte Text wird lokal im Spiel ausgewertet. Rechtsgrundlage ist
         Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO). Ohne Spracheingabe lässt sich das Spiel vollständig über Tastatur und Maus bedienen.
       </p>
+      <p>
+        Wählen Sie stattdessen die <em>lokale</em> Spracherkennung, lädt Ihr Browser einmalig das Sprachmodell Vosk (ca. 40 MB) von
+        dieser Website und speichert es in seinem lokalen Speicher (IndexedDB). Die Erkennung läuft dann vollständig in Ihrem Browser;
+        die Aufnahme verlässt Ihr Gerät nicht. Das Mikrofon bleibt bis zu zwei Minuten nach dem letzten Funkspruch geöffnet, damit der
+        Anfang des nächsten Funkspruchs nicht verloren geht; Audio wird nur ausgewertet, solange Sie die Leertaste halten (plus 0,3
+        Sekunden davor).
+      </p>
+      <p>
+        Für die Fehlersuche speichert SQUAWK die letzten 200 erkannten Funksprüche als Text (erkannter Wortlaut, daraus erzeugtes
+        Kommando, Rufzeichen des Verkehrs) im lokalen Speicher Ihres Browsers (localStorage). Diese Daten werden nicht übertragen. Mit
+        „Speech log“ in der Fußzeile des Spiels können Sie sie als Datei herunterladen; löschen lassen sie sich über die
+        Website-Daten Ihres Browsers.
+      </p>
 
       <h2>7. Links</h2>
       <p>
@@ -108,8 +121,11 @@
       </p>
       <p>
         <strong>Speech input:</strong> only while you hold Space and after you allow microphone access, your browser&rsquo;s speech recognition
-        is used; many browsers send the audio to their vendor (e.g. Google for Chrome, Apple for Safari). SQUAWK itself neither stores
-        nor transmits audio. The game is fully playable without it.
+        is used; many browsers send the audio to their vendor (e.g. Google for Chrome, Apple for Safari). With <em>local</em> recognition
+        instead, the Vosk model (about 40 MB) is downloaded once from this site and kept in IndexedDB, and audio never leaves your
+        device. SQUAWK itself neither stores nor transmits audio. The text of the last 200 recognised transmissions is kept in your
+        browser&rsquo;s localStorage for troubleshooting and never sent anywhere (download it with &ldquo;Speech log&rdquo;). The game is
+        fully playable without speech input.
       </p>
       <p>
         <strong>Your rights:</strong> access, rectification, erasure, restriction, portability, objection and withdrawal of consent, and

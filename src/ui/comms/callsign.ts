@@ -45,7 +45,7 @@ const ALIASES: Record<string, string[]> = {
   eurowings: ['euro wings', 'euro wing', 'eurowing', 'europe wings'],
   speedbird: ['speed bird', 'speed birds', 'speedbirds'],
   easy: ['easyjet', 'easy jet', 'ezy', 'easy jets', 'ez'],
-  airfrans: ['air france', 'air frans', 'airfrance', 'air franz'],
+  airfrans: ['air france', 'air frans', 'airfrance', 'air franz', 'france', 'unk france'],
   klm: ['k l m', 'kay el em'],
   swiss: ['swiss air', 'swissair'],
   finnair: ['fin air', 'finn air', 'finair'],

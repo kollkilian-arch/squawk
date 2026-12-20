@@ -94,6 +94,20 @@
           Neural voices download the Kokoro model from huggingface.co and its runtime from cdn.jsdelivr.net. Those services receive your IP
           address. Synthesis runs in your browser. See the <a href="datenschutz.html">privacy policy</a>.
         </p>
+        <label>Speech recognition
+          <select id="opt-stt">
+            <option value="browser">Browser (cloud)</option>
+            <option value="local">Local, experimental (downloads 40 MB)</option>
+          </select>
+        </label>
+        <p class="fine" id="stt-note-browser" hidden>
+          Chrome and Edge send your voice to their provider for transcription. Taxiways and callsigns are often misheard.
+        </p>
+        <p class="fine" id="stt-note-local" hidden>
+          Recognises speech in your browser with the Vosk model, downloaded once from this site. It only listens for the
+          words the game understands at that moment, so callsigns and taxiways come through reliably. Your voice never
+          leaves the device. Fix and SID names are not in its vocabulary yet.
+        </p>
         <label>Seed <input id="opt-seed" type="text" inputmode="numeric" pattern="\d*" placeholder="random" /></label>
         <button type="submit" class="btn primary wide">Open position</button>
         <p class="hint">Opens the radar. Press F1 in the game for the command reference.</p>
@@ -159,7 +173,7 @@
           <a href="https://github.com/openscope/openscope" rel="noopener">openscope</a> (MIT licence). Weather is the latest METAR from
           <a href="https://aviationweather.gov/" rel="noopener">aviationweather.gov</a>, refreshed every 30 minutes. The airport map is ©
           <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a> (ODbL 1.0). Neural pilot voices use
-          the open Kokoro-82M model (Apache-2.0). More in the <a href="impressum.html">legal notice</a>.
+          the open Kokoro-82M model (Apache-2.0); local speech recognition uses Vosk (Apache-2.0). More in the <a href="impressum.html">legal notice</a>.
         </p>
         <p class="warn">Simplified for a game. Not for real-world navigation.</p>
       </section>
