@@ -32,3 +32,17 @@ The Tower panel combines the radar arrival forecast with local IFR and VFR traff
 **First playable scenario** — At EDDN, a landing jet misses its exit while a departure waits at an intersection and a VFR aircraft is downwind. The player can hold the departure, extend downwind and coordinate more arrival spacing.
 
 **Release checks** — Preserve one-second Surface and Tower updates. Verify reciprocal runway protection, independent Munich runways, valid taxi routes, AI recovery and readback timing. Review scoring so an appropriate safety decision earns no automatic penalty. Run seeded, hour-long sessions at both airports before release.
+
+## 5. Advanced Approach and Departure (playable)
+
+The [radar workflow](../README.md#update-5--approach-and-departure) shares sweep snapshots, plans and coordination across Radar 2. See [verification and modeling limits](update-5.md). Future disruptions can use the existing closure checks and time-limited flow restrictions. Weather changes, diversions and shift reporting remain separate work.
+
+
+### Procedure fidelity follow-ups
+
+These items are deferred beyond the playable Update 5 scope.
+
+- [ ] Verify chart-specific holding leg lengths and additional speed limits before encoding them.
+- [ ] Check the four Munich outbound DME gates directly against the current DFS chart sheets. The playable version uses corroborated gate values and current DFS antenna data.
+- [ ] Verify Munich’s local NTZ boundaries, monitoring limits, and runway-specific breakout instructions against the applicable publications before changing the model.
+- [ ] Add dependent parallel approaches as a separate operating mode once its procedures and separation rules are verified.

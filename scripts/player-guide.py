@@ -15,7 +15,7 @@ regular, bold, mono = 'Helvetica', 'Helvetica-Bold', 'Courier-Bold'
 chapters = [
     'Your first shift', 'Your first clearance', 'Choose a mode', 'Read the screen',
     'Apron and Ground', 'Tower', 'Approach', 'Departure', 'Continuous operations',
-    'Radio and troubleshooting', 'Command reference',
+    'Radio and troubleshooting', 'Command reference', 'Advanced radar',
 ]
 
 
@@ -81,7 +81,7 @@ for y, name, units in [(577, 'OUTBOUND', ['STAND', 'TAXI', 'TOWER', 'CLIMB', 'CE
             text(x + 51, y - 1, '->', 13, mono, sky)
 text(44, 433, 'Choose a lesson', 19, bold)
 for i, title in enumerate(chapters[1:], 2):
-    y = 394 - (i - 2) * 34
+    y = 394 - (i - 2) * 31
     text(44, y, f'{i:02}', 12, mono, teal)
     text(83, y, title, 13, bold)
     text(532, y, '->', 12, mono, teal)
@@ -151,6 +151,50 @@ lesson(10, 'Comms    /    Troubleshooting', 'Use the radio log to check what the
     ('Combine compatible instructions', 'Give the callsign once and put the transfer last. TO DEP clears takeoff and schedules a transfer after liftoff. In Expert mode, use full Tower clearances. Right-click a strip to prepare one or use F2 to open the clearance builder. Check the assigned runway first.'),
     ('If the pilot does not respond', 'Check the callsign, station, phase and last readback. After a handoff, allow about five simulated seconds for retuning plus any radio queue. If the pilot says unable, read the reason, check occupancy or route, then use the right-click menu.'),
 ], 'NO FLIGHTS ON YOUR FREQUENCY?', 'Check that the simulation is running and the relevant traffic flow is enabled. In With AI, upstream controllers may still be moving aircraft to your position. Use Practice to start closer to the action.')
+
+def advanced_sheet(standalone=False):
+    if standalone:
+        box(0, 729, 600, 6, '#FF572D')
+        text(38, 754, 'SQWK    /    Advanced radar', 23, bold)
+        text(425, 757, 'GAME USE ONLY', 12, mono, teal)
+        y = 700
+    else:
+        page(12, 'Quick reference', 'Select a radar flight. Type a line below or use F2 and edit an Advanced template. Check Probe, transmit and listen for the readback.')
+        y = 620
+    for heading, lines in [
+        ('SPEED AND ENERGY', [
+            'Maintain 180 knots until 6 miles final',
+            'Resume normal speed',
+            'Reduce to minimum clean speed',
+            'Maintain maximum speed',
+            'Approximately 25 track miles to touchdown']),
+        ('LEVELS AND ROUTING', [
+            'Cross ROKIL at or above 5000 feet',
+            'Cross ROKIL at or below FL100',
+            "Descend at pilot’s discretion",
+            'After passing 5000 feet, turn right heading 320',
+            'Proceed direct AKINI when passing 5000 feet',
+            'Turn immediately left heading 180',
+            'Expedite climb through FL100',
+            'Expedite descent through FL120']),
+        ('APPROACH AND HOLDING', [
+            'Expect ILS approach runway 26 right',
+            'Hold at ROKIL as published',
+            'Expect approach at 1435',
+            'Cancel approach clearance, climb to 5000 feet']),
+    ]:
+        text(44, y, heading, 11, bold, teal)
+        for line in lines:
+            y -= 18
+            text(44, y, line, 11, mono)
+        y -= 29
+    box(44, y-123, 512, 132, pale)
+    text(55, y-11, 'PLAN BEFORE TRANSMITTING', 11, bold, teal)
+    paragraph(55, y-33, 'Alt-drag on Radar to draft a turn. In Probe compare the green path with the gold glidepath. Give a level before expediting through it. Use a fix on the cleared route for crossing restrictions.', 480, 11)
+    paragraph(55, y-84, 'Drag rows in Arrivals or DMAN to plan the sequence. Use Coord for restrictions and release decisions. To leave a hold, send a heading or direct clearance.', 480, 11)
+    assert y-123 > 54
+    pdf.showPage()
+
 
 def command_sheet(standalone=False):
     if standalone:
@@ -228,6 +272,7 @@ def command_sheet(standalone=False):
 
 
 command_sheet()
+advanced_sheet()
 pdf.save()
 
 
@@ -240,6 +285,7 @@ def document(filename, title):
 
 pdf = document('commands.pdf', 'Text commands')
 command_sheet(True)
+advanced_sheet(True)
 pdf.save()
 
 

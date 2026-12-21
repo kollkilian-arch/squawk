@@ -20,6 +20,7 @@ export class ClearanceBuilder {
   private via = document.createElement('input');
   private contact = document.createElement('input');
   private radar: HTMLSelectElement[] = [];
+  private extra = document.createElement('input');
   private heading = document.createElement('input');
   private reviewed = '';
 
@@ -93,6 +94,7 @@ export class ClearanceBuilder {
     const vector = ['H','L','R'].includes(radar[0]);
     this.heading.hidden = !vector;
     if (vector) radar[0] += /^\d{1,3}$/.test(this.heading.value) ? this.heading.value.padStart(3, '0') : '000';
+    if (this.extra.value.trim()) radar.splice(radar.length-1,0,this.extra.value.trim());
     return { radar };
   }
 
@@ -111,6 +113,7 @@ export class ClearanceBuilder {
       this.radar = [];
       this.via.value = '';
       this.contact.checked = false;
+      this.extra.value = '';
       this.heading.value = '';
       this.previewKey = '';
       element('build-flight').textContent = ac ? [ac.callsign, unitOf(ac), f?.phase, 'RWY ' + ac.expectedRunway].filter(Boolean).join('  ') : 'CLEARANCE BUILDER';
@@ -173,7 +176,7 @@ export class ClearanceBuilder {
     if (!note.textContent && this.view.path) note.textContent = this.view.estimate ?? 'Projected track to threshold';
     const message = 'text' in result ? result.text : result.error ?? '';
     if (this.output.textContent !== message) this.output.textContent = message;
-    this.output.className = this.reviewed ? 'ready' : !waiting && (this.action || this.radar.some(s => s.value)) ? 'invalid' : '';
+    this.output.className = this.reviewed ? 'ready' : !waiting && (this.action || this.extra.value || this.radar.some(s => s.value)) ? 'invalid' : '';
     return !busy && 'input' in result ? result.input : undefined;
   }
 
@@ -240,6 +243,26 @@ export class ClearanceBuilder {
       for (const id of this.world.arrivalRunways) approach.add(new Option('ILS runway ' + id, 'ILS' + id));
       if (ac.approach) approach.add(new Option('Go around', 'GA'));
     }
+    const advanced = document.createElement('select');
+    advanced.setAttribute('aria-label','Advanced templates');
+    advanced.add(new Option('Advanced…',''));
+    const fix = ac.lateral.kind==='route' ? ac.lateral.fixes[ac.lateral.index] : fixes[0];
+    for (const text of ['Maintain 180 knots until 6 miles final','Reduce to minimum clean speed','Maintain maximum speed',
+      'Cross '+fix+' at or above 5000 feet','Cross '+fix+' at or below FL100',"Descend at pilot’s discretion",
+      'Approximately 25 track miles to touchdown','Expect ILS approach runway '+ac.expectedRunway,
+      'Hold at '+this.world.airspace.holds.keys().next().value+' as published','Expect approach at 1435',
+      'After passing 5000 feet, turn right heading 320','Cancel approach clearance, climb to 5000 feet',
+      'Turn immediately left heading 180','Expedite climb through FL100','Expedite descent through FL120',
+      'Proceed direct '+fix+' when passing 5000 feet']) advanced.add(new Option(text,text));
+    advanced.onchange = () => {
+      this.extra.value = advanced.value;
+      advanced.selectedIndex=0;
+      this.extra.focus();
+      this.refresh();
+    };
+    this.extra.placeholder='Edit advanced instruction';
+    this.extra.setAttribute('aria-label','Advanced instruction');
+    this.controls.append(advanced,this.extra);
     const transfer = field('Transfer');
     transfer.add(ac.kind === 'arr' ? new Option('Contact Tower', 'TWR') : new Option('Contact Center', 'CTR'));
   }

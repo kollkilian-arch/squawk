@@ -6,7 +6,9 @@ export interface Station {
   freq: string;
 }
 
-export type MissedTurn = { turnAlt: number; turnDme?: never } | { turnDme: number; turnAlt?: never };
+export type MissedTurn =
+  | { turnAlt: number; outboundDme?: { station: string; nm: number }; turnDme?: never }
+  | { turnDme: number; turnAlt?: never; outboundDme?: never };
 
 export interface RunwayEnd {
   id: string;
@@ -18,7 +20,7 @@ export interface RunwayEnd {
   ils: { ident: string; freq: string; course: number; gp: number };
   faf: { fix: string; alt: number };
   tower: Station;
-  /** Straight ahead to the altitude or outbound DME, then direct to the holding fix. */
+  /** Straight ahead to the required altitude and/or outbound DME, then direct to the holding fix. */
   missed: MissedTurn & { turn: 'L' | 'R'; fix: string; alt: number };
 }
 
@@ -28,6 +30,7 @@ export interface Fix {
   name: string;
   pos: Vec;
   type: FixType;
+  elevation?: number; // DME antenna in ft MSL
 }
 
 export interface Hold {
@@ -35,6 +38,8 @@ export interface Hold {
   inbound: number;
   turn: 'L' | 'R';
   minAlt: number;
+  /** Published holding speed limit in kt IAS, where charted. */
+  maxIas?: number;
 }
 
 export interface Entry {
@@ -161,7 +166,7 @@ interface AirportJson {
   runways: { ids: [string, string]; ends: [LatLon, LatLon] }[];
   runwayData: Record<string, RunwayDataJson>;
   configs: Record<string, RunwayConfig>;
-  fixes: Record<string, LatLon & { type?: FixType }>;
+  fixes: Record<string, LatLon & { type?: FixType; elevation?: number }>;
   holds: Record<string, Hold>;
   entries: Record<string, Omit<Entry, 'fix'>>;
   transitions: Record<string, Omit<Transition, 'name'>>;
@@ -196,7 +201,7 @@ export function loadAirspace(json: unknown): Airspace {
   for (const [name, p] of Object.entries(j.fixes)) {
     const pos = proj(p);
     fixes.set(name, pos);
-    fixInfo.set(name, { name, pos, type: p.type ?? 'wpt' });
+    fixInfo.set(name, { name, pos, type: p.type ?? 'wpt', elevation: p.elevation });
   }
   const check = (name: string, where: string) => {
     if (!fixes.has(name)) throw new Error(`Unknown fix ${name} in ${where}`);
@@ -218,7 +223,14 @@ export function loadAirspace(json: unknown): Airspace {
   }
   const holds = new Map<string, Hold>(Object.entries(j.holds));
   const entries = new Map<string, Entry>(Object.entries(j.entries).map(([fix, e]) => [fix, { fix, ...e }]));
-  for (const r of runways.values()) [r.faf.fix, r.missed.fix].forEach((f) => check(f, r.id));
+  for (const r of runways.values()) {
+    [r.faf.fix, r.missed.fix].forEach(f => check(f, r.id));
+    const gate = r.missed.outboundDme;
+    if (!gate) continue;
+    const antenna = fixInfo.get(gate.station);
+    if (antenna?.type !== 'dme' || !Number.isFinite(antenna.elevation) || !Number.isFinite(gate.nm) || gate.nm <= 0)
+      throw new Error(`Invalid missed approach DME gate for ${r.id}`);
+  }
   const toVec = ([x, y]: [number, number]): Vec => ({ x, y });
   return {
     icao: j.icao,

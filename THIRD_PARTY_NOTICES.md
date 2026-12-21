@@ -27,6 +27,11 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 Aeronautical data (runways, procedures, frequencies) was digitised from AIP Germany published by DFS Deutsche
 Flugsicherung GmbH (BasicIFR, effective 26 NOV 2026). Simplified for a game; not for navigation.
 
+DMN and DMS antenna positions and elevations came from the [DFS AIXM navaid snapshot](https://aip.dfs.de/datasets/),
+effective 26 NOV 2026. DFS Deutsche Flugsicherung GmbH is credited as the rights holder under
+[Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
+The simulator projects coordinates onto its local map and computes DME slant range.
+
 ## OpenStreetMap (Munich airport surface)
 
 The database in [surface.json](src/data/eddm/surface.json) contains information from

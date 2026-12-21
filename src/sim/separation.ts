@@ -1,3 +1,5 @@
+import { independentParallel } from './parallel';
+export { parallelDeviation } from './parallel';
 import { dist, type Vec } from './geo';
 import { mvaAt, runwayFrame, type Airspace } from './airspace';
 import type { Aircraft, Recat } from './types';
@@ -19,28 +21,6 @@ export const RECAT_EU: Record<Recat, Record<Recat, number>> = {
 
 export function wakeMinimum(leader: Recat, follower: Recat): number {
   return Math.max(RADAR_MIN_NM, RECAT_EU[leader][follower]);
-}
-
-/** Departures count as on their runway's extended centreline until the first turn, within this distance of the departure end. */
-const DEP_CENTRELINE_NM = 6;
-
-/** Runway whose extended centreline the aircraft is flying: established on the ILS, or a departure before its first turn. */
-function parallelLine(ac: Aircraft, as: Airspace): string | null {
-  if (ac.approach?.locEstablished) return ac.approach.runway;
-  if (ac.kind === 'dep' && ac.lateral.kind === 'route' && ac.lateral.index === 0) {
-    const rwy = as.runways.get(ac.expectedRunway);
-    const der = rwy && as.runways.get(rwy.opposite);
-    if (der && dist(ac.pos, der.thr) < DEP_CENTRELINE_NM) return rwy.id;
-  }
-  return null;
-}
-
-/** Independent parallel operations (approaches and departures on the two parallel runways): exempt from radar separation. */
-function independentParallel(a: Aircraft, b: Aircraft, as: Airspace): boolean {
-  const ra = parallelLine(a, as);
-  const rb = parallelLine(b, as);
-  if (!ra || !rb || ra === rb) return false;
-  return as.runways.get(ra)!.opposite !== rb;
 }
 
 function belowMinima(lateral: number, vertical: number) {

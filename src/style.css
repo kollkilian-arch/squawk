@@ -537,3 +537,14 @@ button.rt-grid:hover { background: var(--panel2); }
   .training #lesson-example { flex-basis: 210px; }
   .training #cmdbar .sel.none { display: none; }
 }
+.rt-line { flex-wrap: wrap; }
+.rt-bar button, .rt-panel button:not(.rt-grid) { padding: 4px 5px; font-size: 11px; }
+.rt-panel canvas { display: block; width: 100%; margin-top: 5px; }
+.rt-bar { max-width: 100%; flex-wrap: wrap; }
+.rt-bar { gap: 2px; padding: 3px; }
+.rt-bar button { padding: 4px 3px; letter-spacing: 0; }
+#build-controls select[aria-label="Advanced templates"] { max-width: 150px; }
+#build-controls input[aria-label="Advanced instruction"] { flex: 1 1 220px; min-width: 140px; }
+.planning-pane { position: relative; }
+.planning-pane .radar-tools { inset: 9px; width: auto; display: flex; flex-direction: column-reverse; gap: 5px; }
+.planning-pane .rt-panel { max-height: none; flex: 1 1 auto; }

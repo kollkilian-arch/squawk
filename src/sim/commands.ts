@@ -1,13 +1,21 @@
 /** Controller command language → typed commands. Pure; no knowledge of the world. */
 export type Command =
-  | { k: 'heading'; hdg: number; turn?: 'L' | 'R' } // magnetic
-  | { k: 'altitude'; ft: number }
-  | { k: 'fl'; fl: number }
-  | { k: 'speed'; kt: number }
+  | { k: 'limit'; clean: boolean }
+  | { k: 'cross'; fix: string; above: boolean; level: string }
+  | { k: 'discretion' }
+  | { k: 'miles'; nm: number }
+  | { k: 'eat'; time: string }
+  | { k: 'expect'; rwy: string }
+  | { k: 'cancel'; ft: number }
+  | { k: 'expedite'; up: boolean; fl: number }
+  | { k: 'heading'; after?: number; urgent?: boolean; hdg: number; turn?: 'L' | 'R' } // magnetic
+  | { k: 'altitude'; direction?: string; ft: number }
+  | { k: 'fl'; direction?: string; fl: number }
+  | { k: 'speed'; until?: number; kt: number }
   | { k: 'speedResume' }
-  | { k: 'direct'; fix: string }
+  | { k: 'direct'; after?: number; fix: string }
   | { k: 'ils'; rwy: string }
-  | { k: 'hold'; fix: string }
+  | { k: 'hold'; published?: boolean; fix: string }
   | { k: 'handoff'; to: 'TWR' | 'CTR' }
   | { k: 'goAround' };
 
@@ -59,8 +67,35 @@ function parseToken(tok: string, next: () => string | undefined): Command | stri
   return `Unknown command "${tok}"`;
 }
 
+/** Consume a complete written instruction, leaving subsequent instructions intact. */
+function written(s: string): [Command, number] | undefined {
+  const match = (pattern: RegExp, build: (m: RegExpExecArray) => Command): [Command, number] | undefined => {
+    const m = pattern.exec(s);
+    if (m) return [build(m),m[0].split(' ').length];
+  };
+  return match(/^(CLIMB|DESCEND|MAINTAIN)(?: TO)? FL(\d{2,3})\b/,m=>({k:'fl',fl:+m[2],direction:m[1]}))
+    ?? match(/^(CLIMB|DESCEND|MAINTAIN)(?: TO)?(?: ALTITUDE)? (\d{4,5}) (?:FEET|FT)\b/,m=>({k:'altitude',ft:+m[2],direction:m[1]}))
+    ?? match(/^MAINTAIN (?:SPEED )?(\d{3}) (?:KNOTS|KT) UNTIL ([4-9]|1\d) MILES? FINAL\b/,m=>({k:'speed',kt:+m[1],until:+m[2]}))
+    ?? match(/^(?:REDUCE SPEED|INCREASE SPEED|MAINTAIN)(?: SPEED)?(?: TO)? (\d{3}) (?:KNOTS|KT)\b/,m=>({k:'speed',kt:+m[1]}))
+    ?? match(/^RESUME NORMAL SPEED\b/,()=>({k:'speedResume'}))
+    ?? match(/^(?:REDUCE TO|MAINTAIN) (MINIMUM CLEAN|MAXIMUM) SPEED\b/,m=>({k:'limit',clean:m[1]==='MINIMUM CLEAN'}))
+    ?? match(/^CROSS ([A-Z][A-Z0-9]{1,5}) AT OR (ABOVE|BELOW) (FL\d{2,3}|\d{4,5} (?:FEET|FT))\b/,m=>({k:'cross',fix:m[1],above:m[2]==='ABOVE',level:m[3]}))
+    ?? match(/^DESCEND AT PILOT['’]?S DISCRETION\b/,()=>({k:'discretion'}))
+    ?? match(/^APPROXIMATELY (\d{1,2}) TRACK MILES TO TOUCHDOWN\b/,m=>({k:'miles',nm:+m[1]}))
+    ?? match(/^(EXPECT|CLEARED) ILS APPROACH RUNWAY (\d{2}[LR]?)\b/,m=>({k:m[1]==='EXPECT'?'expect':'ils',rwy:m[2]}))
+    ?? match(/^HOLD AT ([A-Z][A-Z0-9]{1,5}) AS PUBLISHED\b/,m=>({k:'hold',fix:m[1],published:true}))
+    ?? match(/^EXPECT APPROACH AT ((?:[01]\d|2[0-3])[0-5]\d)\b/,m=>({k:'eat',time:m[1]}))
+    ?? match(/^AFTER PASSING (\d{4,5}) (?:FEET|FT) TURN (LEFT|RIGHT) HEADING (\d{3})\b/,m=>({k:'heading',after:+m[1],turn:m[2]==='LEFT'?'L':'R',hdg:+m[3]}))
+    ?? match(/^TURN (IMMEDIATELY )?(LEFT|RIGHT) HEADING (\d{3})\b/,m=>({k:'heading',turn:m[2]==='LEFT'?'L':'R',hdg:+m[3],urgent:!!m[1]}))
+    ?? match(/^FLY HEADING (\d{3})\b/,m=>({k:'heading',hdg:+m[1]}))
+    ?? match(/^CANCEL APPROACH CLEARANCE CLIMB TO (\d{4,5}) (?:FEET|FT)\b/,m=>({k:'cancel',ft:+m[1]}))
+    ?? match(/^EXPEDITE (CLIMB|DESCENT) THROUGH FL(\d{2,3})\b/,m=>({k:'expedite',up:m[1]==='CLIMB',fl:+m[2]}))
+    ?? match(/^PROCEED DIRECT ([A-Z][A-Z0-9]{1,5})(?: WHEN PASSING (\d{4,5}) (?:FEET|FT))?\b/,m=>({k:'direct',fix:m[1],after:m[2]?+m[2]:undefined}));
+}
+
 export function parseCommand(input: string): ParseResult {
-  const toks = input.trim().toUpperCase().split(/\s+/).filter(Boolean);
+  const toks = input.toUpperCase().replace(/,/g,' ').replace(/\.$/,'').replace(/FLIGHT LEVEL (\d+)/g,'FL$1')
+    .replace(/RUNWAY (\d{2}) (LEFT|RIGHT)\b/g,(_,r,s)=>'RUNWAY '+r+s[0]).trim().split(/\s+/).filter(Boolean);
   let i = 0;
   let callsign: string | null = null;
   const commands: Command[] = [];
@@ -70,11 +105,17 @@ export function parseCommand(input: string): ParseResult {
   }
   const next = () => toks[i++];
   while (i < toks.length) {
+    const phrase = written(toks.slice(i).join(' '));
+    if (phrase) {
+      commands.push(phrase[0]);
+      i += phrase[1];
+      continue;
+    }
     const r = parseToken(toks[i++], next);
     if (typeof r === 'string') return { callsign, commands, error: r };
     commands.push(r);
   }
-  const kinds = commands.map((c) => (c.k === 'fl' ? 'altitude' : c.k));
+  const kinds = commands.map((c) => (['fl','cancel','cross'].includes(c.k) ? 'altitude' : ['limit','speedResume'].includes(c.k) ? 'speed' : c.k));
   if (new Set(kinds).size !== kinds.length) return { callsign, commands, error: 'Duplicate instruction type' };
   return { callsign, commands, error: null };
 }

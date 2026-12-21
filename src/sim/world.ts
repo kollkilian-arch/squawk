@@ -1,3 +1,6 @@
+import { unstable, energy } from './aircraft';
+import { parallelThreats } from './parallel';
+import { Flow } from './flow';
 import { TowerOps } from './tower';
 import { fullTowerClearance, Operations } from './operations';
 import { radioText, typedClearance } from './typed';
@@ -124,6 +127,7 @@ const HANDOFF_MIN_FL = 100;
 
 export class World implements PilotContext {
   time = 0;
+  readonly flow = new Flow(this);
   readonly airspace: Airspace;
   readonly rng: Rng;
   readonly wind: Wind;
@@ -187,6 +191,7 @@ export class World implements PilotContext {
   }
   private occupiedUntil = new Map<string, number>();
   private lateCalled = new Set<string>();
+  private activeNtz = new Set<string>();
   private active = { los: new Set<string>(), wake: new Set<string>(), msaw: new Set<string>(), stca: new Set<string>() };
   private txListeners: ((t: Transmission) => void)[] = [];
   private evListeners: ((e: GameEvent) => void)[] = [];
@@ -271,6 +276,7 @@ export class World implements PilotContext {
 
   step(dt = 1) {
     this.time += dt;
+    this.flow.tick();
     while (this.tasks.length && this.tasks[0].at <= this.time) this.tasks.shift()!.fn();
 
     if (this.spawnEnabled) {
@@ -285,6 +291,17 @@ export class World implements PilotContext {
 
     for (const ac of this.aircraft) {
       if (ac.done) continue;
+      if (ac.lateral.kind === 'hold' && ac.lateral.phase !== 'toFix' && airborne(ac)) {
+        const held = ac.holdTime = (ac.holdTime ?? 0) + dt;
+        const stage = held >= 3300 ? 4 : held >= 2700 ? 3 : held >= 2100 ? 2 : 1;
+        if ((ac.fuelStage ?? 0) < stage && ac.onFrequency && this.staffed(ac)) {
+          ac.fuelStage = stage;
+          const text = ['', 'established in the hold at '+ac.lateral.fix,'request diversion, fuel endurance limited',
+            'minimum fuel','MAYDAY MAYDAY MAYDAY fuel'][stage];
+          if (stage===4) ac.emergency = { severity:'MAYDAY', reason:'fuel' };
+          this.queuePilot(ac,join([callsignPhrase(ac),{text,spoken:text}]));
+        }
+      }
       if (ac.local) {
         this.local!.step(ac, dt);
         continue;
@@ -355,6 +372,13 @@ export class World implements PilotContext {
     if (appr) {
       const rwy = this.airspace.runways.get(appr.runway)!;
       const along = runwayFrame(rwy, ac.pos).along;
+      if (unstable(ac, rwy, along, this.ops?.realism)) return this.goAround(ac, 'unstable approach');
+      if (ac.onFrequency && this.staffed(ac) && !appr.warned && along > 4 && along < 14 &&
+          appr.locCaptured && energy(ac, rwy, along).status === 'HIGH') {
+        appr.warned = true;
+        const text = 'high, request additional track miles';
+        this.queuePilot(ac, join([callsignPhrase(ac), { text, spoken: text }]));
+      }
       if (appr.locCaptured && !appr.gsCaptured && along < 4) {
         this.goAround(ac, 'not established on the glidepath');
         return;
@@ -415,7 +439,7 @@ export class World implements PilotContext {
     this.score.points += POINTS.departed;
     const cfl = ac.clearedIsFL && ac.clearedFL !== null ? ac.clearedFL : Math.round(flFromAlt(ac.clearedAlt, this.qnh));
     this.emitEvent('departed', ac, `${ac.callsign} handed to Center (${ac.sid ?? ''}, cleared FL${String(cfl).padStart(3, '0')})`);
-    if (cfl < HANDOFF_MIN_FL) {
+    if (cfl < HANDOFF_MIN_FL && !this.flow.active('handover', ac.id)) {
       this.score.lowHandoffs++;
       this.score.points += POINTS.lowHandoff;
       this.emitEvent(
@@ -442,6 +466,13 @@ export class World implements PilotContext {
     const res = checkSafety(this.aircraft.filter((a) => airborne(a) && !a.vfr), this.airspace);
     const key = (a: Aircraft, b: Aircraft) => [a.id, b.id].sort().join('|');
 
+    const ntz = new Set<string>();
+    for (const [id, intruder] of parallelThreats(this.aircraft, this.airspace)) {
+      const pair = id + '/' + intruder.id;
+      ntz.add(pair);
+      if (!this.activeNtz.has(pair)) this.sys('NTZ · ' + intruder.callsign + ' threatens ' + this.get(id)!.callsign);
+    }
+    this.activeNtz = ntz;
     const los = new Set<string>();
     for (const [a, b] of res.los) {
       if (!this.staffed(a) && !this.staffed(b)) continue;
@@ -642,6 +673,12 @@ export class World implements PilotContext {
 
   radarError(ac: Aircraft, commands: Command[]) {
     if (this.radarTransfers.has(ac.id)) return 'Wait for transfer';
+    if (this.flow.active('initial',ac.id) && commands.some(c=>c.k==='altitude' || c.k==='fl'))
+      return 'Initial level coordinated · cancel in Coord before changing level';
+    if (commands.some(c=>c.k==='expect') && commands.some(c=>c.k==='ils')) return 'Issue either expectation or clearance';
+    if (commands.some(c=>c.k==='goAround') && commands.length>1) return 'Issue the go-around separately';
+    if (commands.filter(c=>['heading','direct','hold','cancel'].includes(c.k)).length>1 ||
+      commands.some(c=>c.k==='ils') && commands.some(c=>['hold','cancel'].includes(c.k))) return 'Conflicting lateral instructions';
     for (const c of commands) {
       if (this.local?.linked && c.k === 'handoff') {
         if (c !== commands.at(-1)) return 'Give the frequency change last';
@@ -675,7 +712,7 @@ export class World implements PilotContext {
 
     // Only an isolated vector can be misheard. A correction cannot be misheard a second time.
     const vector = cmds[0];
-    if (this.living && this.ops?.realism !== 'beginner' && this.staffed(ac) && cmds.length === 1 && vector.k === 'heading' &&
+    if (this.living && this.ops?.realism !== 'beginner' && this.staffed(ac) && cmds.length === 1 && vector.k === 'heading' && !vector.after && !vector.urgent &&
         !ac.approach && !this.misheard.has(ac) && this.living.next() < (this.ops?.realism === 'expert' ? 0.14 : 0.07)) {
       this.misheard.add(ac);
       const hdg = vector.hdg > 340 ? vector.hdg - 20 : vector.hdg + 20;

@@ -1,3 +1,4 @@
+import { parallelThreats, simultaneousMissed } from './parallel';
 import { airborne, isTakeoff, localActions, sector, unitOf } from './aerodrome';
 import { altFromFL, runwayFrame, trueToMag } from './airspace';
 import { headingForTrack, trueAirspeed, updateAircraft } from './aircraft';
@@ -36,6 +37,7 @@ export class Controllers {
   // Meter Center releases by estimated arrival at the shared downwind.
   // Long transitions from the far side of the airport can merge with shorter ones.
   canAccept(ac: Aircraft) {
+    if (!ac.emergency && this.w.flow.protectedStream('arr',ac.expectedRunway)) return false;
     // Drain the arrival queue while a missed approach waits for a new slot.
     if (this.w.aircraft.some(b => b.kind === 'arr' && !b.local && b.expectedRunway === ac.expectedRunway &&
       b.lateral.kind === 'hold' && !this.staffed(b))) return false;
@@ -49,7 +51,12 @@ export class Controllers {
       .map((b) => structuredClone(b));
     if (departures.length) {
       const incoming = structuredClone(ac);
-      for (let t = 0; t < 200; t += 4) {
+      for (let t = 0; t < 300; t += 4) {
+        // Model the descent APP issues after the entry fix, including radio delay.
+        if (incoming.lateral.kind === 'route' && incoming.lateral.index > 0) {
+          incoming.clearedAlt = altFromFL(80, this.w.qnh);
+          incoming.assignedSpeed = Math.max(220, incoming.type.minHigh);
+        }
         updateAircraft(incoming, 4, this.w);
         for (const dep of departures) {
           updateAircraft(dep, 4, this.w);
@@ -61,7 +68,8 @@ export class Controllers {
   }
 
   private mergeOpen(ac: Aircraft, arrival: number) {
-    const gap = !ac.emergency && this.w.tower.tickets.get('spacing' + ac.expectedRunway)?.state === 'approved' ? 360 : 170;
+    const gap = !ac.emergency && (this.w.flow.active('gap',ac.expectedRunway) ||
+      this.w.tower.tickets.get('spacing' + ac.expectedRunway)?.state === 'approved') ? 360 : 170;
     return !this.w.aircraft.some(
       (b) =>
         b !== ac &&
@@ -103,15 +111,17 @@ export class Controllers {
 
   tick(canSpeak: (ac: Aircraft) => boolean, issue: (ac: Aircraft, cmd: string) => boolean) {
     const w = this.w;
+    const threats = parallelThreats(w.aircraft, w.airspace);
     // Prioritise time-critical intercepts over routine descent and speed instructions.
-    const priority = (a: Aircraft) => a.emergency ? -2 : a.vfr?.mission === 'RESCUE' ? -1 : (this.plans.get(a)?.base || a.approach?.locEstablished ? 0 : 1);
+    const priority = (a: Aircraft) => threats.has(a.id) ? -3 : a.emergency ? -2 : a.vfr?.mission === 'RESCUE' ? -1 : (this.plans.get(a)?.base || a.approach?.locEstablished ? 0 : 1);
     for (const ac of [...w.aircraft].sort((a, b) => priority(a) - priority(b))) {
       if (this.staffed(ac) || !ac.onFrequency || ac.control === 'transferred' || ac.local?.pending || ac.local?.readyAt !== undefined) continue;
       let plan = this.plans.get(ac);
       if (!plan) this.plans.set(ac, (plan = { next: 0 }));
-      if (w.time < plan.next || w.time - ac.lastContactCall < 3 || !canSpeak(ac)) continue;
+      if ((!threats.has(ac.id) && w.time < plan.next) || w.time - ac.lastContactCall < 3 || !canSpeak(ac)) continue;
       ac.control = 'assumed';
-      const cmd = ac.local ? this.surface(ac) : ac.kind === 'dep' ? this.departure(ac, plan) : this.approach(ac, plan);
+      const cmd = threats.has(ac.id) && (!ac.local || ['FINAL', 'LANDING'].includes(ac.local.phase))
+        ? 'GA' : ac.local ? this.surface(ac) : ac.kind === 'dep' ? this.departure(ac, plan) : this.approach(ac, plan);
       if (!cmd) continue;
       if (!issue(ac, cmd)) {
         plan.next = w.time + 3;
@@ -149,12 +159,17 @@ export class Controllers {
     if (phase === 'MISSED' && ac.alt < w.airspace.elevation + 600) return;
     if (phase === 'SHORT' || phase === 'LINED') {
       const r = w.airspace.runways.get(ac.expectedRunway)!;
-      if (w.tower.closed(r.id)) return;
+      if (w.tower.closed(r.id) || w.flow.block(ac)) return;
+      if (ac.kind === 'dep' && w.aircraft.some(b => b !== ac && b.expectedRunway === r.id &&
+        (b.local?.phase === 'MISSED' || b.lateral.kind === 'missed'))) return;
+      const approved = w.aircraft.find(b => b.expectedRunway === r.id && b.local?.phase === 'SHORT' &&
+        w.flow.active('release', b.id)?.action === 'release' && !w.flow.block(b));
+      if (approved && approved !== ac && phase !== 'LINED' && w.tower.eligible(approved)) return;
       if (w.aircraft.some(b => b.emergency && b.expectedRunway === r.id && b.approach &&
         runwayFrame(r, b.pos).along < 12)) return;
       const last = this.releases.get(r.id);
       if ([...this.releases.values()].some((release) => w.time - release.time < 90)) return;
-      if (last && w.time - last.time < Math.max(90, wakeMinimum(last.recat, ac.type.recat) * 24)) return;
+      if (last && w.time - last.time < Math.max(Number(w.flow.active("spacing", r.id)?.value ?? 90), 90, wakeMinimum(last.recat, ac.type.recat) * 24)) return;
       // Leave room for line-up and the roll before a landing aircraft reaches the threshold.
       if (w.aircraft.some((b) => b.approach?.runway === r.id && b.approach.locEstablished && runwayFrame(r, b.pos).along < RELEASE_CUTOFF_NM)) return;
       // Nor in front of a VFR flight cleared to land or turning final.
@@ -178,7 +193,13 @@ export class Controllers {
       const r = w.airspace.runways.get(ac.expectedRunway)!;
       const d = runwayFrame(r, ac.pos).along;
       if (d > 5) return;
-      if (w.tower.closed(r.id)) return d < 2 ? 'GA' : undefined;
+      const closed = w.tower.closed(r.id);
+      if (closed) {
+        // Keep the approach clear of the runway until Tower actually reopens it.
+        // If inspection ends before the 1.5 NM decision, there is still time for LAND.
+        const untilDecision = (d - 1.5) * 3600 / Math.max(100,ac.gs);
+        return d < 2 && closed - w.time >= untilDecision ? 'GA' : undefined;
+      }
       if (
         d < 1.6 &&
         w.aircraft.some(
@@ -233,6 +254,11 @@ export class Controllers {
   }
 
   releaseAvailable(ac: Aircraft) {
+    if (this.w.flow.block(ac) || this.w.tower.closed(ac.expectedRunway) ||
+      simultaneousMissed(this.w.aircraft, this.w.airspace, ac.expectedRunway)) return false;
+    const r = this.w.airspace.runways.get(ac.expectedRunway)!;
+    if (this.w.aircraft.some(b => b.approach?.runway===r.id && b.approach.locEstablished &&
+      runwayFrame(r,b.pos).along<RELEASE_CUTOFF_NM)) return false;
     const last = this.releases.get(ac.expectedRunway);
     if (last && this.w.time - last.time < Math.max(90, wakeMinimum(last.recat, ac.type.recat) * 24)) return false;
     return this.clearClimb(ac, true) && !this.w.aircraft.some(b => b !== ac && b.expectedRunway === ac.expectedRunway &&
@@ -256,11 +282,11 @@ export class Controllers {
     if (directFix) {
       dep.lateral = { kind: 'direct', fix: directFix };
       dep.speedLimit = sidSpeedLimit(dep, w);
-    } else dep.clearedAlt = 19000;
+    } else if (!w.flow.active('initial', ac.id)) dep.clearedAlt = 19000;
     const descentAt = new Map<Aircraft, number>();
     let unrestricted = true;
     let level = true;
-    const initial = altFromFL(70, w.qnh);
+    const initial = altFromFL(w.airspace.sidInitialFL, w.qnh);
     for (let t = 0; t < 280; t += 4) {
       const flying = !release || t >= 76;
       if (flying) updateAircraft(dep, 4, w);
@@ -368,7 +394,7 @@ export class Controllers {
         waiting++;
       }
     }
-    if (this.w.tower.tickets.get('spacing' + runway)?.state === 'approved') return 18;
+    if (this.w.flow.active('gap', runway) || this.w.tower.tickets.get('spacing' + runway)?.state === 'approved') return 18;
     if (!waiting) return 0;
     // At roughly 180 kt allow 2 minutes for rollout, vacation and radio
     // calls, then up to two extra minutes for a second release.
@@ -402,7 +428,8 @@ export class Controllers {
     if (ac.lateral.kind === 'hold' || (ac.lateral.kind === 'direct' && ac.lateral.thenHold)) {
       // Rejoin the appropriate downwind after the initial missed approach climb.
       if (ac.alt < 4500) return;
-      if (r.missed.turnDme && ac.lateral.kind === 'direct' && ac.lateral.turn) return;
+      if ((r.missed.turnDme || ac.lateral.kind === 'direct' && ac.lateral.missedRunway) &&
+          ac.lateral.kind === 'direct' && ac.lateral.turn) return;
       plan.base = undefined;
       const tr = w.airspace.transitions.get(ac.star!) ?? [...w.airspace.transitions.values()].find((t) => t.runway === r.id)!;
       const fix = tr.fixes[this.mergeIndex(tr.fixes)];

@@ -1,3 +1,4 @@
+import { simultaneousMissed } from './parallel';
 import { runwayFrame } from './airspace';
 import { airborne } from './aerodrome';
 import { dirVec, dist, type Vec } from './geo';
@@ -30,6 +31,7 @@ type Ticket = {
 
 export class TowerOps {
   revision = 0;
+  private pairedMissed = false;
   readonly tickets = new Map<string, Ticket>();
   private rng: Rng;
   private disruptions: Rng;
@@ -161,9 +163,17 @@ export class TowerOps {
       if (f.offer && (f.offer.expires <= w.time || this.closed(ac.expectedRunway))) this.answer(ac, false);
       else this.offer(ac);
     }
+    const paired = simultaneousMissed(w.aircraft, w.airspace, w.departureRunways[0]);
+    if (paired !== this.pairedMissed) {
+      this.pairedMissed = paired;
+      this.revision++;
+      w.sys(paired ? 'Tower → Approach / Departure · simultaneous missed approaches · both departure streams held'
+        : 'Tower → Departure · parallel missed approach hold lifted · normal release checks apply');
+    }
     for (const [key, t] of this.tickets) {
       const ac = w.get(t.flight);
       if (this.closed(t.runway)) this.cancel(key, 'cancelled · runway closed');
+      else if (paired && t.kind === 'release') this.cancel(key, 'cancelled · simultaneous missed approaches');
       else if (t.expires <= w.time) this.cancel(key, 'expired');
       else if (t.flight && (!ac || ac.expectedRunway !== t.runway || ac.done || ac.local?.owner !== 'TWR')) this.cancel(key);
       else if (ac?.local?.phase === 'ROLL' || ac?.local?.takeoff) this.cancel(key, 'used');

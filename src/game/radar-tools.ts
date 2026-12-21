@@ -1,3 +1,6 @@
+import { parallelDeviation, parallelThreats, simultaneousMissed } from '../sim/parallel';
+import { departureTimes } from './tower-board';
+import { pathLength } from '../sim/tower';
 import { airborne } from '../sim/aerodrome';
 import { updateAircraft } from '../sim/aircraft';
 import { runwayFrame } from '../sim/airspace';
@@ -18,6 +21,7 @@ export interface Conflict {
 export interface Projection {
   samples: Aircraft[];
   conflicts: Conflict[];
+  ntzAt?: number;
 }
 
 export interface Arrival {
@@ -34,22 +38,40 @@ export interface Arrival {
 
 /** One immutable traffic sample per sweep. Integrate tracks lazily and share them between windows. */
 export class RadarForecast {
+  readonly departures: { ac: Aircraft; ready: number; taxi: number; entry: number; roll: number }[] = [];
   readonly flights = new Map<string, Aircraft>();
   private tracks = new Map<string, Aircraft[]>();
   private sequence?: Arrival[];
+  private drafts = new Map<string, { key: string; track: Aircraft[] }>();
   private busy = new Map<string, number>();
   private pairs = new Map<string, ReturnType<RadarForecast['measure']>>();
   readonly runways: string[];
+  readonly ntzThreats: Map<string, Aircraft>;
+  readonly pairedMissed: boolean;
   readonly time: number;
 
   constructor(private world: World, aircraft = world.aircraft) {
     this.time = world.time;
     this.runways = [...world.arrivalRunways];
+    this.pairedMissed = simultaneousMissed(aircraft, world.airspace, world.departureRunways[0]);
+    for (const a of world.aircraft) {
+      const f = a.local;
+      if (a.done || !f || a.kind !== 'dep' || airborne(a) || ['DONE','ROLL','QUEUED'].includes(f.phase)) continue;
+      const ready = Math.max(0, (f.readyAt ?? f.moveAt ?? world.time) - world.time);
+      const near = ['SHORT','LINED','ENTERING','TAXI'].includes(f.phase);
+      const estimates = near ? departureTimes(world,a) : undefined;
+      const taxi = f.phase==='ENTERING' ? 0 : f.route.length ? Math.ceil(pathLength(a.pos, f.route) * 200) :
+        ['SHORT','LINED','ENTERING'].includes(f.phase) ? 0 : 240;
+      const entry = estimates ? Math.round((estimates.entry[0]+estimates.entry[1])/2) : 35;
+      const roll = estimates ? Math.round((estimates.roll[0]+estimates.roll[1])/2) : 45;
+      this.departures.push({ ac: structuredClone(a), ready, taxi, entry, roll });
+    }
     for (const ac of aircraft) {
       if (ac.done || !airborne(ac)) continue;
       this.flights.set(ac.id, structuredClone(ac));
       this.busy.set(ac.id, world.radioStatus(ac).seconds);
     }
+    this.ntzThreats = parallelThreats([...this.flights.values()], world.airspace);
   }
 
   private atThreshold(ac: Aircraft) {
@@ -60,7 +82,9 @@ export class RadarForecast {
   /** Index is elapsed seconds. Never step the real pilot, radio, scoring or random generators. */
   private track(id: string, seconds: number, commands: Command[] = []) {
     const source = this.flights.get(id)!;
-    const points = commands.length ? [source] : this.tracks.get(id) ?? [source];
+    const key = commands.length ? JSON.stringify(commands) : '';
+    const draft = key ? this.drafts.get(id) : undefined;
+    const points = key ? (draft?.key === key ? draft.track : [source]) : this.tracks.get(id) ?? [source];
     const last = points.at(-1)!;
     if (points.length > seconds || this.atThreshold(last)) return points;
     const sim = structuredClone(last);
@@ -72,8 +96,14 @@ export class RadarForecast {
       points.push({ ...sim, lateral: { ...sim.lateral }, approach: sim.approach && { ...sim.approach } });
       if (this.atThreshold(sim)) break;
     }
-    if (!commands.length) this.tracks.set(id, points);
+    if (key) this.drafts.set(id, { key, track: points });
+    else this.tracks.set(id, points);
     return points;
+  }
+
+  speedChange(id: string) {
+    const track=this.track(id,10);
+    return Math.round(track[Math.min(10,track.length-1)].ias-track[0].ias);
   }
 
   closest(a: string, b: string, seconds = 300) {
@@ -119,7 +149,9 @@ export class RadarForecast {
       }
     }
     conflicts.sort((a, b) => a.start - b.start);
-    return { samples, conflicts };
+    const ntzAt = this.world.airspace.icao === 'EDDM'
+      ? samples.findIndex(a => parallelDeviation(a, this.world.airspace) === 'NTZ') : -1;
+    return ntzAt < 0 ? { samples, conflicts } : { samples, conflicts, ntzAt };
   }
 
   arrivals(draft?: { id: string; commands: Command[] }): Arrival[] {

@@ -95,6 +95,7 @@
    },
    "missed": {
     "turnAlt": 1900,
+    "outboundDme": { "station": "DMN", "nm": 1 },
     "turn": "L",
     "fix": "MIQ",
     "alt": 5000
@@ -118,6 +119,7 @@
    },
    "missed": {
     "turnAlt": 1900,
+    "outboundDme": { "station": "DMN", "nm": 1 },
     "turn": "R",
     "fix": "MIQ",
     "alt": 5000
@@ -141,6 +143,7 @@
    },
    "missed": {
     "turnAlt": 1900,
+    "outboundDme": { "station": "DMS", "nm": 1 },
     "turn": "R",
     "fix": "OTT",
     "alt": 5000
@@ -164,6 +167,7 @@
    },
    "missed": {
     "turnAlt": 1900,
+    "outboundDme": { "station": "DMS", "nm": 1 },
     "turn": "L",
     "fix": "OTT",
     "alt": 5000
@@ -193,6 +197,8 @@
   }
  },
  "fixes": {
+  "DMN": { "lat": 48.366879166, "lon": 11.794011888, "elevation": 1480.4334, "type": "dme" },
+  "DMS": { "lat": 48.340690222, "lon": 11.778168556, "elevation": 1505.0315, "type": "dme" },
   "AKINI": {
    "lat": 48.749667,
    "lon": 12.124167

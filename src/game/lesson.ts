@@ -141,7 +141,7 @@ const steps: Step[] = [
   {
     station: 'Radar', focus: 'Map', title: 'Allow the climb to continue', key: 'FL120',
     explain: 'The jet will soon reach its limit. There is no crossing traffic above it in this lesson, so you can raise that limit to flight level 120, or 12,000 feet.',
-    look: 'Find DLH1580 on Radar. The arrow shows the climb. After you send, compare the changing height with the new limit on the strip.',
+    look: 'Find DLH1580 on Radar. The arrow shows the climb. In free play, Probe lets you compare a draft climb with the current path. After you send, compare the changing height with the new limit on the strip.',
     wait: 'Radar refreshes every four simulated seconds. The jet climbs and moves away. In SQWK, Center accepts it once it is at least 15 nautical miles from the airport.',
     ready: a => a.clearedFL === 120 && a.alt > 10000 && dist(a.pos, { x: 0, y: 0 }) >= 16,
   },

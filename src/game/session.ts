@@ -1,5 +1,5 @@
 import { TowerTools } from '../ui/radar/tower-tools';
-import { RadarTools } from '../ui/radar/tools';
+import { RadarTools, type Panel as RadarPanel } from '../ui/radar/tools';
 import { ClearanceBuilder } from '../ui/builder';
 import { Lesson } from './lesson';
 import { renderLesson } from './lesson-panel';
@@ -98,6 +98,7 @@ export class Session {
   private builder?: ClearanceBuilder;
   private lines: CommandLine[] = [];
   private popups = new Map<Pane, Window>();
+  private planningWindows = new Map<RadarPanel, Window>();
   private radarWindows = new Set<Window>();
   private mini?: RadarScope;
   private miniOn = true;
@@ -174,7 +175,7 @@ export class Session {
     if (!opts.tutorial) {
       if (this.world.local) this.towerTools = new TowerTools(main, this.world, () => this.strips.update());
       if (!this.world.local || this.world.local.linked)
-        this.tools = new RadarTools(main, this.world, this.lines[0].input, () => this.syncLayers());
+        this.tools = new RadarTools(main, this.world, this.lines[0].input, () => this.syncLayers(), false, panel => this.openPlanningPanel(panel));
       this.builder = new ClearanceBuilder(this.world, () => this.world.get(this.selectedId), text => this.send(text),
         () => this.radar.forecast, view => {
           for (const scope of this.scopes) scope.guidance = view;
@@ -222,7 +223,7 @@ export class Session {
     };
     requestAnimationFrame(frame);
     window.addEventListener('pagehide', () => {
-      for (const w of [...this.popups.values(), ...this.radarWindows]) w.close();
+      for (const w of [...this.popups.values(), ...this.radarWindows, ...this.planningWindows.values()]) w.close();
     });
   }
 
@@ -824,6 +825,36 @@ export class Session {
     if (!w.closed) w.close();
   }
 
+  private openPlanningPanel(panel: RadarPanel) {
+    const existing = this.planningWindows.get(panel);
+    if (existing && !existing.closed) {
+      existing.focus();
+      return;
+    }
+    const w = this.openWindow('squawk-planning-' + panel, panel, 'popup,width=470,height=680');
+    if (!w) return;
+    const d = w.document;
+    const wrap = d.createElement('section');
+    wrap.className = 'pane planning-pane';
+    const canvas = d.createElement('canvas');
+    canvas.hidden = true;
+    wrap.append(canvas);
+    d.body.prepend(wrap);
+    const scope = new RadarScope(canvas, this.world, { radar: this.radar, interactive: false });
+    scope.setMode('radar');
+    this.wireScope(scope);
+    scope.guidance = this.scopes[0].guidance;
+    scope.sweep();
+    const tools = new RadarTools(scope, this.world, this.lineFor(d)!.input, () => {}, false, undefined, panel);
+    this.planningWindows.set(panel, w);
+    const timer = w.setInterval(() => tools.update(), 100);
+    w.addEventListener('pagehide', () => {
+      w.clearInterval(timer);
+      this.scopes = this.scopes.filter(s => s !== scope);
+      if (this.planningWindows.get(panel) === w) this.planningWindows.delete(panel);
+    });
+  }
+
   /** A second radar in its own window, starting on the finals of the arrival runways. */
   private openRadar() {
     const n = this.radarWindows.size + 2;
@@ -849,7 +880,7 @@ export class Session {
     scope.guidance = this.scopes[0].guidance;
     scope.sweep();
     const tools = !this.world.local || this.world.local.linked
-      ? new RadarTools(scope, this.world, this.lineFor(d)!.input, () => {}, true) : undefined;
+      ? new RadarTools(scope, this.world, this.lineFor(d)!.input, () => {}, true, panel => this.openPlanningPanel(panel)) : undefined;
     const towerTools = this.world.local && !this.lesson ? new TowerTools(scope, this.world, () => this.strips.update()) : undefined;
     this.radarWindows.add(w);
     let alive = true;

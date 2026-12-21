@@ -18,17 +18,18 @@ export interface AircraftType {
 export type LateralMode =
   | { kind: 'route'; fixes: string[]; index: number }
   | { kind: 'heading'; heading: number; turn?: 'L' | 'R' } // heading in degrees TRUE
-  | { kind: 'direct'; fix: string; turn?: 'L' | 'R'; thenHold?: boolean }
+  | { kind: 'direct'; fix: string; turn?: 'L' | 'R'; thenHold?: boolean; missedRunway?: string }
   /** inbound: course TRUE; null = take the track on arrival (unpublished hold). */
-  | { kind: 'hold'; fix: string; phase: 'toFix' | 'outbound' | 'inbound'; inbound: number | null; turn: 'L' | 'R'; timer: number }
+  | { kind: 'hold'; fix: string; entry?: 'direct' | 'parallel' | 'teardrop'; phase: 'toFix' | 'outbound' | 'inbound'; inbound: number | null; turn: 'L' | 'R'; timer: number }
   | { kind: 'loc'; runway: string }
   /** Runway track to the missed-approach turn, then direct to the hold. */
-  | (MissedTurn & { kind: 'missed'; heading: number; turn: 'L' | 'R'; fix: string });
+  | (MissedTurn & { kind: 'missed'; missedRunway?: string; heading: number; turn: 'L' | 'R'; fix: string });
 
 /** Who controls the flight from the player's perspective. */
 export type ControlState = 'incoming' | 'assumed' | 'transferred';
 
 export interface Approach {
+  warned?: boolean;
   runway: string;
   locCaptured: boolean;
   locEstablished: boolean;
@@ -43,6 +44,15 @@ export interface Alerts {
 }
 
 export interface Aircraft {
+  holdTime?: number;
+  eat?: string;
+  until?: number;
+  miles?: number;
+  expedite?: number;
+  discretion?: boolean;
+  crossing?: { fix: string; above: boolean; level: string };
+  conditional?: { after: number; up: boolean; lateral: LateralMode; mag: number | null };
+  fuelStage?: number;
   local?: import('./aerodrome').LocalFlight;
   id: string;
   callsign: string;

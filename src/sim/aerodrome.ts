@@ -1,5 +1,6 @@
 import { runwayFrame, sidLabel, type RunwayEnd, type Station } from './airspace';
-import { gsAltitude, updateAircraft } from './aircraft';
+import { simultaneousMissed } from './parallel';
+import { unstable, gsAltitude, updateAircraft } from './aircraft';
 import { CALLSIGN_RE } from './commands';
 import { bearing, dirVec, dist, type Vec } from './geo';
 import { callsignPhrase, goAroundCall, playerStation, spokenSid, startMissedApproach } from './pilot';
@@ -769,6 +770,10 @@ export class Aerodrome {
       return 'Too early to turn base · continue downwind to the normal base turn';
     if (this.w.tower.closed(ac.expectedRunway) && ['TO','ITO','LUAW','BEHIND','LAND','TGO'].includes(cmd))
       return 'Runway closed for inspection';
+    if (isTakeoff(cmd) && simultaneousMissed(this.w.aircraft, this.w.airspace, ac.expectedRunway))
+      return 'Departure restricted · simultaneous missed approaches';
+    const restriction = this.w.flow.block(ac);
+    if (isTakeoff(cmd) && restriction) return 'Departure restricted · ' + restriction.action;
     const release = this.w.tower.tickets.get('release' + ac.expectedRunway);
     if (isTakeoff(cmd) && release?.flight === ac.id && release.state !== 'approved')
       return 'Departure release ' + release.state + ' · wait or cancel coordination';
@@ -825,6 +830,8 @@ export class Aerodrome {
           const turnedFinal = phase === 'DOWNWIND' && f.phase === 'FINAL' && (cmd === 'LAND' || cmd === 'TGO');
           if (this.w.tower.closed(ac.expectedRunway) && ['TO','ITO','LUAW','BEHIND','LAND','TGO'].includes(cmd)) {
             this.w.queuePilot(ac, join([callsignPhrase(ac), phrase('unable, runway closed')]));
+          } else if (isTakeoff(cmd) && simultaneousMissed(this.w.aircraft, this.w.airspace, ac.expectedRunway)) {
+            this.w.queuePilot(ac, join([callsignPhrase(ac), phrase('holding position, missed approach traffic')]));
           } else if (mistake && phase === f.phase) {
             ac.crew!.request = 'CHECK RWY';
           } else if (leader && phase === f.phase) {
@@ -1439,6 +1446,7 @@ export class Aerodrome {
     else if (f.phase === 'FINAL' || f.phase === 'LANDING') {
       updateAircraft(ac, dt, w);
       const along = runwayFrame(r, ac.pos).along;
+      if (unstable(ac, r, along, w.ops?.realism)) return this.missed(ac, false, 'unstable approach');
       // A landing clearance transmitted before the cutoff can still be awaiting readback.
       if (!ac.approach?.gsCaptured && along < 4) return this.missed(ac);
       // The pilot looks at the runway before touchdown, whatever the clearance says.
@@ -1547,6 +1555,11 @@ export class Aerodrome {
       ac.ias = ac.gs = f.phase === 'ENTERING' && f.takeoff === 'ITO' ? ac.gs : 0;
       if (f.phase === 'ENTERING') {
         ac.hdg = ac.track = r.course;
+        if (f.takeoff && simultaneousMissed(w.aircraft, w.airspace, ac.expectedRunway)) {
+          f.takeoff = undefined;
+          f.nextContact = undefined;
+          w.queuePilot(ac, join([callsignPhrase(ac), phrase('holding in position, missed approach traffic')]));
+        }
         f.phase = f.takeoff ? 'ROLL' : 'LINED';
         return;
       }

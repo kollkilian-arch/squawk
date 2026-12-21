@@ -6,7 +6,8 @@ import { drawTower, drawSurface, drawSurfaceTarget, drawRunwayOverlay, drawRunwa
 import { surface } from '../../sim/surface';
 import { airborne, clearedRoute, displayUnit, groundWait } from '../../sim/aerodrome';
 import { flFromAlt, procLabel, trueToMag } from '../../sim/airspace';
-import { dist, type Vec } from '../../sim/geo';
+import { approachZone, parallelDeviation } from '../../sim/parallel';
+import { dirVec, dist, type Vec } from '../../sim/geo';
 import { mmss, planToPoint, predictPath, roundMag, type PlanClearance } from '../../sim/predict';
 import type { Aircraft, ControlState, Alerts } from '../../sim/types';
 import type { World } from '../../sim/world';
@@ -90,6 +91,11 @@ export interface ScopeOptions {
   showSids: boolean;
   showStars: boolean;
   showAirspace: boolean;
+  showHolds?: boolean;
+  showTrends?: boolean;
+  showWake?: boolean;
+  showNtz?: boolean;
+  marks?: number;
 }
 
 /** One end of a ruler: an aircraft (follows it), a fix, or a point on the map. */
@@ -150,7 +156,7 @@ export class RadarScope {
   /** A small overview: targets only, no labels, no interaction of its own. */
   private mini = false;
   selectedId: string | null = null;
-  opts: ScopeOptions = { compact: false, historyDots: 6, vectorMinutes: 1, showMva: false, showRings: true, showSids: true, showStars: true, showAirspace: true };
+  opts: ScopeOptions = { showHolds: true, marks: 0, showTrends: false, showWake: false, compact: false, historyDots: 6, vectorMinutes: 1, showMva: false, showRings: true, showSids: true, showStars: true, showAirspace: true };
   onSelect: (id: string | null) => void = () => {};
   /** Right-click on a target or label (field = the label line under the cursor). */
   onContext: (id: string, field: LabelField | null, e: MouseEvent) => void = () => {};
@@ -326,13 +332,21 @@ export class RadarScope {
     const rad = (ac.track * Math.PI) / 180;
     const nmPerMin = ac.gs / 60;
     const assigned: string[] = [];
+    const deviation = parallelDeviation(ac, w.airspace);
+    if (deviation) assigned.push(deviation === 'NTZ' ? 'NTZ' : 'PARALLEL DEV');
     if (ac.approach) assigned.push(ac.approach.locCaptured ? `LOC${ac.approach.runway}` : `ILS${ac.approach.runway}`);
     else if (ac.lateral.kind === 'heading' && ac.assignedHeadingMag !== null) assigned.push(`H${String(ac.assignedHeadingMag).padStart(3, '0')}`);
     else if (ac.lateral.kind === 'direct') assigned.push(`→${ac.lateral.fix}`);
     else if (ac.lateral.kind === 'hold') assigned.push(`HLD ${ac.lateral.fix}`);
     else if (ac.lateral.kind === 'route') assigned.push(procLabel(this.world.airspace, ac).replace(' ', ''));
     else if (ac.lateral.kind === 'missed') assigned.push('MISSED');
-    if (ac.assignedSpeed !== null) assigned.push(`S${ac.assignedSpeed}`);
+    if (ac.assignedSpeed !== null) assigned.push('S'+ac.assignedSpeed+(ac.until?'@'+ac.until:''));
+    if (ac.conditional) assigned.push('AT '+ac.conditional.after);
+    if (ac.expedite) assigned.push('EXP');
+    if (ac.eat) assigned.push('EAT '+ac.eat);
+    if (this.view==='radar') {
+      for (const q of w.flow.requests.values()) if (q.subject===ac.id && q.state==='accepted') assigned.push(q.action.toUpperCase());
+    }
     return {
       id: ac.id,
       callsign: ac.callsign,
@@ -499,7 +513,7 @@ export class RadarScope {
       const p = as.fixes.get(fix);
       if (!p) continue;
       shown.add(fix);
-      this.drawHold(ctx, p, (h.inbound + as.magVar) % 360, h.turn);
+      if (this.opts.showHolds !== false) this.drawHold(ctx, p, (h.inbound + as.magVar) % 360, h.turn);
     }
     for (const id of this.world.arrivalRunways) shown.add(as.runways.get(id)!.faf.fix);
 
@@ -591,7 +605,7 @@ export class RadarScope {
 
   /** Procedure of the selected aircraft: the part still to fly, bright, with fix names. */
   private drawSelectedRoute(ctx: CanvasRenderingContext2D) {
-    const ac = this.world.get(this.selectedId);
+    const ac = this.forecast?.flights.get(this.selectedId ?? '');
     const p = this.selectedId ? this.plots.get(this.selectedId) : undefined;
     if (!ac || !p) return;
     const as = this.world.airspace;
@@ -734,6 +748,7 @@ export class RadarScope {
     if (this.view !== 'radar') this.drawTaxiPreview(ctx, false);
 
     const local = this.view !== 'radar';
+    if (!local && !this.mini && this.forecast) this.drawPlanning(ctx,this.forecast);
     if (!local && this.probe) this.drawProbe(ctx);
     const targets = local ? Array.from(this.plots.values(), p => this.toScreen(this.displayPosition(p))) : [];
     for (const p of this.plots.values()) {
@@ -1193,7 +1208,7 @@ export class RadarScope {
 
   /** Show where an aircraft would fly with a clearance (null clears it). */
   setPreview(id: string | null, clr?: PlanClearance) {
-    const ac = this.world.get(id);
+    const ac = this.view === 'radar' ? this.forecast?.flights.get(id ?? '') : this.world.get(id);
     this.preview = ac && clr ? { id: ac.id, clr, path: predictPath(ac, this.world, clr) } : null;
   }
 
@@ -1258,6 +1273,66 @@ export class RadarScope {
     ctx.restore();
   }
 
+  private drawPlanning(ctx: CanvasRenderingContext2D, p: RadarForecast) {
+    const {marks,showWake,showTrends,showNtz} = this.opts;
+    ctx.save();
+    ctx.font = '10px monospace';
+    ctx.fillStyle = '#85b3c9';
+    if (showNtz || p.ntzThreats.size) {
+      const zone = approachZone(this.world.airspace, p.runways[0]);
+      if (zone) {
+        ctx.beginPath();
+        for (const v of zone) {
+          const s = this.toScreen(v);
+          ctx.lineTo(s.x, s.y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = p.ntzThreats.size ? '#ffae5230' : '#85b3c91a';
+        ctx.strokeStyle = p.ntzThreats.size ? '#ffae52' : '#668795';
+        ctx.fill();
+        ctx.stroke();
+        const s = this.toScreen(zone[1]);
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fillText('NTZ', s.x + 3, s.y - 5);
+      }
+    }
+    for (const [id, intruder] of p.ntzThreats) {
+      const target = this.toScreen(p.flights.get(id)!.pos);
+      const source = this.toScreen(intruder.pos);
+      ctx.strokeStyle = ctx.fillStyle = '#ffae52';
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(source.x, source.y);
+      ctx.lineTo(target.x, target.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillText('NTZ TRAFFIC', target.x + 8, target.y + 23);
+    }
+    ctx.fillStyle = '#85b3c9';
+    if (marks) for (const id of p.runways) {
+      const r = this.world.airspace.runways.get(id)!;
+      const u = dirVec(r.course);
+      for (let d=marks;d<=20;d+=marks) {
+        const s = this.toScreen({x:r.thr.x-u.x*d,y:r.thr.y-u.y*d});
+        ctx.fillRect(s.x-1,s.y-3,2,6);
+        if (marks*this.cam.scale>20) ctx.fillText(String(d),s.x+2,s.y-5);
+      }
+    }
+    if (showWake) for (const row of p.arrivals()) {
+      if (!row.required || row.spacing===undefined) continue;
+      const s = this.toScreen(p.flights.get(row.id)!.pos);
+      ctx.fillStyle = row.spacing<row.required?'#ffae52':'#85b3c9';
+      ctx.fillText(row.spacing.toFixed(1)+'/'+row.required+' NM',s.x+6,s.y+19);
+    }
+    if (showTrends) for (const a of p.flights.values()) {
+      const s=this.toScreen(a.pos);
+      const change=p.speedChange(a.id);
+      ctx.fillStyle='#85b3c9';
+      ctx.fillText((change>0?'+':'')+change+' kt/10s '+Math.round(Math.abs(a.vs)/100)+(a.vs<0?'↓':a.vs>0?'↑':'–'),s.x+6,s.y+7);
+    }
+    ctx.restore();
+  }
+
   private drawProbe(ctx: CanvasRenderingContext2D) {
     const { current, proposed } = this.probe!;
     ctx.save();
@@ -1281,6 +1356,20 @@ export class RadarScope {
         const point = this.toScreen(p.samples[t].pos);
         ctx.fillRect(point.x - 2, point.y - 2, 4, 4);
       }
+      const capture = p.samples.find(a=>a.approach?.locCaptured);
+      if (capture && !p.samples[0].approach?.locCaptured) {
+        const s=this.toScreen(capture.pos);
+        ctx.beginPath();
+        ctx.arc(s.x,s.y,6,0,Math.PI*2);
+        ctx.stroke();
+        ctx.fillText('LOC',s.x+8,s.y);
+      }
+      if (p.ntzAt !== undefined) {
+        const s = this.toScreen(p.samples[p.ntzAt].pos);
+        ctx.strokeStyle = ctx.fillStyle = '#ffae52';
+        ctx.strokeRect(s.x - 4, s.y - 4, 8, 8);
+        ctx.fillText('NTZ', s.x + 7, s.y);
+      }
       for (const hit of p.conflicts) {
         ctx.strokeStyle = '#ffae52';
         ctx.lineWidth = 4;
@@ -1302,7 +1391,7 @@ export class RadarScope {
   private drawPreview(ctx: CanvasRenderingContext2D) {
     const pv = this.preview ?? (this.view === 'radar' && this.guidance.path && this.selectedId
       ? { id: this.selectedId, path: this.guidance.path } : null);
-    if (!pv || !this.world.get(pv.id)) return;
+    if (!pv || !this.plots.has(pv.id)) return;
     const pts = pv.path.map((p) => this.toScreen(p));
     const draft = !this.preview;
     if (draft) {

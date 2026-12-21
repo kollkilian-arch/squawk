@@ -20,9 +20,46 @@ Open **Radar** and use the lower-left controls. All windows share one four-secon
 - **Closest approach** — Shift-drag between two aircraft to attach a ruler. CPA projects the minimum horizontal distance over five minutes, time to that point and vertical spacing there. OPENING means the aircraft are moving apart. AT LIMIT marks the end of the prediction window. Shift-click the line to remove it.
 - **Arrivals** — Select a row to centre a flight. Runways have separate IFR sequences. ETA is time to threshold. A tilde marks a provisional direct-distance estimate when the approach model cannot project a threshold crossing within ten minutes. GAP is the interval behind the preceding aircraft. NM / MIN compares predicted distance at the leader’s crossing with the game’s wake minimum in NM. A dash means no estimate is available.
 - **Probe** — Select an IFR flight and compare the current path (lavender) with the draft (green) over 2, 3 or 5 minutes. Draft in the builder or type commands without pressing Enter. A builder preview takes precedence. Amber segments show potential losses of IFR separation and rings identify the other aircraft. The probe is advisory and does not check wake, terrain or VFR conflicts.
-- **Display** — Choose Arrival, Departure or Final, adjust label density, history, vector length and map layers, then save the preset locally. Each scope keeps its own active settings. In linked play use the Radar 2 view button to switch the second window to radar.
+- **Display** — Choose Arrival, Departure, Holding, Combined or Final, adjust label density, history, vector length and map layers, then save the preset locally. Each scope keeps its own active settings. In linked play use the Radar 2 view button to switch the second window to radar.
 
 Try two jets established on the same ILS at EDDM or EDDN. Open Probe on the second jet, draft a lower speed and compare the two threshold gaps. The recorded radio traffic and aircraft remain unchanged until you transmit.
+
+## Update 5 · Approach and Departure
+
+Choose **APP/DEP** with AI neighbors, or work one position. Open **Radar**. Click a lower-left button again to collapse its panel. Use **Radar 2** for a second scope or **Pop out** on a panel to open it on its own. Both share plans and the four-second sweep. Tower and Surface still refresh every second. Pause with Ctrl+Space to study a conflict.
+
+1. In **Arrivals** (AMAN), drag a row above another on the same runway. The list is your plan. The number beside the callsign is the predicted order. Amber highlights a mismatch. A runway arrow moves a planned row only. ETA, gap and RECAT minimum still describe the predicted stream. Use + or − to adjust a follower’s target, or reserve an 18 NM **DEP gap**. PRI marks emergency traffic. Achieve the plan with clearances.
+2. Select a flight. **Alt-drag** across the scope to draft a magnetic turn from its sampled position. This replaces the text draft. **Probe** compares the current path with the proposed path. A builder draft takes precedence. Enter sends text, Transmit sends a builder clearance. A projected LOC capture appears on the track. Green in the profile is predicted altitude, grey is assigned altitude and gold is the glidepath with a 3 NM reference. A tilde indicates estimated distance when the horizon ends before intercept. MVA warnings use the game's approximate sectors.
+3. In **DMAN**, drag to plan the ground queue. Estimated liftoff times include readiness, taxi, runway entry, roll and spacing. Watch for the same SID, conflicting arrivals and runway closures. As DEP, approve priority for 90 seconds, delay 60 seconds, refuse for traffic for two minutes, suspend a runway or SID, request longer spacing, or retain the initial level for five minutes. AI Tower still checks the runway, wake and climb path. A planning row alone issues no release. Isolated airborne practice has no ground queue.
+4. Use **Coord** to answer, counter a release, decline or cancel. Requests to AI take six simulated seconds. Pending requests lapse after 30 seconds. On expiry normal AI checks resume. Early climb, descent and crossing agreements temporarily meter the opposing feed. A low transfer agreement waives the low-handoff deduction while active. Runway agreement updates the expected runway. Issue the actual flight instructions separately. Tower can still use **Tower Ops**.
+5. In **Holds**, select a flight to preview five minutes. Keep levels separated, check the minimum, use a level clearance to step down and a heading or direct clearance to exit. EAT is advisory. Established holding time accumulates across holds. A simulated one-hour reserve triggers a diversion request at 35 minutes, minimum fuel at 45 and MAYDAY at 55. No automatic diversion or fuel exhaustion is simulated.
+6. **Display** saves Holding and Combined presets alongside the original three. Enable final marks, holding patterns, predicted ten-second speed trends and vertical rates in hundreds of ft/min, or wake spacing. Each scope keeps its own settings.
+
+### Munich parallel finals
+
+Enable **Display → NTZ** or load **Final** to see the no-transgression zone between approach streams. **PARALLEL DEV** marks inward deviation. **NTZ** marks penetration. **NTZ TRAFFIC** marks the threatened adjacent flight. Check Probe for the warning and use the normal radio clearance controls. Both departure streams temporarily hold during simultaneous misses. Check **DMAN** or **Coord** for the release status. Munich missed approaches wait for both 1,900 ft and 1.0 DME outbound from DMN (08L/26R) or DMS (08R/26L). Probe lists the gate during the initial climb. Local monitoring limits and breakout vectors remain approximations or outside the model.
+
+### Written radar commands
+
+Select a flight or prefix its callsign. Use **F2 → Advanced** for editable examples. Replace sample fixes and levels with appropriate ones for the flight. Existing shorthand still works. Combine compatible instructions, for example `Descend to 5000 feet, turn left heading 240, maintain 180 knots until 6 miles final`. Give the level before any modifier and transfer last.
+
+| Example | Effect |
+| --- | --- |
+| `Maintain 180 knots until 6 miles final` | Resume the normal schedule when established inside 6 NM. The modeled range is 4–19 NM. |
+| `Resume normal speed` | Withdraw assigned speed. |
+| `Reduce to minimum clean speed` / `Maintain maximum speed` | Assign a modeled speed for the current altitude and type. |
+| `Cross ROKIL at or above 5000 feet` / `Cross ROKIL at or below FL100` | Use a fix ahead on route. Adjust the cleared level if necessary. |
+| `Descend at pilot's discretion` | Use a gentler descent toward a previously cleared lower level. |
+| `Approximately 25 track miles to touchdown` | Pass distance information. |
+| `Expect ILS approach runway 26 right` | Prepare for the runway. Issue `ILS26R` to arm. |
+| `Hold at ROKIL as published` / `Expect approach at 1435` | Use a coded hold and advise a UTC time. |
+| `After passing 5000 feet, turn right heading 320` | Trigger a turn on crossing a level. |
+| `Cancel approach clearance, climb to 5000 feet` | Leave the approach on present heading and climb. Use GA for the missed approach. |
+| `Turn immediately left heading 180` | Direct turn wording with normal radio and bank limits. |
+| `Expedite climb through FL100` / `Expedite descent through FL120` | Increase rate through a level within clearance. |
+| `Proceed direct AKINI when passing 5000 feet` | Delay the direct until crossing the level. |
+
+**Difficulty and limitations.** Beginner explains drafts and allows more final speed margin. Standard offers optional builder hints. Expert suppresses AMAN advice and checks stabilization earlier. Safety scores remain primary. No points reward shortened holds or compressed spacing. Check the [implementation notes](docs/update-5.md) for modeled performance, airport sources and verification limits.
 
 ## Advanced Tower operations
 

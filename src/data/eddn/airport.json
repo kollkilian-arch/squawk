@@ -395,22 +395,26 @@
   "DODAS": {
    "inbound": 170,
    "turn": "L",
-   "minAlt": 5000
+   "minAlt": 5000,
+   "maxIas": 230
   },
   "LETKU": {
    "inbound": 42,
    "turn": "L",
-   "minAlt": 5000
+   "minAlt": 5000,
+   "maxIas": 230
   },
   "PIVIR": {
    "inbound": 204,
    "turn": "R",
-   "minAlt": 5000
+   "minAlt": 5000,
+   "maxIas": 230
   },
   "UPALA": {
    "inbound": 315,
    "turn": "R",
-   "minAlt": 5000
+   "minAlt": 5000,
+   "maxIas": 230
   },
   "NUB": {
    "inbound": 5,

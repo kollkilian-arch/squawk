@@ -96,6 +96,11 @@ export function suggestion(ac: Aircraft, choices: [string, string][]) {
 }
 
 export function explanation(key: string, commands?: Command[]) {
+  if (commands?.some(c => (c.k==='heading'||c.k==='direct') && c.after)) return 'The pilot continues the current route until passing the specified level.';
+  if (commands?.some(c => c.k==='cross')) return 'Check the restriction against the route and remaining climb or descent distance.';
+  if (commands?.some(c => c.k==='expedite')) return 'Expedite increases the vertical rate through the specified level. The cleared level stays in force.';
+  if (commands?.some(c => c.k==='hold' || c.k==='eat')) return 'Check the holding minimum and stack spacing. Release with a heading or direct clearance.';
+  if (commands?.some(c => c.k==='expect')) return 'This gives the crew a runway to prepare for. Issue the ILS clearance separately.';
   if (commands?.some(c => c.k === 'ils')) return 'An ILS clearance arms the approach. Check the intercept angle and altitude before sending.';
   if (commands?.some(c => c.k === 'direct')) return 'Direct sends the aircraft straight to a fix. Check the route for crossing traffic.';
   if (commands?.some(c => c.k === 'heading')) return 'Heading is magnetic. Wind can push the ground track away from the assigned heading.';
