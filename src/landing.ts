@@ -13,7 +13,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 // ---------------------------------------------------------------- setup form
 
 const airport = $<HTMLSelectElement>('opt-apt');
-for (const [id, name] of Object.entries(AIRPORTS)) airport.add(new Option(`${id} · ${name}`, id, false, id === ICAO));
+for (const [id, name] of Object.entries(AIRPORTS)) airport.add(new Option(`${id} ${name}`, id, false, id === ICAO));
 // The airport's data is chosen at module load, so switching it reloads the page.
 airport.addEventListener('change', () => (location.search = airport.value === 'EDDM' ? '' : `?apt=${airport.value}`));
 const rwySelect = $<HTMLSelectElement>('opt-rwy');
@@ -21,7 +21,13 @@ CONFIGS.forEach((c, i) => rwySelect.add(new Option(`${RUNWAY_NAMES[c]} (${i ? 'e
 const airportName = AIRPORTS[ICAO as Icao];
 $('wx-title').textContent = `${airportName} METAR`;
 $('wx-raw').textContent = `Loading the latest ${airportName} METAR`;
-$('hero-name').textContent = `${airportName} Airport.`;
+$('hero-name').textContent = airportName;
+$('icao').textContent = ICAO;
+function updateClock() {
+  $('clock').textContent = new Date().toISOString().slice(11, 19) + ' UTC';
+}
+updateClock();
+setInterval(updateClock, 1000);
 
 for (const key of ['arr', 'dep'] as const) {
   const sel = $<HTMLSelectElement>(`opt-${key}`);
@@ -45,23 +51,20 @@ const showSttNote = () => {
 sttSelect.addEventListener('change', showSttNote);
 showSttNote();
 
-const operations = $<HTMLSelectElement>('opt-living');
 const weatherMode = $<HTMLSelectElement>('opt-wx');
 const realism = $<HTMLSelectElement>('opt-realism');
 const events = $<HTMLSelectElement>('opt-events');
 realism.addEventListener('change', updateOperations);
 function updateOperations() {
-  const living = operations.value === '1';
-  $('realism-row').hidden = !living;
+  const living = realism.value !== 'steady';
   $('events-row').hidden = !living || realism.value === 'beginner';
   $('start-time').hidden = !living || weatherMode.value === 'live';
   $('living-note').textContent = living
     ? realism.value === 'beginner' ? 'Guided clearances, accurate readbacks and no emergencies.'
-      : realism.value === 'expert' ? 'Use full Tower clearances and check readbacks carefully. Default emergencies average 30 minutes apart.'
-      : 'Traffic peaks, pilot requests, occasional readback mistakes and rare priority calls.'
-    : 'Steady traffic with standard runway timing and crew readiness.';
+      : realism.value === 'expert' ? 'Full Tower clearances and more frequent readback errors.'
+      : 'Traffic peaks, pilot requests and occasional readback errors.'
+    : 'Even traffic with no random disruptions.';
 }
-operations.addEventListener('change', updateOperations);
 weatherMode.addEventListener('change', updateOperations);
 updateOperations();
 
@@ -69,8 +72,8 @@ const station = $<HTMLSelectElement>('opt-station');
 const arrivals = $<HTMLSelectElement>('opt-arr');
 const departures = $<HTMLSelectElement>('opt-dep');
 const names: Record<Position, string> = {
-  DEL: 'DEL · Delivery', APR: 'APR · Apron', GRD: 'GRD · Ground', TWR: 'TWR · Tower',
-  APP: 'APP · Approach', DEP: 'DEP · Departure', 'APP/DEP': 'Approach / Departure',
+  DEL: 'DEL Delivery', APR: 'APR Apron', GRD: 'GRD Ground', TWR: 'TWR Tower',
+  APP: 'APP Approach', DEP: 'DEP Departure', 'APP/DEP': 'Approach / Departure',
   'APR/GRD/TWR': 'Apron / Ground / Tower',
 };
 const modes = document.querySelectorAll<HTMLInputElement>('input[name="mode"]');
@@ -81,12 +84,12 @@ function updateMode() {
   $('position').hidden = mode === 'continuous';
   if (mode === 'continuous') {
     station.add(new Option('All stations', 'ALL'));
-    $('mode-note').textContent = 'Work all stations. Follow each flight across frequencies, from stand to Center or approach to gate.';
+    $('mode-note').textContent = 'Run every station from the gate to the airspace boundary.';
   } else if (mode === 'staffed') {
-    $('mode-note').textContent = 'Choose one or more stations. AI controllers handle the rest and pass flights to you.';
+    $('mode-note').textContent = 'Choose your position. AI controllers work the other stations.';
     for (const id of positions) if (hasApron || id !== 'APR') station.add(new Option(names[id], 'AI-' + id, false, previous === id));
   } else {
-    $('mode-note').textContent = 'Practise one position in isolation. Flights leave your workload after handoff.';
+    $('mode-note').textContent = 'Focus on one position. Your work ends at handoff.';
     for (const id of ['DEL', 'APR', 'GRD', 'TWR', 'APP/DEP'] as const)
       if (hasApron || id !== 'APR') station.add(new Option(names[id], id === 'APP/DEP' ? '' : id, false, previous === id));
   }
@@ -94,7 +97,34 @@ function updateMode() {
 }
 for (const input of modes) input.addEventListener('change', updateMode);
 
+const trafficOptions = document.querySelectorAll<HTMLInputElement>('input[name="traffic"]');
+const customTraffic = $('traffic-mix');
+function showTrafficRates() {
+  const rates = [arrivals, departures, vfrSelect]
+    .filter(select => !select.disabled && select.value !== '0')
+    .map(select => {
+      const hourly = Math.round(3600 / Number(select.value));
+      return hourly + ' ' + (select === arrivals ? 'arrivals' : select === departures ? 'departures' : 'VFR flights');
+    });
+  $('traffic-note').textContent = rates.length
+    ? 'About ' + new Intl.ListFormat('en', { style: 'short' }).format(rates) + ' per hour.'
+    : 'Choose at least one type of traffic.';
+}
+for (const select of [arrivals, departures, vfrSelect]) select.addEventListener('change', showTrafficRates);
+
 let previousArrivals = arrivals.value;
+for (const option of trafficOptions) option.addEventListener('change', () => {
+  customTraffic.hidden = option.value !== 'custom';
+  if (!customTraffic.hidden) return;
+  // Each airport lists its own intervals in Light, Medium, Busy order.
+  const index = Number(option.value);
+  previousArrivals = String(RATES.arr[index].value);
+  if (!arrivals.disabled) arrivals.value = previousArrivals;
+  departures.value = String(RATES.dep[index].value);
+  if (DEFAULTS.vfr) vfrSelect.value = String(VFR_RATES[index].value);
+  showTrafficRates();
+});
+
 function updateTraffic() {
   const delivery = station.value === 'DEL';
   if (delivery && !arrivals.disabled) {
@@ -104,7 +134,7 @@ function updateTraffic() {
     arrivals.value = previousArrivals;
   }
   const supportsVfr = ['ALL', 'TWR', 'AI-TWR', 'AI-APR/GRD/TWR'].includes(station.value);
-  vfrSelect.disabled = !supportsVfr;
+  vfrSelect.disabled = !DEFAULTS.vfr || !supportsVfr;
   $('vfr-rate').hidden = !DEFAULTS.vfr || !supportsVfr;
   const needsDep = delivery || ['AI-DEL', 'AI-DEP'].includes(station.value);
   const needsArr = station.value === 'AI-APP';
@@ -113,6 +143,7 @@ function updateTraffic() {
   arrivals.disabled = delivery;
   if (needsDep && departures.value === '0') departures.value = String(DEFAULTS.dep);
   departures.options[0].disabled = needsDep;
+  showTrafficRates();
 }
 station.addEventListener('change', updateTraffic);
 updateMode();
@@ -125,10 +156,10 @@ $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
       ? { position: station.value.slice(3) as Settings['position'] }
       : { station: (station.value || undefined) as Settings['station'] }),
     arr: arrivals.disabled ? 0 : Number(arrivals.value),
-    dep: Number($<HTMLSelectElement>('opt-dep').value),
+    dep: Number(departures.value),
     vfr: DEFAULTS.vfr && !vfrSelect.disabled ? Number(vfrSelect.value) : 0,
-    living: operations.value === '1',
-    realism: realism.value as Settings['realism'],
+    living: realism.value !== 'steady',
+    realism: realism.value === 'steady' ? 'standard' : realism.value as Settings['realism'],
     emergencies: events.value as Settings['emergencies'],
     startMinute: $('start-time').hidden ? undefined : Number($<HTMLSelectElement>('opt-start').value),
     rwy: $<HTMLSelectElement>('opt-rwy').value as Settings['rwy'],
@@ -186,7 +217,7 @@ function showWeather(lw: LiveWeather | null) {
   row('Runways', `${RUNWAY_NAMES[cfg]} in use${lowVisibility(m) ? ', low visibility' : ''}`);
 }
 
-// ---------------------------------------------------------------- demo radar behind the hero
+// ---------------------------------------------------------------- demo radar
 
 function startDemo(lw: LiveWeather | null) {
   const canvas = $<HTMLCanvasElement>('demo');
@@ -195,32 +226,36 @@ function startDemo(lw: LiveWeather | null) {
   // Warm up so the picture is busy from the first frame; everything is left on its published procedure.
   for (let i = 0; i < 700; i++) world.step(1);
   const scope = new RadarScope(canvas, world, { interactive: false });
-  scope.setView({ x: 0, y: 0 }, 38);
   scope.sweep();
-  let simT = 0;
-  let last = performance.now();
-  let animation = 0;
-  const frame = (now: number) => {
-    simT += Math.min(0.25, (now - last) / 1000) * 3; // 3x real time
-    last = now;
-    while (simT >= 1) {
-      world.step(1);
-      simT -= 1;
-      scope.sweep();
-    }
-    scope.draw(now);
-    animation = requestAnimationFrame(frame);
-  };
-  new IntersectionObserver(([entry]) => {
-    cancelAnimationFrame(animation);
-    if (!entry.isIntersecting) return;
-    last = performance.now();
-    if (reduceMotion) scope.draw(last);
-    else animation = requestAnimationFrame(frame);
+  new ResizeObserver(() => {
+    // Keep the airport in the open space to the left of the setup form.
+    const { width, height } = canvas.getBoundingClientRect();
+    const range = ICAO === 'EDDN' ? 45 : 64;
+    const nmPerPixel = range / Math.min(width, height);
+    const center = width > 940
+      ? { x: 0.18 * width * nmPerPixel, y: 0 }
+      : { x: 0, y: (height * 0.30 - height / 2) * nmPerPixel };
+    scope.setView(center, range);
+    scope.draw(performance.now());
   }).observe(canvas);
+
+  // The background only needs repainting when the simulated picture changes.
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let timer: number | undefined;
+  function updatePlayback() {
+    clearInterval(timer);
+    if (reduced.matches || document.hidden) return;
+    timer = window.setInterval(() => {
+      world.step(1);
+      scope.sweep();
+      scope.draw(performance.now());
+    }, 1000 / 3);
+  }
+  reduced.addEventListener('change', updatePlayback);
+  document.addEventListener('visibilitychange', updatePlayback);
+  updatePlayback();
 }
 
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 loadLiveWeather().then((lw) => {
   showWeather(lw);
   startDemo(lw);

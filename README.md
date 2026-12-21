@@ -1,8 +1,8 @@
 # SQUAWK
 
-[Read the player guide (PDF)](public/squawk-guide.pdf) for a first session, station walkthroughs and a printable command reference. Rebuild it with `python3 scripts/player-guide.py` using ReportLab.
+[Read the player guide (PDF)](public/squawk-guide.pdf) for a first session, station walkthroughs and a printable [command sheet](public/commands.pdf). Advanced airport briefs cover [Munich parallel operations](public/eddm.pdf) and [Nuremberg mixed traffic](public/eddn.pdf). Rebuild all four PDFs with `python3 scripts/player-guide.py` using ReportLab.
 
-A browser air traffic control game focused on realism. Work all stations at **Munich (EDDM)** in one continuous session or practise a single position. Radar procedures are digitised from the German AIP.
+A browser air traffic control game focused on realism. Work all stations at **Munich (EDDM)** or **Nuremberg (EDDN)** in one continuous session or practise a single position. Radar procedures are digitised from the German AIP.
 
 **Clearance Builder 2.0** — Select a flight and press **F2** or **BUILD** in free play. Choose a clearance, optionally include a frequency change, and review the full radio wording before clicking **Transmit**. Leave Via blank for standard taxi routing or click taxiways on Surface. Radar supports combined vectors, levels, speeds, approaches and transfers. Switching flights or closing the panel discards the draft. Traffic separation and runway occupancy remain your responsibility.
 
@@ -26,7 +26,7 @@ Try two jets established on the same ILS at EDDM or EDDN. Open Probe on the seco
 
 ## Advanced Tower operations
 
-Select **Tower** with AI crew at EDDN or EDDM and enable Living Airport. Open **TOWER OPS** in the lower left of Tower or Surface. At Munich, use the runway buttons to follow either stream. Selecting a flight switches to its runway.
+Select **Tower** with AI crew at EDDN or EDDM and choose Standard realism. Open **TOWER OPS** in the lower left of Tower or Surface. At Munich, use the runway buttons to follow either stream. Selecting a flight switches to its runway.
 
 - **Sequence** shows time to threshold. A tilde marks a provisional estimate. Extended circuits and orbits have no fixed slot. Select a row to work that aircraft. Use the existing **Extend downwind** and **Turn base** actions to fit a touch-and-go or landing into the stream.
 - **Timing** shows estimated entry and roll ranges, time to clear after touchdown, and remaining time to vacate on rollout. The departure margin subtracts estimated time to become airborne from the next threshold ETA. A negative margin indicates overlap. Check pilot readiness, runway occupancy, wake and following traffic yourself.
@@ -38,7 +38,7 @@ The [operations roadmap](docs/operations-roadmap.md) lists the scenarios and tes
 
 **Nuremberg (EDDN)** is a smaller starter airport: one runway (10/28), no apron unit (Ground works the stands) and lighter traffic. The IFR mix includes privately registered Citation and Phenom jets using business stands 40–44. Choose it under Airport on the landing page, or open `?apt=EDDN`.
 
-At Tower (or All positions) Nuremberg also has **VFR traffic** (landing page: VFR traffic, None to Busy). It comes in three kinds:
+At Tower (or All positions) Nuremberg also has **VFR traffic** (landing page: Traffic → Custom → VFR traffic, None to Busy). It comes in three kinds:
 - Arrivals call at a reporting point (NOVEMBER, OSCAR, FOXTROT or SIERRA) and orbit until you `JOIN` them. Follow their route from the triangle on the Tower display. Pilots state their intentions on check-in and downwind. After landing they taxi to GA stands 81–86.
 - Departures taxi out and line up at B (28) or E (10). After takeoff they leave via their reporting point, and you release them with `FCA` (squawk 7000, frequency change approved).
 - Circuit traffic flies one or two touch-and-goes (`TGO`) before a full-stop `LAND`.
@@ -74,7 +74,7 @@ Full local instructions also work in free play. Use the callsign and the exact c
 
 ## Living Airport
 
-New sessions from the setup page default to Living Airport. Choose **Steady practice** for the original traffic and crew behaviour. Shared links enable Living Airport with `living=1`. Older links keep steady traffic. Choose generated weather to select a start time, or use live weather for the current UTC time.
+New sessions default to Standard realism with Medium traffic. Light, Medium and Busy set all available traffic flows together. Choose Custom to set each flow separately. More settings contains weather, runway direction, emergencies, audio and seed. Choose **Steady practice** for the original traffic and crew behaviour. Shared links enable Living Airport with `living=1`. Older links keep steady traffic. Choose generated weather to select a start time, or use live weather for the current UTC time.
 
 - The simulated timetable alternates arrival and departure peaks each hour, with extra morning departures, more evening arrivals and lighter overnight traffic. Rates are daytime averages. **Next 15 min** forecasts airport-wide entries before spacing and capacity checks. These are synthetic schedules using the game's airline and route mix.
 - At EDDN the VFR forecast counts inbound, outbound and circuit flights separately from IFR entries. Its seeded schedule favours daytime flying. AI Approach can shorten transitions after the entry at FL80 on either runway direction.
@@ -86,7 +86,7 @@ New sessions from the setup page default to Living Airport. Choose **Steady prac
 
 ### Update 2 · Living Airspace & Intelligent Pilots
 
-Choose a realism preset under **Living Airport**. The first-shift lesson and steady practice keep their own traffic settings.
+Choose Beginner, Standard or Expert under **Realism** for Living Airport. The first-shift lesson and steady practice keep their own traffic settings.
 
 | Preset | Crew and controller behaviour | Default emergency interval |
 | --- | --- | --- |

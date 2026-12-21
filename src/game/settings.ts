@@ -60,7 +60,7 @@ export const RATES = nuremberg ? {
 } : {
   arr: [
     { value: 0, label: 'None' },
-    { value: 160, label: 'Light, about 22 per hour' },
+    { value: 160, label: 'Light, about 23 per hour' },
     { value: 110, label: 'Medium, about 33 per hour' },
     { value: 75, label: 'Busy, about 48 per hour' },
   ],

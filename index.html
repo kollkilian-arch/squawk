@@ -3,52 +3,41 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>SQUAWK | Munich Airport ATC simulator</title>
-    <meta name="description" content="Air traffic control in your browser: control Munich Airport with real AIP procedures, live METAR weather and ICAO phraseology." />
-    <meta name="theme-color" content="#0e141b" />
+    <title>SQUAWK | Air traffic control simulator</title>
+    <meta name="description" content="Air traffic control in your browser: control Munich or Nuremberg with real AIP procedures, live METAR weather and ICAO phraseology." />
+    <meta name="theme-color" content="#141f23" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <meta property="og:title" content="SQUAWK | Munich Airport ATC simulator" />
+    <meta property="og:title" content="SQUAWK | Air traffic control simulator" />
     <meta property="og:description" content="Vector arrivals onto the ILS, climb departures out on their SIDs and keep everyone separated." />
     <meta property="og:image" content="/icon-512.png" />
   </head>
   <body class="landing">
+    <canvas id="demo" aria-hidden="true"></canvas>
     <nav class="top">
-      <a class="brand" href="./"><img src="/icon.svg" alt="" width="28" height="28" /> SQUAWK</a>
-      <div class="links">
-        <a href="#how">How to play</a>
-        <a href="#data">Data</a>
-        <a href="https://github.com/kollkilian-arch/squawk" rel="noopener">GitHub</a>
-      </div>
+      <a class="brand" href="./" aria-label="SQUAWK home"><img src="/icon.svg" width="40" height="40" alt="">SQWK</a>
+      <span class="subtitle">Air traffic control simulator</span>
+      <a href="#guides">Guides</a>
+      <a href="#setup">Setup</a>
+      <time id="clock"></time>
     </nav>
 
-    <header class="hero">
-      <div class="pitch">
-        <p class="eyebrow">EDDM &nbsp; / &nbsp; Air traffic control simulator</p>
-        <h1>Take control of<br /><span id="hero-name">Munich Airport.</span></h1>
-        <p class="lede">Guide aircraft from the gate to takeoff and bring arrivals in to land. Work one frequency or run the entire airport in your browser.</p>
-        <p class="cta-row">
-          <a class="btn" href="squawk-guide.pdf" target="_blank" rel="noopener">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
-            Player guide <small>PDF</small>
-          </a>
-          <a href="#setup" class="jump">Set up session ↓</a>
-        </p>
-        <a class="learn" href="play.html?apt=EDDN&amp;tutorial=1">
-          <span><strong>First shift · Interactive tutorial</strong>
-          <small>Learn ATC at Nuremberg with two flights and the text bar.</small></span>
-          <span aria-hidden="true">→</span>
-        </a>
-        <div class="demo" aria-hidden="true">
-          <canvas id="demo"></canvas>
-          <span>Radar preview</span>
+    <main>
+      <section class="display">
+        <div class="airport">
+          <h1><span id="icao"></span> <span id="hero-name"></span></h1>
+          <label class="picker">Change airport <select id="opt-apt" aria-label="Airport"></select></label>
         </div>
-      </div>
+        <details id="wx" class="wx" aria-live="polite">
+          <summary class="wx-head"><span class="k" id="wx-title">Munich METAR</span><span id="wx-age" class="age"></span></summary>
+          <code id="wx-raw">Loading the latest Munich METAR</code>
+          <dl id="wx-decoded"></dl>
+        </details>
+      </section>
 
       <form id="setup" class="setup" autocomplete="off">
         <h2>Session setup</h2>
-        <label>Airport <select id="opt-apt"></select></label>
         <fieldset>
           <legend>Game mode</legend>
           <div class="modes">
@@ -59,59 +48,63 @@
           <p id="mode-note" aria-live="polite"></p>
           <label id="position" hidden>Position <select id="opt-station"></select></label>
         </fieldset>
-        <label>Operations
-          <select id="opt-living" aria-describedby="living-note">
-            <option value="1">Living Airport</option>
-            <option value="0">Steady practice</option>
-          </select>
-        </label>
-        <p class="fine" id="living-note">Living Airport adds traffic peaks, pilot requests, readback mistakes and departure delays.</p>
-        <label id="realism-row">Realism
-          <select id="opt-realism">
-            <option value="beginner">Beginner · guided</option>
+        <fieldset>
+          <legend>Traffic</legend>
+          <div class="modes">
+            <label><input type="radio" name="traffic" value="1" />Light</label>
+            <label><input type="radio" name="traffic" value="2" checked />Medium</label>
+            <label><input type="radio" name="traffic" value="3" />Busy</label>
+            <label><input type="radio" name="traffic" value="custom" />Custom</label>
+          </div>
+          <p id="traffic-note" aria-live="polite"></p>
+          <div id="traffic-mix" hidden>
+            <label>Arrivals <select id="opt-arr"></select></label>
+            <label>Departures <select id="opt-dep"></select></label>
+            <label id="vfr-rate" hidden title="VFR flights work with Tower: Continuous, or With AI and Practice at Tower">VFR traffic <select id="opt-vfr"></select></label>
+          </div>
+        </fieldset>
+        <label>Realism
+          <select id="opt-realism" aria-describedby="living-note">
+            <option value="beginner">Beginner</option>
             <option value="standard" selected>Standard</option>
-            <option value="expert">Expert · strict Tower</option>
+            <option value="expert">Expert</option>
+            <option value="steady">Steady practice</option>
           </select>
         </label>
-        <label id="events-row">Emergencies
-          <select id="opt-events">
-            <option value="auto">Preset default</option>
-            <option value="off">Off</option>
-            <option value="rare">Rare · ~90 min</option>
-            <option value="regular">Occasional · ~30 min</option>
-            <option value="training">Training · ~5 min</option>
-          </select>
-        </label>
-        <label>Arrivals <select id="opt-arr"></select></label>
-        <label>Departures <select id="opt-dep"></select></label>
-        <label id="vfr-rate" hidden title="VFR flights work with Tower: Continuous, or With AI and Practice at Tower">VFR traffic <select id="opt-vfr"></select></label>
-        <label>Runways
-          <select id="opt-rwy">
-            <option value="auto">From the wind</option>
-          </select>
-        </label>
-        <label>Weather
-          <select id="opt-wx">
-            <option value="live">Live METAR</option>
-            <option value="random">Generated</option>
-          </select>
-        </label>
-
-        <label id="start-time" hidden>Start UTC
-          <select id="opt-start">
-            <option value="330">05:30 · Morning departures</option>
-            <option value="840" selected>14:00 · Afternoon arrivals</option>
-            <option value="1140">19:00 · Evening arrivals</option>
-            <option value="1380">23:00 · Night shift</option>
-          </select>
-        </label>
-        <details id="wx" class="wx" aria-live="polite">
-          <summary class="wx-head"><span class="k" id="wx-title">Munich METAR</span><span id="wx-age" class="age"></span></summary>
-          <code id="wx-raw">Loading the latest Munich METAR</code>
-          <dl id="wx-decoded"></dl>
-        </details>
+        <p id="living-note"></p>
         <details class="advanced">
-          <summary>Audio, speech &amp; seed</summary>
+          <summary>More settings</summary>
+          <h3>Airport conditions</h3>
+          <label>Runways
+            <select id="opt-rwy">
+              <option value="auto">From the wind</option>
+            </select>
+          </label>
+          <label>Weather
+            <select id="opt-wx">
+              <option value="live">Live METAR</option>
+              <option value="random">Generated</option>
+            </select>
+          </label>
+
+          <label id="start-time" hidden>Start UTC
+            <select id="opt-start">
+              <option value="330">05:30 Morning departures</option>
+              <option value="840" selected>14:00 Afternoon arrivals</option>
+              <option value="1140">19:00 Evening arrivals</option>
+              <option value="1380">23:00 Night shift</option>
+            </select>
+          </label>
+          <label id="events-row">Emergencies
+            <select id="opt-events">
+              <option value="auto">Preset default</option>
+              <option value="off">Off</option>
+              <option value="rare">Rare (~90 min)</option>
+              <option value="regular">Occasional (~30 min)</option>
+              <option value="training">Training (~5 min)</option>
+            </select>
+          </label>
+          <h3>Audio, speech &amp; seed</h3>
           <label>Pilot voices
             <select id="opt-voice">
               <option value="browser">Browser voices</option>
@@ -140,32 +133,19 @@
           <label>Seed <input id="opt-seed" type="text" inputmode="numeric" pattern="\d*" placeholder="random" /></label>
         </details>
         <button type="submit" class="btn primary wide">Start session <span aria-hidden="true">→</span></button>
-        <p class="hint">Press F1 in the game for commands.</p>
       </form>
-    </header>
 
-    <main>
-      <section id="how" class="how">
-        <h2>Your first clearance</h2>
-        <ol>
-          <li>
-            <h3>Start with Delivery</h3>
-            <p>Choose Practice, then DEL · Delivery. Set departures to Light. You’ll clear outbound flights before they leave the stand.</p>
-          </li>
-          <li>
-            <h3>Answer the pilot</h3>
-            <p>Click a yellow calling strip. Right-click it to issue the IFR clearance, or type <code>CLR</code> and press Enter. Wait for the pilot to read it back.</p>
-          </li>
-          <li>
-            <h3>Transfer to Ground</h3>
-            <p>Send <code>GRD</code> to finish the flight in practice. In Continuous or With AI, use <code>APR</code> instead and Apron takes over pushback.</p>
-          </li>
-        </ol>
-        <p class="more"><a href="squawk-guide.pdf" download>Download the player guide (PDF) ↓</a> &nbsp; Walkthroughs for all six stations, radio examples and a command reference.</p>
+      <section id="guides">
+        <h2>Controller guides</h2>
+        <a class="lesson" href="play.html?apt=EDDN&amp;tutorial=1">First shift <span>Interactive tutorial</span><b>→</b></a>
+        <a href="/squawk-guide.pdf" target="_blank" rel="noopener">BASICS <span>Player guide</span><b>PDF ↗</b></a>
+        <a href="/commands.pdf" target="_blank" rel="noopener">INPUT <span>Command sheet</span><b>PDF ↗</b></a>
+        <a href="/eddm.pdf" target="_blank" rel="noopener">EDDM <span>Munich parallel operations</span><b>PDF ↗</b></a>
+        <a href="/eddn.pdf" target="_blank" rel="noopener">EDDN <span>Nuremberg mixed traffic</span><b>PDF ↗</b></a>
       </section>
-
-      <section id="data" class="data">
-        <h2>Where the data comes from</h2>
+    </main>
+    <details id="data">
+      <summary>Simulation data &amp; credits</summary>
         <p>
           Runways, procedures, waypoints and airspace come from <a href="https://aip.dfs.de/BasicIFR/" rel="noopener">AIP Germany</a>
           published by DFS Deutsche Flugsicherung. Waypoint coordinates were cross-checked against
@@ -175,8 +155,7 @@
           the open Kokoro-82M model (Apache-2.0); local speech recognition uses Vosk (Apache-2.0). More in the <a href="impressum.html">legal notice</a>.
         </p>
         <p class="warn">Simplified for a game. Not for real-world navigation.</p>
-      </section>
-    </main>
+    </details>
 
     <footer class="bottom">
       <span>SQUAWK</span>

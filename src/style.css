@@ -411,3 +411,5 @@ button.rt-grid:hover { background: var(--panel2); }
 .tower-tools .warn { color: #ffc246; }
 .tower-tools .flight { display: block; width: 100%; text-align: left; white-space: pre; margin: 0; border: 0; background: transparent; padding: 1px 5px; }
 .tower-tools .flight:hover, .tower-tools button.on { color: #59ceff; background: #19374b; }
+
+.guide-links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
