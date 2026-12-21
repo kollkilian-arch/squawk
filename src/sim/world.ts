@@ -567,7 +567,10 @@ export class World implements PilotContext {
   /** Starts every waiting call whose frequency is free: one at a time per frequency, all frequencies at once. */
   private radioTick() {
     for (;;) {
-      const idx = this.radioQueue.findIndex((r) => r.notBefore <= this.time && (this.busyUntil.get(r.channel) ?? 0) <= this.time);
+      const ready = (r: RadioItem) => r.notBefore <= this.time && (this.busyUntil.get(r.channel) ?? 0) <= this.time;
+      // A pilot answers the controller before unsolicited calls waiting on the same frequency.
+      let idx = this.radioQueue.findIndex((r) => r.readback && ready(r));
+      if (idx < 0) idx = this.radioQueue.findIndex(ready);
       if (idx < 0) return;
       const item = this.radioQueue.splice(idx, 1)[0];
       if (item.ac?.done || (item.ac && item.channel !== this.channel(item.ac))) continue;
