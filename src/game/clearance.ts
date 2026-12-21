@@ -1,5 +1,6 @@
 import { localActions, nextContact, unitOf } from '../sim/aerodrome';
-import { parseCommand } from '../sim/commands';
+import type { TaxiPlan } from '../sim/taxi';
+import { parseCommand, type Command } from '../sim/commands';
 import { assistance, fullTowerClearance } from '../sim/operations';
 import { join } from '../sim/phraseology';
 import { atcTransmission, callsignPhrase, unableReason } from '../sim/pilot';
@@ -24,7 +25,7 @@ export interface Draft {
   radar?: string[];
 }
 
-export type Review = { text: string; input: string } | { error: string };
+export type Review = { text: string; input: string; plan?: TaxiPlan; commands?: Command[] } | { error: string };
 
 /** Compile the draft again at transmit time. The selection, weather or clearance may have changed. */
 export function review(w: World, ac: Aircraft, draft: Draft): Review {
@@ -54,7 +55,7 @@ export function review(w: World, ac: Aircraft, draft: Draft): Review {
     const result = w.local.prepare(ac, tokens);
     if (typeof result === 'string') return { error: result };
     const text = join([callsignPhrase(ac), result.instruction]).text;
-    return { text, input: fullTowerClearance(key) ? result.instruction.text : tokens.join(' ') };
+    return { text, plan: result.plan, input: fullTowerClearance(key) ? result.instruction.text : tokens.join(' ') };
   }
   const input = draft.radar?.filter(Boolean).join(' ');
   if (!input || ac.local) return { error: 'Choose an instruction to preview the radio call.' };
@@ -65,5 +66,5 @@ export function review(w: World, ac: Aircraft, draft: Draft): Review {
   if (has('hold') && has('ils')) return { error: 'Choose a hold or an approach' };
   const invalid = w.radarError(ac, commands) || commands.map(c => unableReason(ac, c, w)).find(Boolean);
   if (invalid) return { error: invalid };
-  return { text: atcTransmission(ac, commands, w).text, input };
+  return { text: atcTransmission(ac, commands, w).text, input, commands };
 }

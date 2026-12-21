@@ -366,3 +366,11 @@ body.training { grid-template-rows: auto minmax(0, 1fr) auto auto; }
 #build-send:enabled { color: #071824; background: var(--accent); font-weight: bold; }
 #build-send:enabled:hover { background: #a6e2fc; }
 #build-send:disabled { opacity: .5; cursor: default; }
+.build-status { margin-top: 6px; flex-wrap: wrap; font-size: 12px; }
+#build-radio { color: var(--good); font-weight: 600; }
+#build-radio.busy, #build-warning { color: var(--warn); }
+#build-warning:not(:empty) { margin-top: 6px; }
+#build-note { flex: 1; color: #b7c8d8; }
+#builder :is(#build-suggest, #build-aids) { font-size: 12px; padding: 3px 7px; }
+#build-suggest { color: var(--accent); }
+.build-status:has(#build-radio:empty):has(#build-aids[hidden]) { display: none; }

@@ -1,3 +1,4 @@
+import { guidance } from '../src/game/guidance';
 import { review } from '../src/game/clearance';
 import { describe, it, expect } from 'vitest';
 import { displayUnit, unitOf, localActions, frequency } from '../src/sim/aerodrome';
@@ -277,6 +278,12 @@ describe('Apron boundaries', () => {
     const result = review(w, ac, draft);
     if ('error' in result) throw Error(result.error);
     expect(result.text).toContain('at entry N4, contact Munich Ground');
+    const custom = guidance(w, ac, 'ENTRY', result, false);
+    expect(custom.taxi?.path).toEqual([ac.pos, ...result.plan!.route]);
+    expect(custom.taxi?.label).toBe('ENTRY N4');
+    const standard = guidance(w, ac, 'ENTRY', review(w, ac, { action: 'ENTRY' }), false);
+    expect(standard.taxi?.path.at(-1)).toEqual(custom.taxi?.path.at(-1));
+    expect(standard.taxi?.path).not.toEqual(custom.taxi?.path);
     expect(ac.local?.pending).toBeUndefined();
     expect(radio).toEqual([]);
     command(w, ac, result.input);

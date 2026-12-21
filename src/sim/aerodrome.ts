@@ -649,6 +649,8 @@ export class Aerodrome {
   }
 
   /** The holding point and line-up path for the intersection the aircraft was cleared to. */
+  holdingPoint(ac: Aircraft) { return this.access(ac).hold; }
+
   private access(ac: Aircraft) {
     return accessOf(this.runway(ac), ac);
   }
@@ -834,6 +836,14 @@ export class Aerodrome {
       }
       return this.reservation(b, f.pending).some((p) => lane.has(p));
     });
+  }
+
+  /** Preview just the cleared segment, stopping at an apron boundary or an intermediate hold. */
+  previewRoute(ac: Aircraft, cmd: string, plan?: TaxiPlan) {
+    const f = ac.local!;
+    const route = plan?.route ?? (cmd === 'TAXI' && f.phase === 'STOPPED'
+      ? [...f.route, ...(f.resume ?? [])] : this.reservation(ac, cmd));
+    return [ac.pos, ...route];
   }
 
   private reservation(ac: Aircraft, cmd?: string): Vec[] {

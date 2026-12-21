@@ -132,6 +132,19 @@ describe('Living Airspace', () => {
       if (realism === 'expert') expect(w.issue('runway 28, cleared to land', arr.id).ok).toBe(true);
     }
   });
+  it('keeps the Ground readback visible during the EDDN change to stand preparation', () => {
+    const w = new World({ seed: 42, station: 'ALL', config: '28', living: true, realism: 'beginner',
+      meanInterval: 0, depInterval: 300, vfrInterval: 0 });
+    run(w, () => !!w.aircraft[0]?.onFrequency);
+    const ac = w.aircraft[0];
+    expect(w.issue('CLR', ac.id).ok).toBe(true);
+    run(w, () => ac.local?.phase === 'STAND');
+    expect(ac.onFrequency).toBe(false);
+    expect(w.radioStatus(ac)).toMatchObject({ freq: '121.760', readback: expect.stringContaining('squawk') });
+    run(w, () => !w.radioStatus(ac).seconds);
+    expect(w.radioStatus(ac).readback).toBeUndefined();
+  });
+
   it('reviews a full Expert landing clearance with a transfer on vacating at EDDN', () => {
     const w = tower({ realism: 'expert' });
     const { arr } = pair(w);

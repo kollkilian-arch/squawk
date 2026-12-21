@@ -1,3 +1,4 @@
+import { assistanceMode, explanation, guidance, suggestion, type Guidance } from '../game/guidance';
 import { procedureFixes } from './quick-actions';
 import { contactOption, review, unavailable, type Draft } from '../game/clearance';
 import { localActions, unitOf } from '../sim/aerodrome';
@@ -21,8 +22,20 @@ export class ClearanceBuilder {
   private heading = document.createElement('input');
   private reviewed = '';
 
+  private enabled = false;
+  private previewKey = '';
+  private view: Guidance = {};
+  private aids = element('build-aids') as HTMLButtonElement;
+  private suggest = element('build-suggest') as HTMLButtonElement;
+
   constructor(private world: World, private selected: () => Aircraft | undefined,
-    private send: (text: string) => boolean, private taxi: (ac?: Aircraft, key?: string, via?: string) => void) {
+    private send: (text: string) => boolean, private sweep: () => number, private display: (view: Guidance) => void) {
+    const mode = world.ops?.realism;
+    this.aids.hidden = mode === 'beginner';
+    this.aids.onclick = () => {
+      this.enabled = !this.enabled;
+      this.refresh();
+    };
     this.toggleButton.onclick = () => this.toggle();
     element('build-close').onclick = () => this.toggle();
     element('build-reset').onclick = () => this.reset();
@@ -47,7 +60,8 @@ export class ClearanceBuilder {
   private reset() {
     this.signature = '';
     this.action = '';
-    this.taxi();
+    this.previewKey = '';
+    this.display({});
     this.refresh();
   }
 
@@ -68,7 +82,6 @@ export class ClearanceBuilder {
   private choose(key: string) {
     this.action = key;
     this.signature = '';
-    this.taxi();
     this.refresh(true);
     this.controls.querySelector<HTMLButtonElement>('button.on')?.focus();
   }
@@ -98,7 +111,7 @@ export class ClearanceBuilder {
       this.via.value = '';
       this.contact.checked = false;
       this.heading.value = '';
-      this.taxi();
+      this.previewKey = '';
       element('build-flight').textContent = ac ? [ac.callsign, unitOf(ac), f?.phase, 'RWY ' + ac.expectedRunway].filter(Boolean).join(' · ') : 'CLEARANCE BUILDER';
       if (ac && !blocked) {
         for (const [key, label] of choices) {
@@ -122,12 +135,45 @@ export class ClearanceBuilder {
     }
     const result = ac && !waiting ? review(this.world, ac, this.draft()) : { error: waiting };
     this.reviewed = 'text' in result ? JSON.stringify([ac?.id, result.input, result.text]) : '';
-    this.transmit.disabled = !this.reviewed;
+    const selectedRadio = ac && this.world.radioStatus(ac);
+    const radio = !blocked || selectedRadio?.readback ? selectedRadio : undefined;
+    const busy = radio && (radio.seconds > 0 || radio.pending);
+    this.transmit.disabled = !this.reviewed || !!busy;
+    const status = element('build-radio');
+    status.classList.toggle('busy', !!busy);
+    status.textContent = radio ? radio.freq + ' · ' +
+      (radio.pending ? 'AWAITING READBACK' : (radio.seconds ? (radio.readback ? 'READBACK ' : 'BUSY ') + radio.seconds + 's' : 'FREE')) : '';
+    const options = assistanceMode(this.world, this.enabled);
+    this.aids.classList.toggle('on', this.enabled);
+    this.aids.setAttribute('aria-pressed', String(this.enabled));
+    this.aids.textContent = (this.world.ops?.realism === 'expert' ? 'Preview' : 'Hints & alerts') + (this.enabled ? ' on' : ' off');
+    const tip = ac && !waiting && options.advice ? suggestion(ac, choices) : undefined;
+    this.suggest.hidden = !tip || !!this.action || !!(tip.track && this.radar[0]?.value === tip.track);
+    if (tip) {
+      this.suggest.textContent = tip.label;
+      this.suggest.onclick = () => {
+        if (tip.key) this.choose(tip.key);
+        else if (tip.track && this.radar.length) {
+          this.radar[0].value = tip.track;
+          this.refresh();
+        } else if (tip.level) this.radar[1]?.focus();
+      };
+    }
+    const note = element('build-note');
+    note.textContent = radio?.readback ?? (busy && !radio?.pending ? 'Prepare now and transmit when free.' :
+      options.explain && ac && !waiting ? explanation(this.action, 'input' in result ? result.commands : undefined) : '');
+    const key = JSON.stringify([ac?.id, 'input' in result && result.input, this.enabled, f ? this.world.time : this.sweep()]);
+    if (key !== this.previewKey) {
+      this.previewKey = key;
+      this.view = ac && 'input' in result ? guidance(this.world, ac, this.action, result, this.enabled) : {};
+      this.display(this.view);
+      element('build-warning').textContent = this.view.warning ? '⚠ ' + this.view.warning : '';
+    }
+    if (!note.textContent && this.view.path) note.textContent = this.view.estimate ?? 'Projected track to threshold';
     const message = 'text' in result ? result.text : result.error ?? '';
     if (this.output.textContent !== message) this.output.textContent = message;
     this.output.className = this.reviewed ? 'ready' : !waiting && (this.action || this.radar.some(s => s.value)) ? 'invalid' : '';
-    if (this.via.isConnected) this.taxi(ac, this.action, this.via.value);
-    return 'input' in result ? result.input : undefined;
+    return !busy && 'input' in result ? result.input : undefined;
   }
 
   private localFields(ac: Aircraft) {

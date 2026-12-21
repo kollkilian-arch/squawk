@@ -4,7 +4,16 @@
 
 A browser air traffic control game focused on realism. Work all stations at **Munich (EDDM)** in one continuous session or practise a single position. Radar procedures are digitised from the German AIP.
 
-**Clearance builder** — Select a flight and press **F2** or **BUILD** in free play. Choose a clearance, optionally include a frequency change, and review the full radio wording before clicking **Transmit**. Leave Via blank for standard taxi routing or click taxiways on Surface. Radar supports combined vectors, levels, speeds, approaches and transfers. Switching flights or closing the panel discards the draft. Traffic separation and runway occupancy remain your responsibility.
+**Clearance Builder 2.0** — Select a flight and press **F2** or **BUILD** in free play. Choose a clearance, optionally include a frequency change, and review the full radio wording before clicking **Transmit**. Leave Via blank for standard taxi routing or click taxiways on Surface. Radar supports combined vectors, levels, speeds, approaches and transfers. Switching flights or closing the panel discards the draft. Traffic separation and runway occupancy remain your responsibility.
+
+You can draft while the selected frequency is busy. The builder waits for a free channel and any pending readback before enabling **Transmit**. Nothing sends automatically. Compare the pilot’s actual response with the instruction in the radio log. Typed commands and quick actions retain their existing timing.
+
+- On radar, the dashed track projects the combined clearance up to two minutes ahead. Dots mark minutes. The estimate uses the current wind, flight model and expected radio delay.
+- On Surface and Tower, yellow marks the proposed route and clearance limit. Cyan marks the runway. A ring marks the departure holding point.
+- Beginner includes explanations, draft suggestions and advisory warnings. In Standard or steady practice, turn on **Hints & alerts** for suggestions and warnings. Expert offers an optional **Preview** without advice.
+- Alerts cover predicted IFR separation losses, current runway occupancy, pending runway clearances and close arrivals. Predictions assume other aircraft continue their current instructions. Check terrain, wake, VFR traffic and taxi conflicts yourself.
+
+See the [development plan for professional radar tools and advanced Tower operations](docs/operations-roadmap.md).
 
 **Nuremberg (EDDN)** is a smaller starter airport: one runway (10/28), no apron unit (Ground works the stands) and lighter traffic. The IFR mix includes privately registered Citation and Phenom jets using business stands 40–44. Choose it under Airport on the landing page, or open `?apt=EDDN`.
 

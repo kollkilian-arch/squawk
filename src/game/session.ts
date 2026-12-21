@@ -155,9 +155,8 @@ export class Session {
     this.lines.push(this.bindCommandLine($<HTMLInputElement>('cmd'), $('cmd-err'), $('sel')));
     if (!opts.tutorial) {
       this.builder = new ClearanceBuilder(this.world, () => this.world.get(this.selectedId), text => this.send(text),
-        (ac, key, via) => {
-          if (ac && key && via?.trim()) this.previewTaxi(ac, key, ['VIA', ...via.trim().toUpperCase().split(/\s+/)]);
-          else this.clearTaxi();
+        () => this.radar.lastSweep, view => {
+          for (const scope of this.scopes) scope.guidance = view;
         });
     }
     this.bindKeys(window);

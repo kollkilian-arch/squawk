@@ -1,3 +1,4 @@
+import type { Guidance } from '../../game/guidance';
 import { intention, vfrLeg } from '../../sim/vfr';
 import { runwayStatus, type RunwayStatus } from '../../sim/runway-status';
 import { drawTower, drawSurface, drawSurfaceTarget, drawRunwayOverlay, drawRunwayPanel } from './surface';
@@ -123,6 +124,7 @@ export class RadarScope {
   private rulers: Ruler[] = [];
   private draft: Ruler | null = null;
   /** A taxi route being built by typing or speaking, shown while the clearance is incomplete. */
+  guidance: Guidance = {};
   private taxiPreview: { path: Vec[]; label: string; bad: boolean } | null = null;
   /** Predicted path of a clearance being considered (hovering a heading or direct-to in the menu). */
   private preview: { id: string; clr: PlanClearance; path: Vec[] } | null = null;
@@ -669,6 +671,7 @@ export class RadarScope {
     if (this.mini) return this.drawMini(ctx, flash);
     if (this.view==='radar') this.drawSelectedRoute(ctx);
     else {
+      this.drawGuidance(ctx);
       drawRunwayOverlay(ctx, this.runways, p => this.toScreen(p), this.cam.scale, flash);
       const ac = this.world.get(this.selectedId);
       if (ac?.local) {
@@ -1164,7 +1167,7 @@ export class RadarScope {
   }
 
   private drawTaxiPreview(ctx: CanvasRenderingContext2D, labelOnly: boolean) {
-    const pv = this.taxiPreview;
+    const pv = this.guidance.taxi ?? this.taxiPreview;
     if (!pv || !pv.path.length) return;
     const pts = pv.path.map((p) => this.toScreen(p));
     const end = pts.at(-1)!;
@@ -1198,25 +1201,56 @@ export class RadarScope {
     ctx.restore();
   }
 
+  private drawGuidance(ctx: CanvasRenderingContext2D) {
+    const { runway, hold } = this.guidance;
+    if (!runway) return;
+    const [start, end] = runway.map(p => this.toScreen(p));
+    ctx.save();
+    ctx.strokeStyle = '#4fc3f761';
+    ctx.lineWidth = Math.max(6, this.cam.scale * 0.045);
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(end.x, end.y);
+    ctx.stroke();
+    if (hold) {
+      const p = this.toScreen(hold);
+      ctx.strokeStyle = '#ffd24d';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   private drawPreview(ctx: CanvasRenderingContext2D) {
-    const pv = this.preview;
+    const pv = this.preview ?? (this.view === 'radar' && this.guidance.path && this.selectedId
+      ? { id: this.selectedId, path: this.guidance.path } : null);
     if (!pv || !this.world.get(pv.id)) return;
     const pts = pv.path.map((p) => this.toScreen(p));
-    ctx.strokeStyle = C.preview;
-    ctx.lineWidth = 1.5;
+    const draft = !this.preview;
+    if (draft) {
+      const plot = this.plots.get(pv.id);
+      if (!plot) return;
+      pts[0] = this.toScreen(plot.pos);
+    }
+    ctx.save();
+    ctx.strokeStyle = draft && this.guidance.warning ? '#ffad52' : C.preview;
+    ctx.lineWidth = draft ? 2.5 : 1.5;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
     pts.forEach((s, i) => (i ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y)));
     ctx.stroke();
     ctx.setLineDash([]);
     // A dot every minute (path points are 5 s apart), labelled with the minutes.
-    ctx.fillStyle = C.preview;
+    ctx.fillStyle = ctx.strokeStyle;
     for (let i = 12; i < pts.length; i += 12) {
       ctx.beginPath();
       ctx.arc(pts[i].x, pts[i].y, 2.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillText(`${i / 12}'`, pts[i].x + 5, pts[i].y + 2);
     }
+    ctx.restore();
   }
 }
 

@@ -111,6 +111,7 @@ interface RadioItem {
   ac?: Aircraft;
   phrase: Phrase;
   onSent?: () => void;
+  readback?: boolean;
 }
 
 const SAFETY_INTERVAL = 2;
@@ -161,6 +162,21 @@ export class World implements PilotContext {
 
   private channel(ac: Aircraft) {
     return this.local?.linked ? frequency(ac, this).freq : 'primary';
+  }
+
+  private activeReadbacks = new WeakMap<Aircraft, { freq: string; text: string; until: number }>();
+
+  /** Only the selected frequency affects draft readiness. Never reserve it for a preview. */
+  radioStatus(ac: Aircraft) {
+    const channel = this.channel(ac);
+    const last = this.activeReadbacks.get(ac);
+    const active = last && last.until > this.time ? last : undefined;
+    return {
+      seconds: Math.ceil(Math.max(this.time, this.busyUntil.get(channel) ?? 0, active?.until ?? 0) - this.time),
+      freq: active?.freq ?? frequency(ac, this).freq,
+      pending: this.radioQueue.some(r => r.readback && r.ac === ac && r.channel === channel),
+      readback: active?.text,
+    };
   }
 
   private occupy(ac: Aircraft, phrase: Phrase) {
@@ -480,6 +496,12 @@ export class World implements PilotContext {
 
   // ---------------------------------------------------------------- radio
 
+  /** Expected time to readback and pilot input, without sampling a random delay. */
+  draftDelay(ac: Aircraft, cmds: Command[]) {
+    const call = this.duration(atcTransmission(ac, cmds, this));
+    return this.radioStatus(ac).seconds + Math.ceil(Math.max(call, ac.crew?.delay ?? 2)) + 2;
+  }
+
   private duration(p: Phrase): number {
     return 1 + p.spoken.split(/\s+/).length * 0.32;
   }
@@ -492,7 +514,11 @@ export class World implements PilotContext {
     const reply = instruction.text.startsWith('contact ')
       ? { text: instruction.text.slice(8) + ', goodbye', spoken: instruction.spoken.slice(8) + ', goodbye' }
       : instruction;
-    this.queuePilot(ac, join([answer ?? reply, callsignPhrase(ac)]), this.staffed(ac) ? ac.crew?.delay ?? 1 : 1, onReadback);
+    this.queueReadback(ac, join([answer ?? reply, callsignPhrase(ac)]), this.staffed(ac) ? ac.crew?.delay ?? 1 : 1, onReadback);
+  }
+
+  private queueReadback(ac: Aircraft, phrase: Phrase, delay: number, onSent?: () => void) {
+    this.radioQueue.push({ channel: this.channel(ac), notBefore: this.time + delay, from: 'PILOT', ac, phrase, onSent, readback: true });
   }
 
   queuePilot(ac: Aircraft, phrase: Phrase, delay = 0, onSent?: () => void) {
@@ -510,7 +536,12 @@ export class World implements PilotContext {
       if (idx < 0) return;
       const item = this.radioQueue.splice(idx, 1)[0];
       if (item.ac?.done || (item.ac && item.channel !== this.channel(item.ac))) continue;
-      this.busyUntil.set(item.channel, this.time + this.duration(item.phrase));
+      const until = this.time + this.duration(item.phrase);
+      this.busyUntil.set(item.channel, until);
+      // onSent can change the owner or detach a flight before the pilot finishes speaking.
+      if (item.readback && item.ac && this.staffed(item.ac)) {
+        this.activeReadbacks.set(item.ac, { freq: frequency(item.ac, this).freq, text: item.phrase.text, until });
+      }
       this.emitTx({
         time: this.time,
         from: item.from,
@@ -634,7 +665,7 @@ export class World implements PilotContext {
     if (ac.control === 'incoming') ac.control = 'assumed';
 
     if (this.ops?.realism !== 'beginner' && this.rng.next() < 0.02) {
-      this.queuePilot(ac, join([{ text: 'Say again', spoken: 'say again' }, callsignPhrase(ac)]), this.rng.range(1, 2.5));
+      this.queueReadback(ac, join([{ text: 'Say again', spoken: 'say again' }, callsignPhrase(ac)]), this.rng.range(1, 2.5));
       return;
     }
 
@@ -660,7 +691,7 @@ export class World implements PilotContext {
     const handoff = accepted.find((c) => c.k === 'handoff');
     if (this.local?.linked && handoff) this.radarTransfers.add(ac.id);
     const readback = join(parts);
-    this.queuePilot(ac, readback, (this.staffed(ac) ? ac.crew?.delay : undefined) ?? this.rng.range(1, 2.5), () => {
+    this.queueReadback(ac, readback, (this.staffed(ac) ? ac.crew?.delay : undefined) ?? this.rng.range(1, 2.5), () => {
       this.schedule(this.rng.range(1, 3), () => {
         if (handoff) this.radarTransfers.delete(ac.id);
         if (ac.done || ac.local) return;

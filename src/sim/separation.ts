@@ -43,6 +43,14 @@ function independentParallel(a: Aircraft, b: Aircraft, as: Airspace): boolean {
   return as.runways.get(ra)!.opposite !== rb;
 }
 
+function belowMinima(lateral: number, vertical: number) {
+  return lateral < RADAR_MIN_NM && vertical < VERTICAL_TOL_FT;
+}
+
+export function radarConflict(a: Aircraft, b: Aircraft, as: Airspace) {
+  return belowMinima(dist(a.pos, b.pos), Math.abs(a.alt - b.alt)) && !independentParallel(a, b, as);
+}
+
 function predict(ac: Aircraft, t: number): { p: Vec; alt: number } {
   const rad = (ac.track * Math.PI) / 180;
   const d = (ac.gs * t) / 3600;
@@ -111,8 +119,7 @@ export function checkSafety(list: Aircraft[], as: Airspace): SafetyResult {
       if (independentParallel(a, b, as)) continue;
 
       const lateral = dist(a.pos, b.pos);
-      const vertical = Math.abs(a.alt - b.alt);
-      if (lateral < RADAR_MIN_NM && vertical < VERTICAL_TOL_FT) {
+      if (belowMinima(lateral, Math.abs(a.alt - b.alt))) {
         res.los.push([a, b]);
         a.alerts.los = b.alerts.los = true;
       } else if (lateral < 20 && stcaConflict(a, b)) {
