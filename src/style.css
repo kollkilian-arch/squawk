@@ -374,3 +374,28 @@ body.training { grid-template-rows: auto minmax(0, 1fr) auto auto; }
 #builder :is(#build-suggest, #build-aids) { font-size: 12px; padding: 3px 7px; }
 #build-suggest { color: var(--accent); }
 .build-status:has(#build-radio:empty):has(#build-aids[hidden]) { display: none; }
+
+/* Per-scope radar tools */
+.radar-pane { position: relative; }
+.radar-tools, .rt-mode { position: absolute; left: 10px; font: 12px/1.45 var(--mono); }
+.rt-mode { top: 10px; text-transform: uppercase; }
+.radar-tools { bottom: 43px; width: min(329px, calc(100% - 20px)); pointer-events: none; }
+.rt-bar, .rt-panel { pointer-events: auto; background: #101923f5; border: 1px solid #35485b; border-radius: 5px; }
+.rt-bar, .rt-line { display: flex; align-items: center; gap: 5px; }
+.rt-bar { width: fit-content; padding: 4px; }
+.rt-bar button { text-transform: uppercase; font-size: 11px; letter-spacing: .04em; }
+.rt-panel { padding: 9px; margin-bottom: 5px; overflow: auto; max-height: min(45vh, 360px); box-shadow: 0 4px 18px #0005; }
+.rt-panel .rt-grid { display: grid; width: 100%; grid-template-columns: 1fr 61px 51px 70px; text-align: right; padding: 5px; }
+.rt-grid > :first-child { text-align: left; }
+button.rt-grid:not(.on) { background: transparent; border-color: transparent; border-bottom-color: var(--line); }
+button.rt-grid:hover { background: var(--panel2); }
+.rt-heading { color: var(--accent); font-size: 11px; font-weight: 700; }
+.rt-line { justify-content: space-between; margin: 4px 0; }
+.rt-line > strong { margin-right: auto; }
+.rt-line select { font: 12px var(--mono); color: var(--text); background: var(--panel2); border: 1px solid #405065; border-radius: 3px; width: 105px; padding: 3px; }
+.rt-line small, .rt-help { font-size: 11px; color: #a3b6c8; }
+.rt-help { padding: 6px 4px 2px; }
+.rt-result { border-top: 1px solid var(--line); margin-top: 8px; padding: 6px 3px 0; }
+.rt-current { color: #adbcff; }
+.rt-draft { color: var(--good); }
+.rt-warn { color: #ffae52; }

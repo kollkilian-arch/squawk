@@ -42,6 +42,43 @@ describe('scope sweeps', () => {
     },
   );
 
+  it('keeps ruler attachments on targets under overlapping labels and shares forecasts across independent displays', () => {
+    const w = makeWorld();
+    const a = makeAircraft({ pos: { x: 0, y: 0 } });
+    const b = makeAircraft({ pos: { x: 6, y: 0 } });
+    w.addAircraft(a);
+    w.addAircraft(b);
+    const radar = new RadarPicture();
+    const main = new RadarScope(canvas(), w, { interactive: false, radar });
+    const second = new RadarScope(canvas(), w, { interactive: false, radar });
+    main.sweep();
+    second.sweep();
+    second.applyOptions(main.opts);
+    second.setOption('compact', true);
+    second.setOption('historyDots', 2);
+    expect(main.opts.compact).toBe(false);
+    expect(main.opts.historyDots).toBe(6);
+    const pixel = main['toScreen'](b.pos);
+    main['labelRects'] = [{ id: a.id, x: pixel.x - 3, y: pixel.y - 3, w: 70, h: 40 }];
+    const end = main['anchorAt'](pixel, true);
+    expect(end).toEqual({ ac: b.id });
+    const ruler = { a: { ac: a.id }, b: end };
+    const lines = main.rulerText(ruler)!;
+    expect(lines[1]).toContain('CPA');
+    expect(lines[2]).toContain('VERT');
+    const picture = main.forecast;
+    b.pos.x += 3;
+    w.time += 3;
+    second.sweep();
+    expect(second.forecast).toBe(picture);
+    expect(second.rulerText(ruler)).toEqual(lines);
+    w.time++;
+    second.sweep();
+    expect(second.forecast).not.toBe(picture);
+    expect(main.forecast).toBe(second.forecast);
+    expect(main.rulerText(ruler)![0]).toContain('9.0 NM');
+  });
+
   it('updates both local views every second without resampling radar on view changes or pop-out', () => {
     const w = makeWorld({ station: 'ALL' });
     const ac = makeAircraft();

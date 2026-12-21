@@ -13,7 +13,18 @@ You can draft while the selected frequency is busy. The builder waits for a free
 - Beginner includes explanations, draft suggestions and advisory warnings. In Standard or steady practice, turn on **Hints & alerts** for suggestions and warnings. Expert offers an optional **Preview** without advice.
 - Alerts cover predicted IFR separation losses, current runway occupancy, pending runway clearances and close arrivals. Predictions assume other aircraft continue their current instructions. Check terrain, wake, VFR traffic and taxi conflicts yourself.
 
-See the [development plan for professional radar tools and advanced Tower operations](docs/operations-roadmap.md).
+### Professional radar tools
+
+Open **Radar** and use the lower-left controls. All windows share one four-second traffic picture. Surface and Tower retain their one-second updates.
+
+- **Closest approach** — Shift-drag between two aircraft to attach a ruler. CPA projects the minimum horizontal distance over five minutes, time to that point and vertical spacing there. OPENING means the aircraft are moving apart. AT LIMIT marks the end of the prediction window. Shift-click the line to remove it.
+- **Arrivals** — Select a row to centre a flight. Runways have separate IFR sequences. ETA is time to threshold. A tilde marks a provisional direct-distance estimate when the approach model cannot project a threshold crossing within ten minutes. GAP is the interval behind the preceding aircraft. NM / MIN compares predicted distance at the leader’s crossing with the game’s wake minimum in NM. A dash means no estimate is available.
+- **Probe** — Select an IFR flight and compare the current path (lavender) with the draft (green) over 2, 3 or 5 minutes. Draft in the builder or type commands without pressing Enter. A builder preview takes precedence. Amber segments show potential losses of IFR separation and rings identify the other aircraft. The probe is advisory and does not check wake, terrain or VFR conflicts.
+- **Display** — Choose Arrival, Departure or Final, adjust label density, history, vector length and map layers, then save the preset locally. Each scope keeps its own active settings. In linked play use the Radar 2 view button to switch the second window to radar.
+
+Try two jets established on the same ILS at EDDM or EDDN. Open Probe on the second jet, draft a lower speed and compare the two threshold gaps. The recorded radio traffic and aircraft remain unchanged until you transmit.
+
+See the [advanced Tower operations plan](docs/operations-roadmap.md).
 
 **Nuremberg (EDDN)** is a smaller starter airport: one runway (10/28), no apron unit (Ground works the stands) and lighter traffic. The IFR mix includes privately registered Citation and Phenom jets using business stands 40–44. Choose it under Airport on the landing page, or open `?apt=EDDN`.
 

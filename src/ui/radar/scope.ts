@@ -1,3 +1,4 @@
+import { RadarForecast, type Projection } from '../../game/radar-tools';
 import type { Guidance } from '../../game/guidance';
 import { intention, vfrLeg } from '../../sim/vfr';
 import { runwayStatus, type RunwayStatus } from '../../sim/runway-status';
@@ -81,6 +82,8 @@ const C = {
 };
 
 export interface ScopeOptions {
+  historyDots: number;
+  compact: boolean;
   vectorMinutes: number; // 0 = off
   showMva: boolean;
   showRings: boolean;
@@ -103,6 +106,7 @@ export class RadarPicture {
   readonly plots = new Map<string, Plot>();
   readonly history = new Map<string, Vec[]>();
   lastSweep = -Infinity;
+  forecast?: RadarForecast;
 }
 
 export class RadarScope {
@@ -125,6 +129,18 @@ export class RadarScope {
   private draft: Ruler | null = null;
   /** A taxi route being built by typing or speaking, shown while the clearance is incomplete. */
   guidance: Guidance = {};
+  probe?: { current: Projection; proposed?: Projection };
+  get forecast() { return this.radar.forecast; }
+
+  locate(id: string) {
+    const plot = this.plots.get(id);
+    if (!plot) return;
+    this.onSelect(id);
+    this.wantView = null;
+    this.cam.x = plot.pos.x;
+    this.cam.y = plot.pos.y;
+    this.mapDirty = true;
+  }
   private taxiPreview: { path: Vec[]; label: string; bad: boolean } | null = null;
   /** Predicted path of a clearance being considered (hovering a heading or direct-to in the menu). */
   private preview: { id: string; clr: PlanClearance; path: Vec[] } | null = null;
@@ -134,7 +150,7 @@ export class RadarScope {
   /** A small overview: targets only, no labels, no interaction of its own. */
   private mini = false;
   selectedId: string | null = null;
-  opts: ScopeOptions = { vectorMinutes: 1, showMva: false, showRings: true, showSids: true, showStars: true, showAirspace: true };
+  opts: ScopeOptions = { compact: false, historyDots: 6, vectorMinutes: 1, showMva: false, showRings: true, showSids: true, showStars: true, showAirspace: true };
   onSelect: (id: string | null) => void = () => {};
   /** Right-click on a target or label (field = the label line under the cursor). */
   onContext: (id: string, field: LabelField | null, e: MouseEvent) => void = () => {};
@@ -185,6 +201,11 @@ export class RadarScope {
     canvas.addEventListener('pointerup', (e) => this.pointerUp(e));
     canvas.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  applyOptions(options: ScopeOptions) {
+    this.opts = { ...options };
+    this.mapDirty = true;
   }
 
   setOption<K extends keyof ScopeOptions>(k: K, v: ScopeOptions[K]) {
@@ -286,6 +307,7 @@ export class RadarScope {
       if (this.view === 'radar') plot.radarLabel = this.labelLines(plot);
       this.plots.set(ac.id, plot);
     }
+    if (this.view === 'radar') picture.forecast = new RadarForecast(w, w.aircraft.filter(a => seen.has(a.id)));
     for (const id of [...this.plots.keys()]) {
       if (!seen.has(id)) {
         this.plots.delete(id);
@@ -712,6 +734,7 @@ export class RadarScope {
     if (this.view !== 'radar') this.drawTaxiPreview(ctx, false);
 
     const local = this.view !== 'radar';
+    if (!local && this.probe) this.drawProbe(ctx);
     const targets = local ? Array.from(this.plots.values(), p => this.toScreen(this.displayPosition(p))) : [];
     for (const p of this.plots.values()) {
       const s = this.toScreen(this.displayPosition(p));
@@ -728,6 +751,7 @@ export class RadarScope {
       // History dots
       const hist = this.history.get(p.id) ?? [];
       hist.forEach((h, i) => {
+        if (!local && i >= this.opts.historyDots) return;
         const hs = this.toScreen(h);
         ctx.fillStyle = C.history;
         ctx.globalAlpha = 0.55 - i * 0.08;
@@ -775,7 +799,9 @@ export class RadarScope {
       }
 
       // Label
-      const label = p.radarLabel ?? this.labelLines(p);
+      const full = p.radarLabel ?? this.labelLines(p);
+      const label = !local && this.opts.compact && p.id !== this.selectedId && !p.emergency &&
+        !Object.values(p.alerts).some(Boolean) ? full.slice(0, 2) : full;
       const lines = p.emergency ? [p.emergency, ...label] : p.traffic ? [...label, 'TRAFFIC ' + p.traffic] : label;
       const lw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 6;
       const lh = lines.length * 14 + 4;
@@ -805,7 +831,7 @@ export class RadarScope {
     }
 
     if (this.view !== 'radar') this.drawTaxiPreview(ctx, true);
-    this.drawPreview(ctx);
+    if (local || !this.probe || this.preview) this.drawPreview(ctx);
     for (const r of this.rulers) this.drawRuler(ctx, r);
     if (this.draft) this.drawRuler(ctx, this.draft);
     if (local) {
@@ -968,7 +994,7 @@ export class RadarScope {
     if (Math.abs(dx) + Math.abs(dy) > 3) this.drag.moved = true;
     if (!this.drag.moved) return;
     if (this.drag.mode === 'ruler' && this.draft) {
-      this.draft.b = this.anchorAt(p, false);
+      this.draft.b = this.anchorAt(p, this.view === 'radar');
     } else if (this.drag.mode === 'label' && this.drag.id) {
       this.labelOffsets.set(this.drag.id, { dx: this.drag.ox + dx, dy: this.drag.oy + dy });
     } else if (this.drag.mode === 'pan') {
@@ -985,7 +1011,7 @@ export class RadarScope {
     if (d?.mode === 'ruler') {
       const draft = this.draft;
       this.draft = null;
-      if (d.moved && draft) {
+      if (d.moved && draft && this.rulerText(draft)) {
         this.rulers.push(draft);
         if (this.rulers.length > MAX_RULERS) this.rulers.shift();
       } else this.removeRulerAt({ x: d.sx, y: d.sy });
@@ -1072,9 +1098,9 @@ export class RadarScope {
 
   // ------------------------------------------------------------ rulers and planning
 
-  /** Aircraft (start only: target or label), fix (within 8 px) or free point under a screen position. */
+  /** Target symbols take priority over overlapping labels, then fixes and free points. */
   private anchorAt(p: Vec, allowLabel: boolean): Anchor {
-    const id = (allowLabel ? this.hitLabel(p) : null) ?? this.hitTarget(p);
+    const id = this.hitTarget(p) ?? (allowLabel ? this.hitLabel(p) : null);
     if (id) return { ac: id };
     for (const f of this.world.airspace.fixInfo.values()) {
       const s = this.toScreen(f.pos);
@@ -1102,16 +1128,25 @@ export class RadarScope {
   rulerText(r: Ruler): string[] | null {
     const a = this.anchorPos(r.a);
     const b = this.anchorPos(r.b);
-    if (!a || !b) return null;
+    if (!a || !b || ('ac' in r.a && 'ac' in r.b && r.a.ac === r.b.ac)) return null;
     const nm = dist(a, b);
-    const ac = 'ac' in r.a ? this.world.get(r.a.ac) : undefined;
-    const to = 'fix' in r.b && r.b.fix ? ` ${r.b.fix}` : 'ac' in r.b ? ` ${this.world.get(r.b.ac)?.callsign ?? ''}` : '';
+    const ac = 'ac' in r.a ? (this.view === 'radar' ? this.forecast?.flights.get(r.a.ac) : this.world.get(r.a.ac)) : undefined;
+    const to = 'fix' in r.b && r.b.fix ? ` ${r.b.fix}` : 'ac' in r.b ? ` ${this.plots.get(r.b.ac)?.callsign ?? ''}` : '';
     if (ac && !('ac' in r.b)) {
       const plan = planToPoint({ ...ac, pos: a }, this.world, b);
       return [`HDG ${pad3(plan.headingMag)}${to}`, `${nm.toFixed(1)} NM  ${mmss(plan.seconds)}`];
     }
     const brg = roundMag(trueToMag(this.world.airspace, (Math.atan2(b.x - a.x, b.y - a.y) * 180) / Math.PI));
-    return [`${pad3(brg)}°${to}`, `${nm.toFixed(1)} NM`];
+    const lines = [pad3(brg) + '°' + to + '  ' + nm.toFixed(1) + ' NM'];
+    if (this.view === 'radar' && 'ac' in r.a && 'ac' in r.b) {
+      const cpa = this.forecast?.closest(r.a.ac, r.b.ac);
+      if (cpa) {
+        const when = cpa.opening ? 'OPENING' : cpa.time === 0 ? 'NOW' : '+' + mmss(cpa.time);
+        lines.push((cpa.limited ? 'AT LIMIT ' : 'CPA ') + cpa.distance.toFixed(1) + ' NM  ' + when,
+          'VERT ' + Math.round(cpa.vertical) + ' FT');
+      }
+    }
+    return lines;
   }
 
   /** Heading the latest ruler from this aircraft asks for, to offer it in the menu. */
@@ -1119,7 +1154,7 @@ export class RadarScope {
     for (let i = this.rulers.length - 1; i >= 0; i--) {
       const r = this.rulers[i];
       if (!('ac' in r.a) || r.a.ac !== id || 'ac' in r.b) continue;
-      const ac = this.world.get(id);
+      const ac = this.view === 'radar' ? this.forecast?.flights.get(id) : this.world.get(id);
       const a = this.anchorPos(r.a);
       if (!ac || !a) return null;
       return planToPoint({ ...ac, pos: a }, this.world, r.b.p).headingMag;
@@ -1148,8 +1183,8 @@ export class RadarScope {
     ctx.setLineDash([]);
     ctx.strokeRect(sb.x - 2.5, sb.y - 2.5, 5, 5);
     const w = Math.max(...text.map((t) => ctx.measureText(t).width)) + 8;
-    const x = sb.x + 8;
-    const y = sb.y - 4;
+    const x = Math.max(4, Math.min(this.w - w, sb.x + 8));
+    const y = Math.max(3, Math.min(this.h - text.length * 14 - 3, sb.y + 9));
     ctx.fillStyle = 'rgba(14, 20, 27, 0.85)';
     ctx.fillRect(x - 3, y - 2, w, text.length * 14 + 3);
     ctx.fillStyle = C.ruler;
@@ -1220,6 +1255,47 @@ export class RadarScope {
       ctx.arc(p.x, p.y, 10, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  private drawProbe(ctx: CanvasRenderingContext2D) {
+    const { current, proposed } = this.probe!;
+    ctx.save();
+    const plot = (p: Projection, color: string, dash: number[]) => {
+      const line = (start: number, end: number) => {
+        ctx.beginPath();
+        for (let t = start; t <= end; t++) {
+          const point = this.toScreen(p.samples[t].pos);
+          if (t === start) ctx.moveTo(point.x, point.y);
+          else ctx.lineTo(point.x, point.y);
+        }
+        ctx.stroke();
+      };
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = color;
+      ctx.setLineDash(dash);
+      line(0, p.samples.length - 1);
+      ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      for (let t = 60; t < p.samples.length; t += 60) {
+        const point = this.toScreen(p.samples[t].pos);
+        ctx.fillRect(point.x - 2, point.y - 2, 4, 4);
+      }
+      for (const hit of p.conflicts) {
+        ctx.strokeStyle = '#ffae52';
+        ctx.lineWidth = 4;
+        line(Math.max(0, hit.start - 1), hit.end);
+        const other = this.plots.get(hit.id);
+        if (!other) continue;
+        const point = this.toScreen(other.pos);
+        ctx.beginPath();
+        ctx.lineWidth = 1.5;
+        ctx.arc(point.x, point.y, 11, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    };
+    plot(current, '#adbcff', [3, 5]);
+    if (proposed) plot(proposed, C.preview, [8, 4]);
     ctx.restore();
   }
 

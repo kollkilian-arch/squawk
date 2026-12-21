@@ -1,3 +1,4 @@
+import { RadarTools } from '../ui/radar/tools';
 import { ClearanceBuilder } from '../ui/builder';
 import { Lesson } from './lesson';
 import { renderLesson } from './lesson-panel';
@@ -83,6 +84,7 @@ export class Session {
   private acc = 0;
   private last = performance.now();
   private readonly radar = new RadarPicture();
+  private tools?: RadarTools;
   private selectedId: string | null = null;
   private builder?: ClearanceBuilder;
   private lines: CommandLine[] = [];
@@ -154,8 +156,10 @@ export class Session {
 
     this.lines.push(this.bindCommandLine($<HTMLInputElement>('cmd'), $('cmd-err'), $('sel')));
     if (!opts.tutorial) {
+      if (!this.world.local || this.world.local.linked)
+        this.tools = new RadarTools(main, this.world, this.lines[0].input, () => this.syncLayers());
       this.builder = new ClearanceBuilder(this.world, () => this.world.get(this.selectedId), text => this.send(text),
-        () => this.radar.lastSweep, view => {
+        () => this.radar.forecast, view => {
           for (const scope of this.scopes) scope.guidance = view;
         });
     }
@@ -193,6 +197,7 @@ export class Session {
     // The simulation runs on a timer, not on animation frames, so it keeps going while you work in a pop-out window.
     setInterval(() => this.tick(), 100);
     const frame = (t: number) => {
+      this.tools?.update();
       main.draw(t, this.progress());
       if (this.mini && !$('minimap').hidden) this.mini.draw(t, this.progress());
       $('hud-utc').textContent = this.world.utcString();
@@ -632,6 +637,7 @@ export class Session {
     win.addEventListener('blur', () => this.ptt.cancel());
     win.addEventListener('pagehide', () => this.ptt.cancel());
     win.addEventListener('keydown', (e) => {
+      if ((e.target as HTMLElement)?.closest?.('.radar-tools, .rt-mode') && !e.ctrlKey && (e.code === 'Space' || VIEW_KEYS[e.key])) return;
       if (e.key === 'F2' && this.builder && $('help').hidden) {
         e.preventDefault();
         if (!e.repeat) this.builder.toggle();
@@ -807,7 +813,7 @@ export class Session {
     wrap.append(canvas);
     d.body.prepend(wrap);
     const scope = new RadarScope(canvas, this.world, { radar: this.radar });
-    for (const [k, v] of Object.entries(this.scopes[0].opts)) scope.setOption(k as keyof ScopeOptions, v as never);
+    scope.applyOptions(this.scopes[0].opts);
     const as = this.world.airspace;
     const thr = this.world.arrivalRunways.map((id) => as.runways.get(id)!);
     const c = thr.reduce((p, r) => ({ x: p.x + r.thr.x / thr.length, y: p.y + r.thr.y / thr.length }), { x: 0, y: 0 });
@@ -816,11 +822,15 @@ export class Session {
     else if (this.world.local?.linked) scope.setMode(this.scopes[0].view === 'radar' ? 'surface' : 'radar');
     else if (!this.world.local) scope.setView({ x: c.x - Math.sin(out) * 9, y: c.y - Math.cos(out) * 9 }, 26);
     this.wireScope(scope);
+    scope.guidance = this.scopes[0].guidance;
     scope.sweep();
+    const tools = !this.world.local || this.world.local.linked
+      ? new RadarTools(scope, this.world, this.lineFor(d)!.input, () => {}, true) : undefined;
     this.radarWindows.add(w);
     let alive = true;
     const frame = (t: number) => {
       if (!alive) return;
+      tools?.update();
       scope.draw(t, this.progress());
       w.requestAnimationFrame(frame);
     };
@@ -835,7 +845,15 @@ export class Session {
   // ------------------------------------------------------------ HUD
 
   private setOption<K extends keyof ScopeOptions>(k: K, v: ScopeOptions[K]) {
-    for (const s of this.scopes) s.setOption(k, v);
+    this.scopes[0].setOption(k, v);
+    this.tools?.syncOptions();
+  }
+
+  private syncLayers() {
+    const o = this.scopes[0].opts;
+    $('btn-vec').textContent = o.vectorMinutes ? 'VEC ' + o.vectorMinutes : 'VEC OFF';
+    for (const [id, enabled] of Object.entries({ sid: o.showSids, star: o.showStars, air: o.showAirspace, mva: o.showMva, rings: o.showRings }))
+      $('btn-' + id).classList.toggle('on', enabled);
   }
 
   private bindHud() {

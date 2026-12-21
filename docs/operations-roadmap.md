@@ -1,10 +1,10 @@
-# SQUAWK development plan after Clearance Builder 2.0
+# SQUAWK operations roadmap
 
-These are proposed updates for EDDN and EDDM. Each should work with text input, the builder and AI colleagues. Neither requires voice recognition.
+Both airports support the radar tools. Advanced Tower operations are planned for a later update.
 
-## 1. Professional radar tools
+## 1. Professional radar tools (implemented)
 
-Start with a common forecast model. Extend the builder’s flight projection to accept a sampled traffic picture and a configurable horizon. Reuse the same timing and separation rules across tools.
+The builder, rulers, conflict probe and arrival sequence share a sampled traffic picture. See the [player instructions](../README.md#professional-radar-tools).
 
 | Order | Player action | Acceptance check |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Start with a common forecast model. Extend the builder’s flight projection to 
 
 **Release checks** — Cover crossing, parallel, overtaking and turning pairs with deterministic tests. Measure rendering time at 1× and 4× under heavy traffic. Keep projections visually distinct from observations. Verify both displays stay synchronized through pause, resume and handoff.
 
-## 2. Advanced Tower operations
+## 2. Advanced Tower operations (planned)
 
 Use the arrival sequence and runway forecast from the radar update. Develop the single-runway case first, then test simultaneous operations at Munich.
 

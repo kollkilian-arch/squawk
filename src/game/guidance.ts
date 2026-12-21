@@ -1,17 +1,16 @@
-import { airborne } from '../sim/aerodrome';
-import { updateAircraft } from '../sim/aircraft';
-import { runwayFrame } from '../sim/airspace';
-import { dist, type Vec } from '../sim/geo';
+import { RadarForecast, type Projection } from './radar-tools';
+import type { Vec } from '../sim/geo';
 import type { Command } from '../sim/commands';
-import { applyCommand } from '../sim/pilot';
 import { RELEASE_CUTOFF_NM, runwayStatus } from '../sim/runway-status';
-import { radarConflict, STCA_LOOKAHEAD_S } from '../sim/separation';
+import { STCA_LOOKAHEAD_S } from '../sim/separation';
 import type { Aircraft } from '../sim/types';
 import type { World } from '../sim/world';
 import type { Review } from './clearance';
 
 export interface Guidance {
   path?: Vec[];
+  draft?: { id: string; commands: Command[] };
+  comparison?: { current: Projection; proposed: Projection };
   estimate?: string;
   taxi?: { path: Vec[]; label: string; bad: boolean };
   runway?: [Vec, Vec];
@@ -28,47 +27,25 @@ export function assistanceMode(w: World, enabled: boolean) {
   };
 }
 
-function landed(w: World, ac: Aircraft) {
-  const approach = ac.approach;
-  return approach?.gsCaptured && runwayFrame(w.airspace.runways.get(approach.runway)!, ac.pos).along <= 0;
+function forecast(picture: RadarForecast, ac: Aircraft, commands: Command[], advice: boolean): Guidance {
+  if (!picture.flights.has(ac.id)) return {};
+  const proposed = picture.project(ac.id, commands, STCA_LOOKAHEAD_S, advice);
+  const path = proposed.samples.filter((_, i, all) => i % 5 === 0 || i === all.length - 1).map(a => a.pos);
+  const minutes = Math.floor((proposed.samples.length - 1) / 60);
+  const end = proposed.samples[minutes * 60];
+  const estimate = minutes ? 'At +' + minutes + ' min ≈ ' + Math.round(end.alt / 100) * 100 + ' ft · ' + Math.round(end.ias) + ' kt IAS' : undefined;
+  const hit = proposed.conflicts[0];
+  const warning = hit && 'Possible loss of separation with ' + hit.callsign + ' in ' + hit.start + ' s';
+  return { path, warning, estimate, draft: { id: ac.id, commands },
+    comparison: advice ? { current: picture.project(ac.id, [], STCA_LOOKAHEAD_S), proposed } : undefined };
 }
 
-/** Forecast copies only. Other flights continue their present clearances. */
-function forecast(w: World, ac: Aircraft, commands: Command[], advice: boolean): Guidance {
-  const path = [ac.pos];
-  const sim = structuredClone(ac);
-  const traffic = advice ? w.aircraft.filter(b => b !== ac && !b.done && !b.vfr && airborne(b) &&
-    dist(ac.pos, b.pos) < 40).map(b => structuredClone(b)) : [];
-  let warning: string | undefined;
-  let estimate: string | undefined;
-  const delay = w.draftDelay(ac, commands);
-  for (let t = 1; t <= STCA_LOOKAHEAD_S; t++) {
-    if (t === delay) for (const cmd of commands) applyCommand(sim, cmd, w);
-    updateAircraft(sim, 1, w);
-    const touchdown = landed(w, sim);
-    if (t % 5 === 0 || touchdown) path.push(sim.pos);
-    if (touchdown) break;
-    if (t % 60 === 0) estimate = 'At +' + t / 60 + ' min ≈ ' + Math.round(sim.alt / 100) * 100 + ' ft · ' + Math.round(sim.ias) + ' kt IAS';
-    if (warning) continue;
-    for (const b of traffic) {
-      if (b.done) continue;
-      updateAircraft(b, 1, w);
-      if (landed(w, b)) b.done = 'landed';
-      else if (radarConflict(sim, b, w.airspace)) {
-        warning = 'Possible loss of separation with ' + b.callsign + ' in ' + t + ' s';
-        break;
-      }
-    }
-  }
-  return { path, warning, estimate };
-}
-
-export function guidance(w: World, ac: Aircraft, key: string, result: Review, enabled: boolean): Guidance {
+export function guidance(w: World, ac: Aircraft, key: string, result: Review, enabled: boolean, picture?: RadarForecast): Guidance {
   if ('error' in result) return {};
   const { path, advice } = assistanceMode(w, enabled);
   if (!path) return {};
   const f = ac.local;
-  if (!f || !w.local) return result.commands?.some(c => c.k !== 'handoff') ? forecast(w, ac, result.commands, advice) : {};
+  if (!f || !w.local) return result.commands?.some(c => c.k !== 'handoff') ? forecast(picture ?? new RadarForecast(w), ac, result.commands, advice) : {};
   const r = w.airspace.runways.get(ac.expectedRunway)!;
   const opposite = w.airspace.runways.get(r.opposite)!;
   const view: Guidance = {};

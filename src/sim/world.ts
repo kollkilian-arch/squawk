@@ -497,9 +497,9 @@ export class World implements PilotContext {
   // ---------------------------------------------------------------- radio
 
   /** Expected time to readback and pilot input, without sampling a random delay. */
-  draftDelay(ac: Aircraft, cmds: Command[]) {
+  draftDelay(ac: Aircraft, cmds: Command[], busy = this.radioStatus(ac).seconds) {
     const call = this.duration(atcTransmission(ac, cmds, this));
-    return this.radioStatus(ac).seconds + Math.ceil(Math.max(call, ac.crew?.delay ?? 2)) + 2;
+    return busy + Math.ceil(Math.max(call, ac.crew?.delay ?? 2)) + 2;
   }
 
   private duration(p: Phrase): number {

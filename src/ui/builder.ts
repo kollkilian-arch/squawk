@@ -1,3 +1,4 @@
+import type { RadarForecast } from '../game/radar-tools';
 import { assistanceMode, explanation, guidance, suggestion, type Guidance } from '../game/guidance';
 import { procedureFixes } from './quick-actions';
 import { contactOption, review, unavailable, type Draft } from '../game/clearance';
@@ -29,7 +30,7 @@ export class ClearanceBuilder {
   private suggest = element('build-suggest') as HTMLButtonElement;
 
   constructor(private world: World, private selected: () => Aircraft | undefined,
-    private send: (text: string) => boolean, private sweep: () => number, private display: (view: Guidance) => void) {
+    private send: (text: string) => boolean, private sweep: () => RadarForecast | undefined, private display: (view: Guidance) => void) {
     const mode = world.ops?.realism;
     this.aids.hidden = mode === 'beginner';
     this.aids.onclick = () => {
@@ -162,10 +163,10 @@ export class ClearanceBuilder {
     const note = element('build-note');
     note.textContent = radio?.readback ?? (busy && !radio?.pending ? 'Prepare now and transmit when free.' :
       options.explain && ac && !waiting ? explanation(this.action, 'input' in result ? result.commands : undefined) : '');
-    const key = JSON.stringify([ac?.id, 'input' in result && result.input, this.enabled, f ? this.world.time : this.sweep()]);
+    const key = JSON.stringify([ac?.id, 'input' in result && result.input, this.enabled, f ? this.world.time : this.sweep()?.time]);
     if (key !== this.previewKey) {
       this.previewKey = key;
-      this.view = ac && 'input' in result ? guidance(this.world, ac, this.action, result, this.enabled) : {};
+      this.view = ac && 'input' in result ? guidance(this.world, ac, this.action, result, this.enabled, this.sweep()) : {};
       this.display(this.view);
       element('build-warning').textContent = this.view.warning ? '⚠ ' + this.view.warning : '';
     }
