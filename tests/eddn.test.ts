@@ -271,9 +271,26 @@ it('teaches a complete departure and VFR arrival through full typed clearances',
       lesson.answer(1 - lesson.step.correct!);
       expect(lesson.index).toBe(start);
       expect(lesson.feedback).toBeTruthy();
-      lesson.answer(lesson.step.correct!);
+      expect(lesson.answered).toBe(false);
+      lesson.continueAfterAnswer();
+      expect(lesson.index).toBe(start);
+      const question = lesson.step;
+      lesson.answer(question.correct);
+      expect(lesson.feedback).toBe(question.why);
+      expect(lesson.answered).toBe(true);
+      expect(lesson.index).toBe(start);
+      lesson.continueAfterAnswer();
+      expect(lesson.feedback).toBe('');
     } else {
       const example = lesson.example;
+      if (lesson.step.key === 'CLR') {
+        expect(lesson.send(example.replace('runway 28', 'runway 10')).ok).toBe(false);
+        expect(lesson.feedback).toContain('runway in the top bar');
+        expect(lesson.send(example.replace('2463', '2464')).ok).toBe(false);
+        expect(lesson.feedback).toContain('four-digit code');
+        expect(lesson.waiting).toBe(false);
+        expect(radio).toHaveLength(0);
+      }
       if (lesson.step.key === 'TAXI' && example.includes('runway 28')) {
         const a = w.aircraft[0];
         const words = example.toUpperCase().split(' ').slice(2);

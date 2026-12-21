@@ -87,11 +87,17 @@
         <div><a href="play.html?apt=EDDN&amp;tutorial=1">Restart</a> &nbsp; <a href="./?apt=EDDN">Exit lesson</a></div>
       </div>
       <div aria-live="polite">
-        <h2 id="lesson-title"></h2>
+        <h2 id="lesson-title" tabindex="-1"></h2>
         <p id="lesson-text"></p>
+        <p id="lesson-look"><strong id="lesson-source"></strong> <span id="lesson-cue"></span></p>
         <div id="lesson-choices"></div>
-        <code id="lesson-example"></code>
+        <div id="lesson-draft" hidden>
+          <code id="lesson-example"></code>
+          <button id="lesson-load" type="button" aria-controls="cmd">Load draft</button>
+        </div>
+        <div id="lesson-send" hidden>Type or load the message, check it, then press <kbd>Enter</kbd> to transmit.</div>
         <div id="lesson-feedback"></div>
+        <button id="lesson-continue" hidden>Continue →</button>
         <a id="lesson-next" hidden href="play.html?apt=EDDN&amp;position=TWR&amp;arr=480&amp;dep=480&amp;vfr=1200&amp;wx=random&amp;rwy=28">Start light Tower traffic →</a>
       </div>
     </section>
@@ -137,7 +143,7 @@
           <a href="eddm.pdf" target="_blank" rel="noopener">EDDM Munich</a>
           <a href="eddn.pdf" target="_blank" rel="noopener">EDDN Nuremberg</a>
         </p>
-        <p><a href="play.html?apt=EDDN&amp;tutorial=1">Start the interactive Nuremberg tutorial</a> (opens a new session). Type a callsign and the full clearance shown in a station’s command hint. For example, <code>DLH1580, runway 28, cleared for takeoff</code>. Use the exact runway, route and frequency for the selected flight. In Expert mode, use full Tower clearances.</p>
+        <p><a href="play.html?apt=EDDN&amp;tutorial=1">Start the interactive Nuremberg tutorial</a> (opens a new session). Use the highlighted panel to answer questions. Type the full clearance or load an editable draft, then press Enter to send. For example, <code>DLH1580, runway 28, cleared for takeoff</code>. Use the exact runway, route and frequency for the selected flight. In Expert mode, use full Tower clearances.</p>
         <p><b>Clearance builder</b> Select a strip or aircraft and press F2 or BUILD. Choose an instruction, add a transfer if offered, then review the radio call and click Transmit. For taxi, leave Via blank for the standard route or click taxiways on Surface. On radar, combine a heading or direct with a level and speed. Check traffic and runway occupancy yourself. F2 closes the builder and discards the draft.</p>
         <p><b>Draft previews</b> The dashed green radar track projects up to two minutes, with a dot each minute. Yellow shows the taxi clearance limit and cyan highlights the runway. While BUSY, prepare a draft and wait for FREE before pressing Transmit. Check the actual pilot readback against your instruction. Drafts never transmit automatically.</p>
         <p>Beginner explains instructions and shows suggestions and warnings. Standard and steady practice offer <b>Hints &amp; alerts</b>. Expert offers optional previews only. Amber warnings flag possible IFR separation losses or runway traffic. Other pilots can change course, and the preview does not check wake spacing, terrain or taxi conflicts.</p>

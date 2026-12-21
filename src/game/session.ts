@@ -140,6 +140,13 @@ export class Session {
     }
     this.menu.onPreviewEnd = () => this.scopes.forEach((s) => s.setPreview(null));
     const main = new RadarScope($<HTMLCanvasElement>('scope'), this.world, { radar: this.radar });
+    if (opts.tutorial) {
+      // Only show the traffic and instruments used in the lesson by default.
+      this.miniOn = this.freqOn = false;
+      main.setOption('showStars', false);
+      main.setOption('showSids', false);
+      main.setOption('showAirspace', false);
+    }
     this.wireScope(main);
     this.strips = new StripBay($('strips'), this.world);
     this.log = new CommsLog($('log'), this.world);
@@ -245,7 +252,10 @@ export class Session {
 
   private showView(view: RadarScope['view']) {
     const main = this.scopes[0];
-    if (main.view !== view) main.setMode(view);
+    if (main.view !== view) {
+      main.setMode(view);
+      if (this.lesson && view === 'radar') main.setView({ x: 0, y: 0 }, 44);
+    }
     for (const mode of ['surface', 'tower', 'radar']) setPressed($('view-' + mode), view === mode);
     this.updateMiniMap();
     for (const id of ['vec', 'star', 'sid', 'air', 'mva', 'rings']) $('btn-' + id).hidden = view !== 'radar';
@@ -527,6 +537,7 @@ export class Session {
         return [name, list];
       }),
     );
+    card.hidden = !this.freqOn;
     setPressed($('btn-freq'), this.freqOn);
     $('btn-freq').onclick = () => {
       this.freqOn = !this.freqOn;

@@ -348,19 +348,38 @@ body.training { grid-template-rows: auto minmax(0, 1fr) auto auto; }
 #lesson:not([hidden]) {
   display: grid; grid-template-columns: minmax(170px, 18%) 1fr; gap: 24px;
   padding: 14px 20px; background: var(--panel2); border-top: 2px solid var(--orange);
-  max-height: 38vh; overflow: auto; font-size: 14px; line-height: 1.45;
+  max-height: 43vh; overflow: auto; font-size: 14px; line-height: 1.45;
 }
 .lesson-nav { display: grid; align-content: start; gap: 9px; font: 12px var(--mono); }
 #lesson-progress { color: var(--key); text-transform: uppercase; }
 #lesson-meter { width: 100%; accent-color: var(--orange); height: 6px; }
 #lesson-status { color: var(--good); }
-#lesson h2 { font-size: 17px; margin: 0; color: white; }
-#lesson p { margin: 4px 0 8px; max-width: 105ch; }
+#lesson h2 { outline: none; font-size: 17px; margin: 0; color: white; }
+#lesson p { margin: 4px 0 8px; max-width: 112ch; }
 #lesson a { color: var(--accent); }
 #lesson-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 #lesson-choices button { font: 600 14px var(--sans); padding: 7px 12px; }
-#lesson-example { font: 600 15px/1.5 var(--mono); color: #94e5ff; }
+#lesson-source { font: bold 12px var(--mono); color: var(--key); text-transform: uppercase; margin-right: 6px; }
+[data-lesson-focus="Radio"] #pane-log .pane-head,
+[data-lesson-focus="Flight strips"] #pane-strips .pane-head,
+[data-lesson-focus="Weather"] .status-bar .hud-group:has(#hud-qnh) {
+  background: #ffcca7;
+  color: var(--ink);
+  box-shadow: inset 4px 0 var(--orange);
+}
+[data-lesson-focus="Weather"] .hud-group:has(#hud-qnh) { padding-inline: 8px; }
+[data-lesson-focus="Weather"] .hud-group:has(#hud-qnh) .k { color: inherit; }
+[data-lesson-focus="Map"] #scope-wrap { outline: 2px solid var(--key); outline-offset: -2px; }
+#lesson-draft:not([hidden]) {
+  display: flex; align-items: center; gap: 12px; background: var(--ink); padding: 6px 8px 6px 12px;
+}
+#lesson-example { flex: 1; font: 600 14px/1.5 var(--mono); color: var(--paper); }
+#lesson-load, #lesson-continue { font-weight: bold; color: var(--ink); background: var(--orange); padding: 7px 12px; }
+#lesson-load:hover, #lesson-continue:hover { background: var(--key); }
+#lesson-send { margin-top: 6px; color: var(--text); font-size: 13px; }
+#lesson-send kbd { font-weight: bold; }
 #lesson-feedback:not(:empty) { color: var(--warn); margin-top: 6px; }
+#lesson-feedback.correct { color: var(--good); margin-bottom: 10px; max-width: 90ch; }
 .training #cmd:disabled { opacity: .4; }
 .training #cmd-err:empty { display: none; }
 @media (max-width: 800px) {
@@ -502,4 +521,19 @@ button.rt-grid:hover { background: var(--panel2); }
   .freq-card { font-size: 10px; max-width: 90%; }
   .tower-tools { max-width: 60%; }
   #lesson:not([hidden]) { max-height: none; }
+}
+
+/* On a phone, keep the current question and its evidence close together. */
+@media (max-width: 740px) {
+  body.training { grid-template-rows: auto auto auto auto; }
+  .training #lesson { grid-row: 2; border-bottom: 1px solid var(--line); }
+  .training main { grid-row: 3; display: flex; flex-direction: column; }
+  .training .workstation { height: max(360px, 52vh); }
+  .training #side { display: flex; flex-direction: column; height: auto; }
+  .training .pane { height: 185px; }
+  .training[data-lesson-focus="Radio"] #pane-log,
+  .training:is([data-lesson-focus="Radio"], [data-lesson-focus="Flight strips"]) #side { order: -1; }
+  .training #lesson-draft:not([hidden]) { flex-wrap: wrap; }
+  .training #lesson-example { flex-basis: 210px; }
+  .training #cmdbar .sel.none { display: none; }
 }
