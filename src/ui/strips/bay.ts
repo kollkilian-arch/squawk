@@ -1,5 +1,5 @@
 import { intention, vfrLeg } from '../../sim/vfr';
-import { displayUnit, nextStation } from '../../sim/aerodrome';
+import { displayUnit, groundWait, nextStation } from '../../sim/aerodrome';
 import { procLabel } from '../../sim/airspace';
 import type { Aircraft } from '../../sim/types';
 import type { World } from '../../sim/world';
@@ -76,7 +76,7 @@ export class StripBay {
     const w = this.world;
     const live = new Set<string>();
     for (const ac of w.aircraft) {
-      if (!w.local?.linked && ac.local && ac.control === 'incoming' && !ac.onFrequency) continue;
+      if (!w.local?.linked && ac.local && ac.control === 'incoming' && !ac.onFrequency && !ac.local.preparation) continue;
       if (!w.staffed(ac)) {
         const old = this.strips.get(ac.id);
         if (old && old.finishedAt === null) {
@@ -150,8 +150,7 @@ export class StripBay {
       clr.splice(
         0,
         clr.length,
-        ac.local.readyAt !== undefined ? 'DLY ' + Math.max(0, Math.ceil(ac.local.readyAt - this.world.time)) + 's'
-          : ac.local.pending ? ac.local.pending + '…' : ac.local.nextContact ? ac.local.phase + '→' + ac.local.nextContact : ac.vfr ? vfrLeg(ac) : ac.local.phase,
+        groundWait(ac.local, this.world.time) ?? (ac.local.pending ? ac.local.pending + '…' : ac.local.nextContact ? ac.local.phase + '→' + ac.local.nextContact : ac.vfr ? vfrLeg(ac) : ac.local.phase),
       );
     const unit = displayUnit(ac);
     const owner = this.world.local?.linked

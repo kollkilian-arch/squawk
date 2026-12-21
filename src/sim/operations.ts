@@ -34,17 +34,33 @@ export function assistance(ac: Aircraft): [string, string][] {
 export class Operations {
   readonly crews: Rng;
   private incidents: Rng;
+  private ground: Rng;
   private interval: number;
   private due: number;
   readonly traffic = new Map<string, string>();
   readonly inspections = new Map<string, number>();
 
   constructor(seed: number, readonly realism: Realism, rate: EmergencyRate) {
+    this.ground = new Rng(seed ^ 0x61ad);
     this.crews = new Rng(seed ^ 0x37ed);
     this.incidents = new Rng(seed ^ 0x73ad);
     this.interval = realism === 'beginner' ? Infinity :
       intervals[rate === 'auto' ? (realism === 'expert' ? 'regular' : 'rare') : rate];
     this.due = this.interval * this.incidents.range(0.55, 1.45);
+  }
+
+  /** Simulated seconds. Draw once per departure, independently of the radio and incident streams. */
+  departureTiming(ac: Aircraft) {
+    const rng = this.ground;
+    const heavy = ac.type.wtc === 'H' || ac.type.wtc === 'J';
+    const light = ac.type.wtc === 'L';
+    return {
+      preparation: heavy ? rng.int(75, 165) : light ? rng.int(25, 65) : rng.int(45, 115),
+      tug: rng.int(5, 15),
+      startup: heavy ? rng.int(100, 160) : light ? rng.int(35, 65) : rng.int(70, 115),
+      disconnect: rng.int(12, 27),
+      taxi: rng.int(3, 9),
+    };
   }
 
   updateTraffic(aircraft: Aircraft[]) {

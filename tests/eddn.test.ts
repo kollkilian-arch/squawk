@@ -295,3 +295,17 @@ it('teaches a complete departure and VFR arrival through full typed clearances',
   expect(radio).toContain('DLH1580, taxi to holding point runway 28 via M3 M2 N2 B A');
   expect(radio.some(t => t.includes('enter control zone via OSCAR'))).toBe(true);
 });
+
+it('waits for VFR startup at the stand without issuing a pushback', () => {
+  const w = new World({ station: 'ALL', seed: 39, living: true, config: '28', spawn: false, vfrInterval: 600 });
+  const ac = w.vfr!.create('dep', 'OSCAR', 0, 0, []);
+  w.local!.enter(ac);
+  const f = ac.local!;
+  expect(f.preparation).toBe('START');
+  expect(f.readyAt).toBe(f.timing!.startup);
+  expect(w.issue('TAXI', ac.id).ok).toBe(false);
+  for (let i = 0; i < f.timing!.startup; i++) w.step();
+  expect(ac.onFrequency).toBe(true);
+  expect(w.issue('PUSH', ac.id).ok).toBe(false);
+  expect(w.issue('TAXI', ac.id).ok).toBe(true);
+});

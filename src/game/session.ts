@@ -334,7 +334,9 @@ export class Session {
         const choices = localActions(ac, this.world);
         const key = choices.find(([key]) => key === 'TGO' && ac.vfr?.circuits)?.[0] ??
           choices.find(([key]) => !['GA', 'HOLD', 'EXTEND', 'CANCEL', 'REPORT'].includes(key))?.[0];
-        if (ac.local.nextContact) hint = 'Automatic transfer · ' + local.instruction(ac, ac.local.nextContact).text;
+        if (ac.local.preparation === 'PREP') hint = 'Crew preparing for pushback · wait for the pilot’s request';
+        else if (ac.local.preparation === 'START') hint = 'Engine start and checks · wait for the ready-to-taxi call';
+        else if (ac.local.nextContact) hint = 'Automatic transfer · ' + local.instruction(ac, ac.local.nextContact).text;
         else if (ac.local.behind) hint = 'Waiting for ' + ac.local.behind.callsign + ' to vacate · CANCEL to withdraw';
         else if (key) {
           const next = key === 'CLR' && ac.local.owner === 'GRD' ? undefined : nextContact(ac, key);

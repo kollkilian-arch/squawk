@@ -152,6 +152,11 @@ export interface LocalFlight {
   route: Vec[];
   pending?: string;
   readyAt?: number;
+  preparation?: 'PREP' | 'START';
+  timing?: ReturnType<import('./operations').Operations['departureTiming']>;
+  clearedAt?: number;
+  enginesAt?: number;
+  moveAt?: number;
   rollAcceleration?: number;
   exitSpeed?: number;
   nextContact?: string;
@@ -220,6 +225,15 @@ export function landingTraffic(w: World, ac: Aircraft) {
     (b.local?.phase === 'FINAL' || b.local?.phase === 'LANDING') && distance(b) > 0 && distance(b) <= 5)
     .sort((a, b) => distance(a) - distance(b))[0];
   return first?.local?.phase === 'LANDING' && !first.local.touchAndGo && !first.local.pending ? first : undefined;
+}
+
+export function groundWait(f: LocalFlight, now: number) {
+  const until = f.readyAt ?? f.moveAt;
+  if (until === undefined) return;
+  const seconds = Math.ceil(until - now);
+  if (seconds <= 0) return f.readyAt !== undefined ? 'CALLING' : undefined;
+  const label = f.moveAt !== undefined ? (f.phase === 'PUSHING' ? 'TUG' : 'TAXI') : f.preparation ?? 'DLY';
+  return label + ' ' + seconds + 's';
 }
 
 export function localActions(ac: Aircraft, w?: World): [string, string][] {
@@ -427,6 +441,7 @@ export class Aerodrome {
       owner: this.linked && (ac.vfr || (!hasApron && !w.controllers)) ? 'GRD' : this.station === 'ALL' ? 'DEL' : this.station,
       linked: this.linked,
       phase,
+      timing: dep && stand ? w.ops?.departureTiming(ac) : undefined,
       stand: stand?.name ?? '',
       standPos: stand?.pos,
       route: [],
@@ -606,7 +621,18 @@ export class Aerodrome {
       (intent ? ac.type.icao + ', ' : '') + msg + intent + extra,
       (intent ? vfrType(ac) + ', ' : '') + spoken + intent.replace('VFR', 'V F R').toLowerCase() + extra,
     );
-    this.w.queuePilot(ac, join([phrase(unit.callsign), callsignPhrase(ac), call]), 0, () => {
+    // Preparation begins at clearance readback. A slow handoff can absorb
+    // part or all of it. VFR singles start at their stand without a tug.
+    let wait = 0;
+    if (f.timing && (f.phase === 'STAND' || f.phase === 'READY')) {
+      const prep = f.phase === 'STAND';
+      const start = prep ? f.clearedAt ?? this.w.time : this.w.time;
+      wait = Math.max(0, start + (prep ? f.timing.preparation : f.timing.startup) - this.w.time);
+      f.readyAt = this.w.time + wait;
+      f.preparation = prep ? 'PREP' : 'START';
+    }
+    this.w.queuePilot(ac, join([phrase(unit.callsign), callsignPhrase(ac), call]), wait, () => {
+      f.readyAt = f.preparation = undefined;
       ac.onFrequency = true;
       ac.lastContactCall = this.w.time;
     });
@@ -915,6 +941,9 @@ export class Aerodrome {
   private apply(ac: Aircraft, cmd: string, plan?: TaxiPlan) {
     const f = ac.local!;
     const r = this.runway(ac);
+    // Hold the reserved route while the crew releases the brakes.
+    if (f.timing && f.phase === 'READY' && (cmd === 'TAXI' || cmd === 'ENTRY'))
+      f.moveAt = this.w.time + f.timing.taxi;
     if (plan && (cmd === 'ENTRY' || cmd === 'TAXI')) {
       f.since = this.w.time;
       f.route = [...plan.route];
@@ -930,14 +959,20 @@ export class Aerodrome {
     }
     switch (cmd) {
       case 'CLR':
+        f.clearedAt = this.w.time;
         f.phase = 'CLEARED';
         break;
       case 'PUSH':
         f.since = this.w.time;
+        if (f.timing) {
+          f.moveAt = this.w.time + f.timing.tug;
+          f.enginesAt = f.moveAt + f.timing.startup;
+        }
         f.phase = 'PUSHING';
         f.route = [...standFor(ac, r).push];
         break;
       case 'HOLD':
+        f.moveAt = undefined;
         f.phase = 'STOPPED';
         ac.gs = 0;
         break;
@@ -1378,6 +1413,10 @@ export class Aerodrome {
         w.emitEvent('left', ac, ac.callsign + ' left without transfer');
       }
     } else if (f.route.length && f.phase !== 'STOPPED') {
+      if (f.moveAt !== undefined) {
+        if (w.time < f.moveAt) return;
+        f.moveAt = undefined;
+      }
       if (this.blocked(ac)) {
         if (!f.yielding) {
           f.waitSince = w.time;
@@ -1424,6 +1463,17 @@ export class Aerodrome {
       if (f.phase === 'PUSHING') {
         ac.hdg = bearing(ac.pos, standFor(ac, r).departure[0]);
         f.phase = 'READY';
+        if (f.timing) {
+          // Engine start overlaps the push. Even on a long push the crew must
+          // wait for tug disconnect and finish the after-start checks.
+          f.readyAt = Math.max(f.enginesAt ?? w.time, w.time + f.timing.disconnect);
+          f.preparation = 'START';
+          w.queuePilot(ac, join([callsignPhrase(ac), phrase('ready to taxi')]), f.readyAt - w.time, () => {
+            f.readyAt = f.preparation = undefined;
+            ac.lastContactCall = w.time;
+          });
+          return;
+        }
       } else if (f.phase === 'ROLLOUT') f.phase = 'VACATED';
       else if (f.resume?.length) {
         // The clearance ends short of the destination: wait for the next instruction.

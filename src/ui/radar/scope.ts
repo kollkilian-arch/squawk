@@ -2,7 +2,7 @@ import { intention, vfrLeg } from '../../sim/vfr';
 import { runwayStatus, type RunwayStatus } from '../../sim/runway-status';
 import { drawTower, drawSurface, drawSurfaceTarget, drawRunwayOverlay, drawRunwayPanel } from './surface';
 import { surface } from '../../sim/surface';
-import { airborne, clearedRoute, displayUnit } from '../../sim/aerodrome';
+import { airborne, clearedRoute, displayUnit, groundWait } from '../../sim/aerodrome';
 import { flFromAlt, procLabel, trueToMag } from '../../sim/airspace';
 import { dist, type Vec } from '../../sim/geo';
 import { mmss, planToPoint, predictPath, roundMag, type PlanClearance } from '../../sim/predict';
@@ -883,7 +883,7 @@ export class RadarScope {
         ];
       }
       if (f.behind) return [p.callsign + ' ' + ac.expectedRunway, 'BEHIND ' + f.behind.callsign];
-      const status = [f.stand, f.phase === 'ENTRY' ? f.entry : f.intersection, f.pending ? f.pending + '…' : f.phase].filter(Boolean).join(' ');
+      const status = [f.stand, f.phase === 'ENTRY' ? f.entry : f.intersection, groundWait(f, this.world.time) ?? (f.pending ? f.pending + '…' : f.phase)].filter(Boolean).join(' ');
       const lines = [p.callsign + ' ' + unit + ac.expectedRunway,
         f.phase === 'MISSED' ? p.altitudeFt + 'FT' + p.trend + ' MISSED' : status];
       if (this.view !== 'radar') lines.splice(1, 0, p.type + ' ' + p.knots + 'KT');
