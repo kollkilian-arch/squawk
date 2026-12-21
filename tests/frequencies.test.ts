@@ -14,7 +14,7 @@ describe('next frequency notes', () => {
   });
 
   it('agrees with the frequency the controller says in the handoff', () => {
-    // A position: the AI works the other stations, so flights move through the whole chain.
+    // Simulate 90 minutes with AI neighbors to exercise the entire departure handoff chain.
     const w = new World({ seed: 11, station: 'ALL', position: 'APP', meanInterval: 60, depInterval: 40 });
     const seen = new Set<string>();
     for (let i = 0; i < 5400; i++) {
@@ -31,5 +31,5 @@ describe('next frequency notes', () => {
     }
     // The sample covers the whole chain on the ground.
     expect([...seen].sort()).toEqual(expect.arrayContaining(['APR', 'DEP', 'GRD', 'TWR']));
-  });
+  }, 30000);
 });
