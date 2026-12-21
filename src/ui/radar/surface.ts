@@ -274,16 +274,16 @@ export function drawRunwayPanel(ctx: CanvasRenderingContext2D, statuses: RunwayS
   ctx.save();
   ctx.font = 'bold 12px ui-monospace, Menlo, monospace';
   ctx.textBaseline = 'middle';
-  const rows = statuses.map(({ runway, state, traffic, nextArrival }) => ({
+  const rows = statuses.map(({ runway, state, traffic, nextArrival, inspection }) => ({
     state, nextArrival,
-    text: [runway.id, state.padEnd(9), ...traffic.map(ac => ac.callsign)].join('  ').trimEnd(),
+    text: inspection ? runway.id + '  CLOSED  ' + mmss(inspection) : [runway.id, state.padEnd(9), ...traffic.map(ac => ac.callsign)].join('  ').trimEnd(),
   }));
   const rowHeight = showCountdown ? 42 : 22;
   const w = Math.min(width - 16, showCountdown ? 328 : Math.max(144, ...rows.map(row => ctx.measureText(row.text).width + 20)));
   const labelWidth = showCountdown ? w * 0.68 : w - 18;
   let y = height - 49 - rows.length * rowHeight;
   for (const { state, text, nextArrival } of rows) {
-    const warning = state === 'CONFLICT' || state === 'INCURSION';
+    const warning = state === 'CLOSED' || state === 'CONFLICT' || state === 'INCURSION';
     const color = warning ? '#ff5050' : state === 'OCCUPIED' ? '#ffc246' : '#92ada7';
     ctx.fillStyle = warning ? '#810f1a' : '#091014f5';
     ctx.fillRect(8, y, w, rowHeight - 1);
@@ -303,7 +303,7 @@ export function drawRunwayPanel(ctx: CanvasRenderingContext2D, statuses: RunwayS
       ctx.fillStyle = warning ? '#fff' : '#9eb6c4';
       ctx.fillText(`DEP TO ${RELEASE_CUTOFF_NM} NM`, w, y + 11, w - labelWidth - 24);
       if (!warning && seconds != null) ctx.fillStyle = seconds <= 30 ? '#ffc246' : '#80e7ff';
-      ctx.fillText(seconds == null ? '—' : seconds === 0 ? 'CLOSED' : mmss(seconds), w, y + 30, w - labelWidth - 24);
+      ctx.fillText(state === 'CLOSED' ? 'CLOSED' : seconds == null ? '—' : seconds === 0 ? 'CLOSED' : mmss(seconds), w, y + 30, w - labelWidth - 24);
       ctx.textAlign = 'left';
     }
     y += rowHeight;

@@ -1,3 +1,4 @@
+import { fullTowerClearance } from '../../sim/operations';
 import { spellChars } from '../../sim/phraseology';
 import { parseCommand } from '../../sim/commands';
 import { frequency, isTakeoff, nextContact, localActions } from '../../sim/aerodrome';
@@ -87,6 +88,13 @@ const actions: Record<string, string> = {
   'cleared for immediate departure': 'ITO',
   'immediate departure': 'ITO',
   'cleared to land': 'LAND',
+  'orbit left': 'ORBITL',
+  'orbit right': 'ORBITR',
+  'report final': 'REPORT',
+  'make short approach': 'SHORTAPP',
+  'resume downwind': 'RESUME',
+  'continue approach': 'CONTINUE',
+  'cross control zone': 'CROSS',
   'extend downwind': 'EXTEND',
   'turn base': 'BASE',
   'turn base report final': 'BASE',
@@ -201,9 +209,9 @@ function taxi(s: string, ac: Aircraft, w: World | undefined) {
 function localInstruction(s: string, ac: Aircraft, w?: World) {
   const f = ac.local;
   if (f && w && s.startsWith('taxi ') && taxiWords(s)?.length) return taxi(s, ac, w);
-  if (ac.vfr && w?.local) {
-    for (const key of localActions(ac).map(([key]) => key)) {
-      if (!['JOIN', 'TO', 'ITO'].includes(key)) continue;
+  if (f && w?.local) {
+    for (const [key] of localActions(ac, w)) {
+      if (!/^(JOIN|TO|ITO|CROSS|CANCEL|FOLLOW |BEHIND )/.test(key)) continue;
       const expected = normalize(w.local.instruction(ac, key).spoken);
       if (s === expected || (key === 'JOIN' && s === expected.replace(/ qnh \d+/, ''))) return key;
     }
@@ -229,7 +237,7 @@ function localInstruction(s: string, ac: Aircraft, w?: World) {
     )
       return 'CLR';
   }
-  if (f.phase === 'VFRIN' && ac.vfr && w?.local) {
+  if (f.phase === 'VFRIN' && ac.vfr && !ac.vfr.exit && w?.local) {
     const expected = normalize(w.local.instruction(ac, 'JOIN').spoken);
     const entry = expected.split(' qnh ')[0];
     const downwind = expected.match(/join (?:right|left) downwind/)?.[0];
@@ -289,7 +297,7 @@ const WIND =
 const COURTESY =
   /\b(?:please|roger|wilco|thank you|thanks|goodbye|good bye|bye|good (?:day|morning|afternoon|evening)|hello|hi)\b/g;
 const INSTRUCTION_START =
-  'cleared|immediate|runway|line|hold|taxi|push|pushback|turn|climb|descend|maintain|fly|direct|heading|speed|reduce|increase|resume|proceed|go|ils|continue|enter|join|extend|squawk|frequency';
+  'cleared|immediate|runway|line|hold|taxi|push|pushback|turn|climb|descend|maintain|fly|direct|heading|speed|reduce|increase|resume|proceed|go|ils|continue|enter|join|orbit|make|cross|cancel|number|behind|extend|squawk|frequency';
 
 const tidy = (s: string) => s.replace(WIND, ' ').replace(COURTESY, ' ').replace(/\s+/g, ' ').trim();
 
@@ -318,6 +326,12 @@ function instruction(ac: Aircraft, rest: string, w?: World) {
   if (body) {
     const command = localInstruction(body, ac, w) ?? (!ac.local ? radar(body, w) : undefined);
     if (!command) return;
+    if (ac.local && w?.local && w.ops?.realism === 'expert' && fullTowerClearance(command)) {
+      if (!localActions(ac).some(([key]) => key === command)) return;
+      const expected = w.local.instruction(ac, command);
+      if (radio || condition || body !== normalize(expected.spoken)) return;
+      return ac.callsign + ' ' + expected.text;
+    }
     primary = command;
   }
   if (!radio) return primary && !condition ? ac.callsign + ' ' + primary : undefined;

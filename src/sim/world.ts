@@ -1,4 +1,5 @@
-import { typedClearance } from './typed';
+import { fullTowerClearance, Operations } from './operations';
+import { radioText, typedClearance } from './typed';
 import { Controllers, type Position } from './controllers';
 import { Aerodrome, airborne, frequency, unitOf, type LocalStation } from './aerodrome';
 import { altFromFL, flFromAlt, loadAirspace, runwayFrame, transitionLevel, type Airspace } from './airspace';
@@ -91,6 +92,8 @@ export interface WorldOptions {
   /** Mean seconds between departures (0 = arrivals only). */
   depInterval?: number;
   living?: boolean;
+  realism?: import('./operations').Realism;
+  emergencies?: import('./operations').EmergencyRate;
   spawn?: boolean;
   qnh?: number;
   wind?: { dir: number; speed: number };
@@ -126,6 +129,7 @@ export class World implements PilotContext {
   readonly atis: string;
   readonly config: string;
   readonly living?: Rng;
+  readonly ops?: Operations;
   readonly startUtc: number;
   readonly metar: Metar | null;
   aircraft: Aircraft[] = [];
@@ -192,13 +196,17 @@ export class World implements PilotContext {
     const departures = opts.station === 'DEL' ? opts.depInterval || 100 : (opts.depInterval ?? (opts.station ? 100 : 0));
     const seed = opts.seed ?? 1;
     const schedule = opts.living ? { seed, start: this.startUtc } : undefined;
-    if (opts.living) this.living = new Rng(seed ^ 0xa173);
+    if (opts.living) {
+      this.living = new Rng(seed ^ 0xa173);
+      this.ops = new Operations(seed, opts.realism ?? 'standard', opts.emergencies ?? 'auto');
+    }
     this.traffic = new TrafficGenerator(this.rng, this.airspace, this.config, arrivals, departures, !!opts.station, schedule);
     if (opts.station) {
       this.local = new Aerodrome(this, opts.station);
       this.traffic.nextDeparture = 8;
       if (this.airspace.vfr && (opts.station === 'TWR' || opts.station === 'ALL') && opts.vfrInterval)
-        this.vfr = new VfrTraffic(new Rng(seed ^ 0x5f0e), this.airspace, this.departureRunways[0], opts.vfrInterval, schedule);
+        this.vfr = new VfrTraffic(new Rng(seed ^ 0x5f0e), this.airspace, this.departureRunways[0], opts.vfrInterval, schedule,
+          !this.ops || this.ops.realism === 'beginner' ? 0 : this.ops.realism === 'expert' ? 0.35 : 0.24);
     }
     this.spawnEnabled = opts.spawn ?? true;
   }
@@ -230,6 +238,9 @@ export class World implements PilotContext {
   }
 
   addAircraft(ac: Aircraft) {
+    if (this.ops && !ac.crew) {
+      ac.crew = { delay: this.ops.realism === 'beginner' ? 1 : this.ops.crews.range(0.7, 3.2) };
+    }
     this.aircraft.push(ac);
   }
 
@@ -264,6 +275,8 @@ export class World implements PilotContext {
     }
     this.aircraft = this.aircraft.filter((a) => !a.done);
     this.local?.checkRunway();
+    if (this.vfr && this.ops) this.ops.updateTraffic(this.aircraft.filter(airborne));
+    this.ops?.tick(this);
 
     this.radioTick();
     this.controllers?.tick(
@@ -290,8 +303,10 @@ export class World implements PilotContext {
       if (this.living && this.staffed(ac) && this.living.next() < 0.25) {
         const exit = ac.sid && this.airspace.sids.get(ac.sid)?.exit;
         if (exit && this.airspace.fixes.has(exit)) {
+          if (ac.crew) ac.crew.request = 'DCT ' + exit;
           call = join([call, { text: 'request direct ' + exit, spoken: 'request direct ' + spokenFix(exit) }]);
         } else if (ac.kind === 'arr' && ac.alt > ac.clearedAlt + 500) {
+          if (ac.crew) ac.crew.request = 'LOWER';
           call = join([call, { text: 'request lower when available', spoken: 'request lower when available' }]);
         }
       }
@@ -329,13 +344,14 @@ export class World implements PilotContext {
         return;
       }
       if (appr.gsCaptured && along < 0.05) {
-        if (this.time < (this.occupiedUntil.get(rwy.id) ?? 0)) {
+        if (this.ops?.inspections.has(rwy.id) || this.time < (this.occupiedUntil.get(rwy.id) ?? 0)) {
           this.goAround(ac, `runway ${rwy.id} occupied`);
           return;
         }
         const heavy = ac.type.wtc === 'H' || ac.type.wtc === 'J';
         const occupancy = this.living?.range(heavy ? 52 : 40, heavy ? 75 : 62) ?? RUNWAY_OCCUPANCY_S;
         this.occupiedUntil.set(rwy.id, this.time + occupancy);
+        this.ops?.landed(this, ac);
         ac.done = 'landed';
         this.score.landed++;
         this.score.points += POINTS.landed;
@@ -476,14 +492,14 @@ export class World implements PilotContext {
     const reply = instruction.text.startsWith('contact ')
       ? { text: instruction.text.slice(8) + ', goodbye', spoken: instruction.spoken.slice(8) + ', goodbye' }
       : instruction;
-    this.queuePilot(ac, join([answer ?? reply, callsignPhrase(ac)]), 1, onReadback);
+    this.queuePilot(ac, join([answer ?? reply, callsignPhrase(ac)]), this.staffed(ac) ? ac.crew?.delay ?? 1 : 1, onReadback);
   }
 
   queuePilot(ac: Aircraft, phrase: Phrase, delay = 0, onSent?: () => void) {
     this.radioQueue.push({ channel: this.channel(ac), notBefore: this.time + delay, from: 'PILOT', ac, phrase, onSent });
   }
 
-  private sys(text: string, ac?: Aircraft) {
+  sys(text: string, ac?: Aircraft) {
     this.emitTx({ time: this.time, from: 'SYS', acId: ac?.id, callsign: ac?.callsign, text });
   }
 
@@ -541,7 +557,20 @@ export class World implements PilotContext {
   }
 
   issue(input: string, selectedId: string | null): { ok: boolean; error?: string; acId?: string } {
-    return this.dispatch(typedClearance(this, input, selectedId), selectedId, false);
+    const text = input.trim().toUpperCase().replace(/,/g, '');
+    const response = text.match(/^(?:(\S+) )?(PRIORITY|SERVICES|ROGER YOU HAVE PRIORITY|EMERGENCY SERVICES STANDING BY)$/);
+    if (response && this.ops) {
+      const ac = response[1] ? this.resolveCallsign(response[1]).ac : this.get(selectedId);
+      if (!ac) return { ok: false, error: 'Select the aircraft requesting assistance' };
+      return this.ops.respond(this, ac, response[2].includes('PRIORITY') ? 'PRIORITY' : 'SERVICES');
+    }
+    const converted = typedClearance(this, input, selectedId);
+    if (this.ops?.realism === 'expert' && this.local) {
+      const words = radioText(input).split(' ');
+      if (this.aircraft.some(a => a.callsign === words[0])) words.shift();
+      if (fullTowerClearance(words[0]) && !(words[0] === 'CROSS' && words[1] === 'CONTROL' && words[2] === 'ZONE')) return { ok: false, error: 'Expert Tower · use full clearance with runway or route' };
+    }
+    return this.dispatch(converted, selectedId, false);
   }
 
   private dispatch(input: string, selectedId: string | null, automatic: boolean): { ok: boolean; error?: string; acId?: string } {
@@ -598,15 +627,15 @@ export class World implements PilotContext {
     }
     if (ac.control === 'incoming') ac.control = 'assumed';
 
-    if (this.rng.next() < 0.02) {
+    if (this.ops?.realism !== 'beginner' && this.rng.next() < 0.02) {
       this.queuePilot(ac, join([{ text: 'Say again', spoken: 'say again' }, callsignPhrase(ac)]), this.rng.range(1, 2.5));
       return;
     }
 
     // Only an isolated vector can be misheard. A correction cannot be misheard a second time.
     const vector = cmds[0];
-    if (this.living && this.staffed(ac) && cmds.length === 1 && vector.k === 'heading' &&
-        !ac.approach && !this.misheard.has(ac) && this.living.next() < 0.07) {
+    if (this.living && this.ops?.realism !== 'beginner' && this.staffed(ac) && cmds.length === 1 && vector.k === 'heading' &&
+        !ac.approach && !this.misheard.has(ac) && this.living.next() < (this.ops?.realism === 'expert' ? 0.14 : 0.07)) {
       this.misheard.add(ac);
       const hdg = vector.hdg > 340 ? vector.hdg - 20 : vector.hdg + 20;
       cmds = [{ ...vector, hdg }];
@@ -625,18 +654,24 @@ export class World implements PilotContext {
     const handoff = accepted.find((c) => c.k === 'handoff');
     if (this.local?.linked && handoff) this.radarTransfers.add(ac.id);
     const readback = join(parts);
-    this.queuePilot(ac, readback, this.rng.range(1, 2.5), () => {
+    this.queuePilot(ac, readback, (this.staffed(ac) ? ac.crew?.delay : undefined) ?? this.rng.range(1, 2.5), () => {
       this.schedule(this.rng.range(1, 3), () => {
         if (handoff) this.radarTransfers.delete(ac.id);
         if (ac.done || ac.local) return;
         if (this.local?.linked && handoff?.to === 'TWR') {
           if (ac.approach?.locEstablished) {
             for (const cmd of accepted) if (cmd !== handoff) applyCommand(ac, cmd, this);
+            if (ac.crew) ac.crew.request = undefined;
             this.local.receiveFinal(ac);
           }
           return;
         }
-        for (const c of accepted) applyCommand(ac, c, this);
+        for (const c of accepted) {
+          if (ac.crew && (c.k === 'handoff' || (c.k === 'direct' && ac.crew.request === 'DCT ' + c.fix) ||
+              (ac.crew.request === 'LOWER' && (c.k === 'altitude' || c.k === 'fl') && (c.k === 'fl' ? altFromFL(c.fl, this.qnh) : c.ft) < ac.clearedAlt)))
+            ac.crew.request = undefined;
+          applyCommand(ac, c, this);
+        }
         if (handoff?.to === 'CTR') this.departed(ac);
       });
     });

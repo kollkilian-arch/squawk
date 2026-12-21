@@ -90,5 +90,7 @@ export interface Aircraft {
   alerts: Alerts;
   done: null | 'landed' | 'left';
   /** VFR flights: the reporting point they enter or leave by ('' for circuit traffic), and touch-and-goes still to fly. */
-  vfr?: { vrp: string; circuits: number };
+  vfr?: { vrp: string; circuits: number; exit?: string; mission?: 'TRANSIT' | 'RESCUE' | 'POLICE' };
+  crew?: { delay: number; mistaken?: boolean; request?: string };
+  emergency?: { reason: string; severity: 'PAN PAN' | 'MAYDAY'; services?: boolean; priority?: boolean };
 }

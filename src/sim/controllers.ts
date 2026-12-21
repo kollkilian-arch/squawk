@@ -2,7 +2,7 @@ import { airborne, isTakeoff, localActions, sector, unitOf } from './aerodrome';
 import { altFromFL, runwayFrame, trueToMag } from './airspace';
 import { headingForTrack, trueAirspeed, updateAircraft } from './aircraft';
 import { sidSpeedLimit } from './pilot';
-import { angleDiff, bearing, dist } from './geo';
+import { angleDiff, bearing, dirVec, dist } from './geo';
 import { RELEASE_CUTOFF_NM } from './runway-status';
 import { wakeMinimum } from './separation';
 import { BASE_NM } from './vfr';
@@ -36,6 +36,14 @@ export class Controllers {
   // Meter Center releases by estimated arrival at the shared downwind.
   // Long transitions from the far side of the airport can merge with shorter ones.
   canAccept(ac: Aircraft) {
+    // Drain the arrival queue while a missed approach waits for a new slot.
+    if (this.w.aircraft.some(b => b.kind === 'arr' && !b.local && b.expectedRunway === ac.expectedRunway &&
+      b.lateral.kind === 'hold' && !this.staffed(b))) return false;
+    // When the visual circuit has been waiting eight minutes, leave a gap
+    // in the inbound stream instead of filling every slot with faster jets.
+    if (this.w.aircraft.some(b => b.local?.phase === 'DOWNWIND' && b.local.extended &&
+      b.expectedRunway === ac.expectedRunway && !this.staffed(b) &&
+      this.w.time - (b.local.downwindAt ?? this.w.time) > 480)) return false;
     const departures = this.w.aircraft
       .filter((b) => b.kind === 'dep' && airborne(b) && b.alt < 17000 && dist(ac.pos, b.pos) < 45)
       .map((b) => structuredClone(b));
@@ -59,6 +67,8 @@ export class Controllers {
         b.kind === 'arr' &&
         !b.local &&
         b.star &&
+        // Two waiting flights cannot reserve each other out of the same gap.
+        !(ac.lateral.kind === 'hold' && b.lateral.kind === 'hold' && ac.spawnTime < b.spawnTime) &&
         b.expectedRunway === ac.expectedRunway &&
         (Math.abs(this.mergeTime(b) - arrival) < 170 || (b.star === ac.star && this.w.time - b.spawnTime < 160)),
     );
@@ -93,7 +103,7 @@ export class Controllers {
   tick(canSpeak: (ac: Aircraft) => boolean, issue: (ac: Aircraft, cmd: string) => boolean) {
     const w = this.w;
     // Prioritise time-critical intercepts over routine descent and speed instructions.
-    const priority = (a: Aircraft) => (this.plans.get(a)?.base || a.approach?.locEstablished ? 0 : 1);
+    const priority = (a: Aircraft) => a.emergency ? -2 : a.vfr?.mission === 'RESCUE' ? -1 : (this.plans.get(a)?.base || a.approach?.locEstablished ? 0 : 1);
     for (const ac of [...w.aircraft].sort((a, b) => priority(a) - priority(b))) {
       if (this.staffed(ac) || !ac.onFrequency || ac.control === 'transferred' || ac.local?.pending || ac.local?.readyAt !== undefined) continue;
       let plan = this.plans.get(ac);
@@ -114,6 +124,22 @@ export class Controllers {
   private surface(ac: Aircraft) {
     const w = this.w;
     const phase = ac.local!.phase;
+    if (ac.emergency && !ac.emergency.services) {
+      ac.emergency.services = ac.emergency.priority = true;
+      w.sys(ac.callsign + ' · AI Tower coordinated priority and emergency services', ac);
+    }
+    if (phase === 'VFRIN' && w.ops?.traffic.has(ac.id)) return;
+    if (phase === 'VFRIN' && ac.vfr?.exit) {
+      const route = ac.vfr;
+      // Do not admit opposing transits on the same corridor.
+      if (w.aircraft.some(b => b !== ac && b.vfr?.exit === route.vrp && (b.local?.phase === 'VFROUT' || b.local?.pending === 'CROSS'))) return;
+      return 'CROSS';
+    }
+    if (phase === 'VFRIN' && ac.vfr) {
+      // Keep excess joins outside the zone until a circuit position opens up.
+      if (w.aircraft.filter(b => b.vfr && b.expectedRunway === ac.expectedRunway &&
+        ['CIRCUIT', 'DOWNWIND'].includes(b.local?.phase ?? '')).length >= 2) return;
+    }
     if (phase === 'STAND' && !w.local!.canPush(ac)) return;
     // Tower waits until the departure has stopped at the holding point before it applies release spacing.
     if (phase === 'TAXI' && ac.local!.owner === 'TWR') return;
@@ -121,13 +147,24 @@ export class Controllers {
     if (phase === 'MISSED' && ac.alt < w.airspace.elevation + 600) return;
     if (phase === 'SHORT' || phase === 'LINED') {
       const r = w.airspace.runways.get(ac.expectedRunway)!;
+      if (w.ops?.inspections.has(r.id)) return;
+      if (w.aircraft.some(b => b.emergency && b.expectedRunway === r.id && b.approach &&
+        runwayFrame(r, b.pos).along < 12)) return;
       const last = this.releases.get(r.id);
       if ([...this.releases.values()].some((release) => w.time - release.time < 75)) return;
       if (last && w.time - last.time < Math.max(90, wakeMinimum(last.recat, ac.type.recat) * 24)) return;
       // Leave room for line-up and the roll before a landing aircraft reaches the threshold.
       if (w.aircraft.some((b) => b.approach?.runway === r.id && b.approach.locEstablished && runwayFrame(r, b.pos).along < RELEASE_CUTOFF_NM)) return;
       // Nor in front of a VFR flight cleared to land or turning final.
-      if (w.aircraft.some((b) => b.vfr && b.expectedRunway === r.id && (['FINAL', 'LANDING'].includes(b.local?.phase ?? '') || b.local?.landing))) return;
+      if (w.aircraft.some(b => {
+        if (!b.vfr || b.expectedRunway !== r.id) return false;
+        if (['FINAL', 'LANDING'].includes(b.local?.phase ?? '')) return true;
+        if (!b.local?.landing) return false;
+        // A circuit miles from the threshold still leaves time for a release.
+        const p = runwayFrame(r, b.pos);
+        const nm = Math.max(0, BASE_NM - p.along) + Math.abs(p.xte) + Math.max(p.along, BASE_NM);
+        return nm * 3600 / Math.max(b.gs, 95) < 125;
+      })) return;
       // VFR departures are not separated from IFR traffic: no climb check.
       if (!ac.vfr && !this.clearClimb(ac, true)) {
         this.plans.get(ac)!.next = w.time + 10;
@@ -139,6 +176,7 @@ export class Controllers {
       const r = w.airspace.runways.get(ac.expectedRunway)!;
       const d = runwayFrame(r, ac.pos).along;
       if (d > 5) return;
+      if (w.ops?.inspections.has(r.id)) return d < 2 ? 'GA' : undefined;
       if (
         d < 1.6 &&
         w.aircraft.some(
@@ -151,14 +189,24 @@ export class Controllers {
     }
     if (phase === 'DOWNWIND' && ac.vfr) {
       const r = w.airspace.runways.get(ac.expectedRunway)!;
-      // Seconds until this flight has landed and vacated (or lifted off again), flying base and final at about 75 kt.
+      // A light aircraft on final can lose a large fraction of groundspeed in
+      // a headwind. Estimate final separately, from the orbit exit tangent.
       const p = runwayFrame(r, ac.pos);
-      const miles = Math.max(0, BASE_NM - p.along) + Math.abs(p.xte) + Math.max(p.along, BASE_NM);
-      const needed = (miles / 75) * 3600 + (ac.vfr.circuits ? 20 : 60);
-      // A departure ready at the holding point goes first, unless the circuit has already extended for 6 minutes
-      // and the departure queue is short (at three or more the circuit keeps waiting).
+      const final = Math.max(BASE_NM, ac.local!.orbit ? ac.local!.orbitLimit ?? p.along : p.along);
+      const u = dirVec(r.course);
+      const wind = w.wind.vector(ac.alt);
+      const speed = Math.max(40, ac.type.app + wind.x * u.x + wind.y * u.y);
+      const finalTime = final * 3600 / speed;
+      const patternTime = (Math.max(0, BASE_NM - p.along) + 1.2) * 3600 / 85;
+      // A pilot in an orbit has to regain the downwind tangent before turning
+      // base. Reserve the rest of the orbit too, including time for readback.
+      const orbit = ac.local!.orbit;
+      const remaining = orbit ? ((orbit.track - ac.track) * orbit.side + 360) % 360 : 0;
+      const orbitSeconds = orbit ? (remaining < 30 ? 360 : remaining) / 2.6 : 0;
+      const needed = orbitSeconds + finalTime + patternTime + (ac.vfr.circuits ? 20 : 60);
+      // Bound the delay for circuit traffic even under sustained departure demand.
       const queue = w.aircraft.filter((b) => b.kind === 'dep' && b.expectedRunway === r.id && b.local?.owner === 'TWR' && ['SHORT', 'QUEUED', 'TAXI'].includes(b.local.phase)).length;
-      const patient = queue >= 3 || w.time - (ac.local!.downwindAt ?? w.time) < 360;
+      const patient = w.time - (ac.local!.downwindAt ?? w.time) < (queue >= 3 ? 480 : 240);
       const busy = w.aircraft.some((b) => {
         if (b === ac || b.done || b.expectedRunway !== r.id) return false;
         const phase = b.local?.phase ?? '';
@@ -170,7 +218,7 @@ export class Controllers {
         return q.along > -0.5 && ((Math.max(0, q.along) + Math.abs(q.xte)) / Math.max(b.gs, 120)) * 3600 < needed + 30;
       });
       if (ac.local!.landing) return;
-      if (busy) return ac.local!.extended || ac.local!.base ? undefined : 'EXTEND';
+      if (busy || w.ops?.traffic.has(ac.id) || w.ops?.inspections.has(r.id)) return ac.local!.extended || ac.local!.base ? undefined : 'EXTEND';
       return ac.vfr.circuits ? 'TGO' : 'LAND';
     }
     // HOLD and GA are discretionary, never routine taxi or landing instructions.
@@ -344,6 +392,24 @@ export class Controllers {
       plan.base = undefined;
       const tr = w.airspace.transitions.get(ac.star!) ?? [...w.airspace.transitions.values()].find((t) => t.runway === r.id)!;
       const fix = tr.fixes[this.mergeIndex(tr.fixes)];
+      // A missed approach has lost its original slot. Fly a copy through the
+      // turn to the merge point before reserving a new gap or leaving the hold.
+      const inbound = structuredClone(ac);
+      inbound.lateral = { kind: 'direct', fix };
+      inbound.assignedSpeed = 210;
+      inbound.clearedAlt = 5000;
+      const target = w.airspace.fixes.get(fix)!;
+      let seconds = 0;
+      while (dist(inbound.pos, target) > 2 && seconds < 900) {
+        updateAircraft(inbound, 2, w);
+        seconds += 2;
+      }
+      const eta = w.time + seconds + 2 * 3600 / Math.max(inbound.gs, 100);
+      if (seconds >= 900) return;
+      // Protect the prospective slot from new shortcuts while an existing
+      // arrival completes its turn. Recalculate on every pass of the hold.
+      this.mergeTimes.set(ac, eta);
+      if (!this.mergeOpen(ac, eta)) return;
       plan.downwind = { fix, lead: 2 };
       return 'D ' + fix + ' A50 S210';
     }
@@ -396,7 +462,9 @@ export class Controllers {
       // Extend the downwind until preceding traffic has opened a usable final gap.
       // Limit extra vectoring for departures to 20 NM. Keep the remaining
       // downwind available for arrival separation and wake spacing.
-      const departureGap = along < 20 ? this.departureGapNm(r.id) : 0;
+      const departureGap = !ac.emergency && along < 20 ? this.departureGapNm(r.id) : 0;
+      const closed = (w.ops?.inspections.get(r.id) ?? 0) - w.time;
+      if (closed > along * 15 && along < 23) return;
       const blocked = w.aircraft.some((b) => {
         if (b === ac || b.done || b.expectedRunway !== r.id || b.kind !== 'arr') return false;
         const base = this.plans.get(b)?.base;

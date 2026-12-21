@@ -30,7 +30,7 @@ const BASE = `
   when airborne vacated after vacating
   please roger wilco thank you thanks goodbye good bye day morning afternoon evening hello hi
   surface wind calm variable gusting heavy super
-  extend base final circuit hand leave touch enter control zone join downwind report change v
+  orbit make cancel cross number follow behind landing extend base final circuit hand leave touch enter control zone join downwind report change v
 `;
 
 /** Telephony designators the recogniser only knows as separate words; callsign.ts matches these spellings. */
@@ -69,7 +69,7 @@ export function vocabulary(w: World): string[] {
     add(telephonyWords(ac.tele));
     if (!ac.local || !w.local) continue;
     // The game's own wording for every instruction this flight can be given now.
-    for (const [key] of localActions(ac)) {
+    for (const [key] of localActions(ac, w)) {
       try {
         add(w.local.instruction(ac, key).spoken);
       } catch {

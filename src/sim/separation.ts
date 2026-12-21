@@ -52,6 +52,17 @@ function predict(ac: Aircraft, t: number): { p: Vec; alt: number } {
   return { p: { x: ac.pos.x + Math.sin(rad) * d, y: ac.pos.y + Math.cos(rad) * d }, alt };
 }
 
+/** Tower traffic advisory only. These game thresholds carry no IFR separation penalty. */
+export function visualConflict(a: Aircraft, b: Aircraft) {
+  if ((!a.vfr && !b.vfr) || dist(a.pos, b.pos) > 6) return false;
+  for (let t = 0; t <= 45; t += 3) {
+    const pa = predict(a, t);
+    const pb = predict(b, t);
+    if (Math.abs(pa.alt - pb.alt) < 400 && dist(pa.p, pb.p) < 0.65) return true;
+  }
+  return false;
+}
+
 export function stcaConflict(a: Aircraft, b: Aircraft, lookahead = STCA_LOOKAHEAD_S, step = 5): boolean {
   for (let t = step; t <= lookahead; t += step) {
     const pa = predict(a, t);

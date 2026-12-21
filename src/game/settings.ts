@@ -3,6 +3,8 @@ import { positions, type Position } from '../sim/controllers';
 /** Session settings, carried from the landing page to the game in the URL (shareable, e.g. play.html?seed=42). */
 export interface Settings {
   living?: boolean;
+  realism?: import('../sim/operations').Realism;
+  emergencies?: import('../sim/operations').EmergencyRate;
   startMinute?: number;
   position?: Position;
   station?: import('../sim/aerodrome').LocalStation;
@@ -82,6 +84,8 @@ export function readSettings(search: string): Settings {
   const position = positions.find((p) => p === role);
   const start = q.get('start');
   const startMinute = start && /^\d+$/.test(start) && Number(start) < 1440 ? Number(start) : undefined;
+  const realism = q.get('realism');
+  const rate = q.get('emergencies');
   const seed = q.get('seed');
   const voice = q.get('voice');
   return {
@@ -93,7 +97,11 @@ export function readSettings(search: string): Settings {
     voice: voice === 'neural' || voice === 'browser' || voice === 'off' ? voice : defaultVoice(),
     stt: q.get('stt') === 'local' ? 'local' : 'browser',
     ...(startMinute !== undefined && q.get('living') === '1' && q.get('wx') === 'random' ? { startMinute } : {}),
-    ...(q.get('living') === '1' ? { living: true } : {}),
+    ...(q.get('living') === '1' ? {
+      living: true,
+      realism: realism === 'beginner' || realism === 'expert' ? realism : 'standard',
+      emergencies: rate === 'off' || rate === 'rare' || rate === 'regular' || rate === 'training' ? rate : 'auto',
+    } : {}),
     arr: num('arr', DEFAULTS.arr),
     dep: num('dep', DEFAULTS.dep),
     vfr: nuremberg ? num('vfr', DEFAULTS.vfr) : 0,
@@ -106,7 +114,11 @@ export function readSettings(search: string): Settings {
 export function settingsQuery(s: Settings): string {
   const q = new URLSearchParams({ arr: String(s.arr), dep: String(s.dep), vfr: String(s.vfr), rwy: s.rwy, wx: s.wx, voice: s.voice, stt: s.stt });
   if (s.living && s.wx === 'random' && s.startMinute !== undefined) q.set('start', String(s.startMinute));
-  if (s.living) q.set('living', '1');
+  if (s.living) {
+    q.set('living', '1');
+    if (s.realism) q.set('realism', s.realism);
+    if (s.emergencies) q.set('emergencies', s.emergencies);
+  }
   if (s.position) q.set('position', s.position);
   else if (s.station) q.set('station', s.station);
   if (s.seed !== null) q.set('seed', String(s.seed));

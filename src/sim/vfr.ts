@@ -13,10 +13,12 @@ const names: Record<string, string> = {
 };
 const TYPES = ['C172', ...Object.keys(names)];
 export function vfrType(ac: Aircraft) {
+  if (ac.type.icao === 'EC35') return 'Eurocopter one three five';
   return names[ac.type.icao] ?? ac.type.icao;
 }
 
 export function intention(ac: Aircraft) {
+  if (ac.vfr?.exit) return ac.vfr.mission + ' ' + ac.vfr.exit;
   if (ac.kind === 'dep' && ac.vfr!.vrp) return 'EXIT ' + ac.vfr!.vrp;
   const f = ac.local;
   if (f?.landing) return f.landing === 'TGO' ? 'T&G' : 'LAND';
@@ -27,6 +29,7 @@ export function intention(ac: Aircraft) {
 export function vfrLeg(ac: Aircraft) {
   const f = ac.local!;
   if (f.orbit) return 'ORBIT';
+  if (f.phase === 'VFROUT' && ac.vfr?.exit) return 'CROSSING';
   if (f.phase === 'DOWNWIND') return f.base ? 'BASE' : f.extended ? 'EXTENDED' : 'DOWNWIND';
   return f.phase;
 }
@@ -101,7 +104,7 @@ export function orbit(ac: Aircraft, wind: Wind, side: number, release: boolean) 
     const normal = dirVec(ac.track + side * 90);
     f.orbit = {
       center: { x: ac.pos.x + normal.x * radius, y: ac.pos.y + normal.y * radius },
-      track: ac.track,
+      track: ac.track, side,
     };
   }
   const { center, track } = f.orbit;
@@ -159,6 +162,7 @@ export class VfrTraffic {
     /** Mean seconds between VFR flights (0 = none). */
     public interval: number,
     living?: { seed: number; start: number },
+    private transitChance = 0,
   ) {
     if (living) this.schedule = new Timetable(living.seed ^ 0x731a, living.start, 'vfr', this.next);
   }
@@ -166,9 +170,33 @@ export class VfrTraffic {
   maybeSpawn(time: number, existing: Aircraft[]): Aircraft | null {
     if (this.interval <= 0 || !this.airspace.vfr || time < this.next) return null;
     this.next = this.schedule?.release(time, this.interval) ?? time + this.rng.range(0.6, 1.4) * this.interval;
+    if (this.transitChance && this.rng.next() < this.transitChance) {
+      const entry = this.rng.pick([...this.airspace.vfr.routes.keys()]);
+      return this.transit(entry, this.rng.pick(['TRANSIT', 'TRANSIT', 'RESCUE', 'POLICE'] as const), time, existing);
+    }
     const roll = this.rng.next();
     const vrp = roll < 0.75 ? this.rng.pick([...this.airspace.vfr.routes.keys()]) : '';
     return this.create(roll < 0.4 ? 'arr' : 'dep', vrp, vrp ? 0 : this.rng.int(1, 2), time, existing);
+  }
+
+  /** Pair points on the same side of the runway. Transits never reserve a parking stand. */
+  transit(entry: string, mission: 'TRANSIT' | 'RESCUE' | 'POLICE', time: number, existing: Aircraft[]) {
+    const ac = this.create('arr', entry, 0, time, existing);
+    const r = this.airspace.runways.get(this.runway)!;
+    const side = circuitSide(this.airspace, r, entry);
+    const exit = [...this.airspace.vfr!.routes.keys()].find(p => p !== entry && circuitSide(this.airspace, r, p) === side)!;
+    ac.dest = exit;
+    ac.origin = entry;
+    ac.vfr = { vrp: entry, circuits: 0, mission, exit };
+    if (mission !== 'TRANSIT') {
+      ac.type = AIRCRAFT_TYPES.EC35;
+      do ac.flightId = 'H' + Array.from({ length: 3 }, () => this.rng.pick([...LETTERS])).join('');
+      while (existing.some(b => b.callsign === 'D' + ac.flightId));
+      ac.callsign = 'D' + ac.flightId;
+      ac.id = ac.callsign + '-v' + this.counter;
+      ac.speedLimit = mission === 'RESCUE' ? 125 : 95;
+    }
+    return ac;
   }
 
   create(kind: 'arr' | 'dep', vrp: string, circuits: number, time: number, existing: Aircraft[]): Aircraft {

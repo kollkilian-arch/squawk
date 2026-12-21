@@ -18,6 +18,7 @@ import { RadarPicture, RadarScope, visibleIn, type LabelField, type ScopeOptions
 import { StripBay } from '../ui/strips/bay';
 import { CommsLog } from '../ui/comms/log';
 import { PilotVoices, type VoiceMode } from '../ui/comms/tts';
+import { assistance, fullTowerClearance } from '../sim/operations';
 import { ContextMenu } from '../ui/menu';
 import { aircraftMenu, fieldMenu, menuTitle } from '../ui/quick-actions';
 
@@ -35,6 +36,8 @@ export interface SessionOptions {
   wind?: { dir: number; speed: number };
   qnh?: number;
   living?: boolean;
+  realism?: import('../sim/operations').Realism;
+  emergencies?: import('../sim/operations').EmergencyRate;
   seed: number;
   meanInterval: number;
   depInterval?: number;
@@ -106,6 +109,8 @@ export class Session {
       position: opts.position,
       seed: opts.seed,
       living: opts.living,
+      realism: opts.realism,
+      emergencies: opts.emergencies,
       meanInterval: opts.meanInterval,
       depInterval: opts.depInterval ?? 0,
       vfrInterval: opts.vfrInterval,
@@ -194,7 +199,12 @@ export class Session {
   private welcome(opts: SessionOptions) {
     const w = this.world;
     const parts = [`Position open, information ${w.atis}.`];
-    if (opts.living) parts.push('Living Airport active. Check heading readbacks and watch for crew delays.');
+    if (w.ops) {
+      $('realism-tag').hidden = false;
+      $('realism-tag').textContent = w.ops.realism.toUpperCase();
+      parts.push(w.ops.realism === 'beginner' ? 'Select an aircraft for a clearance example.' :
+        'Check heading and runway readbacks. Coordinate emergency calls with PRIORITY and SERVICES.');
+    }
     if (opts.position) parts.push('You control ' + opts.position + '. AI covers the other stations. Only your frequencies are audible.');
     if (w.traffic.meanInterval > 0) parts.push(`Arrivals ${w.arrivalRunways.join(' and ')}.`);
     if (w.traffic.depInterval > 0) parts.push(`Departures ${w.departureRunways.join(' and ')}.`);
@@ -321,13 +331,18 @@ export class Session {
     if (local) {
       let hint = 'Select a flight or enter its callsign and instructions. Right-click for actions, F1 for help.';
       if (ac?.local && this.world.staffed(ac)) {
-        const key = localActions(ac).find(([key]) => key !== 'GA' && key !== 'HOLD')?.[0];
+        const choices = localActions(ac, this.world);
+        const key = choices.find(([key]) => key === 'TGO' && ac.vfr?.circuits)?.[0] ??
+          choices.find(([key]) => !['GA', 'HOLD', 'EXTEND', 'CANCEL', 'REPORT'].includes(key))?.[0];
         if (ac.local.nextContact) hint = 'Automatic transfer · ' + local.instruction(ac, ac.local.nextContact).text;
+        else if (ac.local.behind) hint = 'Waiting for ' + ac.local.behind.callsign + ' to vacate · CANCEL to withdraw';
         else if (key) {
           const next = key === 'CLR' && ac.local.owner === 'GRD' ? undefined : nextContact(ac, key);
           const parts = [local.instruction(ac, key).text];
           if (next) parts.push(next.when, local.instruction(ac, next.to).text);
-          hint = 'Say “' + parts.filter(Boolean).join(', ') + '”';
+          hint = this.world.ops?.realism === 'expert' ? 'Enter the full clearance · F1 for help' :
+            this.world.ops?.realism === 'beginner' ? key + ' · ' + parts[0] :
+            'Say “' + parts.filter(Boolean).join(', ') + '”';
         } else if (!ac.onFrequency) hint = 'Wait for check-in';
       }
       if (!this.lesson) for (const line of this.lines) line.input.placeholder = hint;
@@ -505,7 +520,16 @@ export class Session {
     if (this.lesson) return;
     const issue = (a: Aircraft, cmd: string) => this.send(`${a.callsign} ${cmd}`, doc);
     if (ac.local) {
-      const items = localActions(ac).map(([hint, label]) => ({ hint, label, action: () => issue(ac, hint) }));
+      const items = [...assistance(ac), ...localActions(ac, this.world)].map(([hint, label]) => ({
+        hint, label,
+        action: () => {
+          if (this.world.ops?.realism === 'expert' && fullTowerClearance(hint)) {
+            const line = this.lineFor(doc) ?? this.lines[0];
+            line.input.value = ac.callsign + ', ' + this.world.local!.instruction(ac, hint).text;
+            line.input.focus();
+          } else issue(ac, hint);
+        },
+      }));
       this.menu.open(
         doc,
         e.clientX,
@@ -530,6 +554,7 @@ export class Session {
       preview,
       rulerHeading: (scope ?? this.scopes[0])?.rulerHeading(id) ?? null,
     });
+    for (const [hint, label] of assistance(ac)) items.unshift({ hint, label, action: () => issue(ac, hint) });
     this.menu.open(doc, e.clientX, e.clientY, menuTitle(this.world, ac), items);
   }
 
@@ -887,7 +912,35 @@ export class Session {
     this.dynamicHud();
   }
 
+  private lastAlert = '';
+  private operationsAlert() {
+    const w = this.world;
+    const flight = w.aircraft.find(a => a.emergency && w.staffed(a) && a.control !== 'transferred');
+    const emergency = flight?.emergency;
+    const actions = flight ? assistance(flight) : [];
+    const lines: string[] = [];
+    if (emergency && flight) lines.push([
+      emergency.severity, flight.callsign, emergency.reason.toUpperCase(), emergency.priority && 'PRIORITY ✓',
+      emergency.services && 'SERVICES ✓',
+    ].filter(Boolean).join(' · '));
+    for (const [id, until] of w.ops?.inspections ?? []) lines.push('RWY ' + id + ' CLOSED · INSPECTION ' + Math.ceil(until - w.time) + 's');
+    const key = lines.join('  /  ') + actions.map(([cmd]) => cmd).join();
+    if (this.lastAlert === key) return;
+    this.lastAlert = key;
+    const bar = $('ops-alert');
+    bar.hidden = !lines.length;
+    bar.textContent = lines.join('  /  ');
+    for (const [cmd, label] of actions) {
+      const button = document.createElement('button');
+      button.textContent = cmd;
+      button.title = label;
+      button.onclick = () => this.send(flight!.callsign + ' ' + cmd);
+      bar.append(button);
+    }
+  }
+
   private dynamicHud() {
+    this.operationsAlert();
     const s = this.world.score;
     $('hud-score').textContent = String(s.points);
     const radar = !this.world.local || this.world.local.linked;

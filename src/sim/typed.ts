@@ -1,4 +1,4 @@
-import { localActions } from './aerodrome';
+import { landingTraffic, localActions } from './aerodrome';
 import { commandPhrase } from './pilot';
 import type { World } from './world';
 
@@ -20,8 +20,20 @@ export function typedClearance(w: World, input: string, selected: string | null)
   const prefix = addressed ? first + ' ' : '';
   if (!body.includes(' ')) return input;
   if (ac.local && w.local) {
+    if (body.startsWith('BEHIND ') && ac.local.phase === 'SHORT') {
+      const lead = landingTraffic(w, ac);
+      if (lead) {
+        const description = body.replace(/^BEHIND THE LANDING /, 'BEHIND LANDING ').replace(' ON SHORT FINAL ', ' ');
+        const type = lead.type.icao;
+        const names = [type];
+        if (/^A[23]/.test(type)) names.push('AIRBUS ' + type);
+        if (names.some(name => description === 'BEHIND LANDING ' + name + ' LINE UP RUNWAY ' + ac.expectedRunway + ' AND WAIT BEHIND'))
+          return prefix + 'BEHIND ' + lead.callsign + ' LUAW';
+      }
+    }
+    if (ac.vfr && body === 'CROSS CTR') return prefix + 'CROSS';
     if (ac.vfr && body === 'TURN BASE') return prefix + 'BASE';
-    for (const [key] of localActions(ac)) {
+    for (const [key] of localActions(ac, w)) {
       if (radioText(w.local.instruction(ac, key).text) === body) return prefix + key;
     }
   } else {

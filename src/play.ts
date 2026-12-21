@@ -14,6 +14,8 @@ const now = new Date();
 const session = new Session(tutorial ? lessonOptions : {
   seed,
   living: settings.living,
+  realism: settings.realism,
+  emergencies: settings.emergencies,
   station: settings.station,
   position: settings.position,
   meanInterval: settings.arr,

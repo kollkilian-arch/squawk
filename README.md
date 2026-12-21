@@ -50,6 +50,27 @@ New sessions from the setup page default to Living Airport. Choose **Steady prac
 - Delays at stands last one to four simulated minutes. Final checks at Tower take one or two minutes. **DLY** shows seconds remaining. Both player and AI wait for the ready call, which may queue behind other transmissions.
 - Takeoff acceleration and landing exit speeds vary. Radar-only sessions use a variable occupancy timer.
 
+### Update 2 · Living Airspace & Intelligent Pilots
+
+Choose a realism preset under **Living Airport**. The first-shift lesson and steady practice keep their own traffic settings.
+
+| Preset | Crew and controller behaviour | Default emergency interval |
+| --- | --- | --- |
+| Beginner | Command examples, consistent response time, accurate readbacks, ordinary VFR flights | Off |
+| Standard | Variable responses, occasional heading errors and runway queries, EDDN transits | About 90 simulated minutes |
+| Expert | More requests and readback challenges, more transits, full written Tower clearances for runway use and zone entry | About 30 simulated minutes |
+
+Select **Training** for a target interval of five simulated minutes. Incidents wait for a suitable IFR arrival on a player frequency. Only one can be active. `living=1&realism=expert&emergencies=training` stores these choices in a link. The other emergency settings are `auto`, `off`, `rare` and `regular`.
+
+- **Tower sequencing.** Clear a full-stop arrival, then select a stopped departure at the same runway. Within 5 NM, `BEHIND DLH123 LUAW` or `behind landing DLH123, line up runway 28 and wait behind` identifies that arrival. A visual flight on downwind can use `NUMBER TWO, FOLLOW DLH123`. The simulation waits for runway vacation and rechecks traffic. A go-around cancels the condition. `CANCEL` withdraws it. Give takeoff or landing clearance separately.
+- **Circuits.** Try `orbit left`, `orbit right`, `resume downwind`, `make short approach`, `report final` and `continue approach`. Pilots may request a short approach or offer an immediate departure. A runway query leaves the aircraft awaiting a corrected clearance. In Expert, right-click a flight to prepare a full clearance and press Enter to transmit.
+- **EDDN transits.** With VFR enabled at Tower, fixed-wing aircraft and EC35 police and rescue helicopters request a crossing between two reporting points on the same side of the field. Use `CROSS CTR` or the displayed full clearance. Release with `FCA` at the exit. These overflights use neither a runway nor a stand.
+- **Traffic display.** A dashed vector projects a selected airborne target 30 seconds ahead. Tower flags nearby traffic when a VFR encounter is forecast within 45 seconds. These are game advisories based on current motion. They do not incur an IFR separation penalty.
+- **Emergencies.** Medical, fuel, engine, bird-strike and hydraulic calls appear on the strip, scope and alert bar. Use `PRIORITY` to acknowledge priority and `SERVICES` to dispatch support. Sequence the flight and issue normal clearances. After a bird strike or hydraulic failure the affected runway closes for inspection for two minutes with services, four without. The simulation models controller workload and runway availability, not aircraft systems or real emergency procedures.
+
+Run `npm test -- tests/living-stress.test.ts tests/munich-stress.test.ts` for ten simulated hours with independent IFR separation checks. The EDDN runs cover three hours per runway direction with crosswinds and mixed traffic. The Munich runs cover two hours per direction on parallel runways. The command and emergency tests are in `tests/airspace-update.test.ts`.
+
+
 ## Continuous operations
 
 Select **Continuous** on the start page or open `play.html?station=ALL`. You work every position. Select a strip to follow the aircraft between Surface, Tower and Radar. Its station and frequency appear at the top. Each handoff keeps the same aircraft, flight plan and squawk. After the readback, allow five simulated seconds for retuning plus any radio queue before giving the next instruction.

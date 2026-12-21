@@ -18,6 +18,7 @@
     "C56X": { "wtc": "L", "recat": "F", "climb": 3000, "descent": 2500, "app": 120, "minLow": 140, "minHigh": 200 },
     "C25A": { "wtc": "L", "recat": "F", "climb": 2900, "descent": 2400, "app": 110, "minLow": 135, "minHigh": 190 },
     "E55P": { "wtc": "L", "recat": "F", "climb": 3200, "descent": 2500, "app": 115, "minLow": 140, "minHigh": 195 },
+    "EC35": { "wtc": "L", "recat": "F", "climb": 1300, "descent": 900, "app": 55, "minLow": 45, "minHigh": 50 },
     "C152": { "wtc": "L", "recat": "F", "climb": 600, "descent": 600, "app": 60, "minLow": 55, "minHigh": 55 },
     "DR40": { "wtc": "L", "recat": "F", "climb": 750, "descent": 700, "app": 65, "minLow": 60, "minHigh": 60 },
     "C172": { "wtc": "L", "recat": "F", "climb": 700, "descent": 700, "app": 65, "minLow": 60, "minHigh": 60 },

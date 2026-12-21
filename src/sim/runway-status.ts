@@ -18,7 +18,8 @@ export interface RunwayStatus {
   nextArrival: FinalArrival | null;
   runway: RunwayEnd;
   opposite: RunwayEnd;
-  state: 'VACANT' | 'OCCUPIED' | 'CONFLICT' | 'INCURSION';
+  inspection?: number;
+  state: 'CLOSED' | 'VACANT' | 'OCCUPIED' | 'CONFLICT' | 'INCURSION';
   traffic: Aircraft[];
 }
 

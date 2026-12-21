@@ -47,11 +47,18 @@ showSttNote();
 
 const operations = $<HTMLSelectElement>('opt-living');
 const weatherMode = $<HTMLSelectElement>('opt-wx');
+const realism = $<HTMLSelectElement>('opt-realism');
+const events = $<HTMLSelectElement>('opt-events');
+realism.addEventListener('change', updateOperations);
 function updateOperations() {
   const living = operations.value === '1';
+  $('realism-row').hidden = !living;
+  $('events-row').hidden = !living || realism.value === 'beginner';
   $('start-time').hidden = !living || weatherMode.value === 'live';
   $('living-note').textContent = living
-    ? 'Traffic peaks, crew delays and occasional readback mistakes. Choose generated weather to set the start time.'
+    ? realism.value === 'beginner' ? 'Guided clearances, accurate readbacks and no emergencies.'
+      : realism.value === 'expert' ? 'Use full Tower clearances and check readbacks carefully. Default emergencies average 30 minutes apart.'
+      : 'Traffic peaks, pilot requests, occasional readback mistakes and rare priority calls.'
     : 'Steady traffic with standard runway timing and crew readiness.';
 }
 operations.addEventListener('change', updateOperations);
@@ -121,6 +128,8 @@ $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
     dep: Number($<HTMLSelectElement>('opt-dep').value),
     vfr: DEFAULTS.vfr && !vfrSelect.disabled ? Number(vfrSelect.value) : 0,
     living: operations.value === '1',
+    realism: realism.value as Settings['realism'],
+    emergencies: events.value as Settings['emergencies'],
     startMinute: $('start-time').hidden ? undefined : Number($<HTMLSelectElement>('opt-start').value),
     rwy: $<HTMLSelectElement>('opt-rwy').value as Settings['rwy'],
     wx: $<HTMLSelectElement>('opt-wx').value as Settings['wx'],

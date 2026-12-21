@@ -129,7 +129,7 @@ const actions = {
   LINED: takeoffActions,
   ROLL: {},
   AIRBORNE: { DEP: 'Contact Departure' },
-  FINAL: { LAND: 'Clear to land', TGO: 'Clear touch and go', GA: 'Go around' },
+  FINAL: { LAND: 'Clear to land', TGO: 'Clear touch and go', GA: 'Go around', CONTINUE: 'Continue approach' },
   LANDING: { GA: 'Go around' },
   ROLLOUT: {},
   VACATED: { GRD: 'Contact Ground' },
@@ -138,7 +138,7 @@ const actions = {
   DONE: {},
   VFRIN: { JOIN: 'Enter control zone, join downwind' },
   CIRCUIT: {},
-  DOWNWIND: { EXTEND: 'Extend downwind', BASE: 'Turn base, report final', LAND: 'Clear to land', TGO: 'Clear touch and go' },
+  DOWNWIND: { REPORT: 'Report final', EXTEND: 'Extend downwind', BASE: 'Turn base, report final', LAND: 'Clear to land', TGO: 'Clear touch and go' },
   VFROUT: {},
   LEAVING: { FCA: 'Approve frequency change' },
 };
@@ -176,9 +176,16 @@ export interface LocalFlight {
   customRoute?: boolean;
   /** VFR in the air: the points still to fly, and the landing clearance given on downwind. */
   air?: Vec[];
+  behind?: { id: string; callsign: string };
+  manualOrbit?: number;
+  orbitLimit?: number;
+  autoOrbit?: boolean;
+  shortApproach?: boolean;
+  reportFinal?: boolean;
+  continued?: boolean;
   extended?: boolean;
   base?: boolean;
-  orbit?: { center: Vec; track: number };
+  orbit?: { center: Vec; track: number; side: number };
   landing?: 'LAND' | 'TGO';
   touchAndGo?: boolean;
   /** When the VFR flight reported downwind. */
@@ -205,17 +212,39 @@ export function taxiVia(ac: Aircraft, r: RunwayEnd, cmd: string) {
   return cmd === 'ENTRY' ? names.slice(0, Math.max(0, boundary)) : f.phase === 'ENTRY' || f.remaining ? names.slice(boundary + 1) : names;
 }
 
-export function localActions(ac: Aircraft): [string, string][] {
+/** Only the nearest cleared full-stop arrival can be used as the condition. */
+export function landingTraffic(w: World, ac: Aircraft) {
+  const r = w.airspace.runways.get(ac.expectedRunway)!;
+  const distance = (a: Aircraft) => runwayFrame(r, a.pos).along;
+  const first = w.aircraft.filter(b => b !== ac && !b.done && b.expectedRunway === r.id &&
+    (b.local?.phase === 'FINAL' || b.local?.phase === 'LANDING') && distance(b) > 0 && distance(b) <= 5)
+    .sort((a, b) => distance(a) - distance(b))[0];
+  return first?.local?.phase === 'LANDING' && !first.local.touchAndGo && !first.local.pending ? first : undefined;
+}
+
+export function localActions(ac: Aircraft, w?: World): [string, string][] {
   const f = ac.local!;
   if (!ac.onFrequency || f.readyAt !== undefined || f.pending || (f.phase === 'AIRBORNE' && f.nextContact)) return [];
+  if (f.behind) return [['CANCEL', 'Cancel conditional line-up']];
+  if (f.phase === 'VFRIN' && ac.vfr?.exit) return [['CROSS', 'Clear transit via ' + ac.vfr.exit]];
   if (f.phase === 'INBOUND' && !f.stand) return [];
+  const leader = w && (f.phase === 'SHORT' || f.phase === 'DOWNWIND') ? landingTraffic(w, ac) : undefined;
+  if (f.phase === 'SHORT' && leader) return [...Object.entries(actions.SHORT), ['BEHIND ' + leader.callsign + ' LUAW', 'Line up behind ' + leader.callsign]];
   if (f.phase === 'DOWNWIND') {
     if (f.landing) return [];
-    return Object.entries(actions.DOWNWIND).filter(([key]) => {
+    if (f.manualOrbit) return [['RESUME', 'Resume downwind']];
+    const choices: [string, string][] = Object.entries(actions.DOWNWIND).filter(([key]) => {
+      if (key === 'REPORT') return !f.reportFinal;
       if (key === 'EXTEND') return !f.extended && !f.base;
       if (key === 'BASE') return f.extended;
       return true;
     });
+    if (!f.base && !f.orbit) {
+      if (leader) choices.push(['FOLLOW ' + leader.callsign, 'Number two behind ' + leader.callsign]);
+      choices.push(['ORBITL', 'Orbit left'], ['ORBITR', 'Orbit right']);
+      if (!f.shortApproach && !f.extended) choices.push(['SHORTAPP', 'Make short approach']);
+    }
+    return choices;
   }
   const boundary = ac.kind === 'dep' ? 'APR' : 'GRD';
   if ((f.linked || f.owner === 'APR') && hasApron) {
@@ -436,7 +465,7 @@ export class Aerodrome {
     if (w.aircraft.some((b) => !b.done && b.local?.phase === 'VFRIN' && b.vfr?.vrp === vrp)) return;
     const map = layout(this.runway(ac), ac.type);
     ac.local = { phase: 'VFRIN', owner: 'TWR', linked: this.linked, stand: '', route: [], intersection: map.exitName, air: [w.airspace.fixes.get(vrp)!] };
-    if (this.linked) {
+    if (this.linked && !ac.vfr!.exit) {
       // Only as many VFR flights as there are free GA stands, or they wait on the taxiways after landing.
       this.allocateArrival(ac);
       if (!ac.local.stand) return;
@@ -531,9 +560,13 @@ export class Aerodrome {
     if (f.phase === 'VFRIN') {
       const vrp = ac.vfr!.vrp;
       const alt = Math.round(ac.alt / 100) * 100;
+      const v = ac.vfr!;
+      const request = v.exit ? (v.mission === 'RESCUE' ? 'rescue helicopter, request priority' :
+        v.mission === 'POLICE' ? 'police helicopter, request' : 'request') + ' transit via ' + vrp + ' to ' + v.exit :
+        'request entry for full stop landing';
       const call = phrase(
-        `${ac.type.icao}, VFR, approaching ${vrp}, ${alt} ft, information ${this.w.atis}, request entry for full stop landing`,
-        `${vfrType(ac)}, V F R, approaching ${vrp.toLowerCase()}, ${spokenAltitude(alt)}, information ${spellChars(this.w.atis)}, request entry for full stop landing`,
+        `${ac.type.icao}, VFR, approaching ${vrp}, ${alt} ft, information ${this.w.atis}, ${request}`,
+        `${vfrType(ac)}, V F R, approaching ${vrp.toLowerCase()}, ${spokenAltitude(alt)}, information ${spellChars(this.w.atis)}, ${request.toLowerCase()}`,
       );
       this.w.queuePilot(ac, join([phrase(unit.callsign), callsignPhrase(ac), call]), 0, () => {
         ac.onFrequency = true;
@@ -564,9 +597,14 @@ export class Aerodrome {
       .replace(ac.dest, spellChars(ac.dest))
       .replace(/(stand|via|at|entry) ([A-Z0-9]+)/g, (_, word, code) => word + ' ' + spellChars(code));
     const intent = ac.vfr && ac.kind === 'dep' ? (ac.vfr.vrp ? ', VFR, request to leave control zone via ' + ac.vfr.vrp : ', request traffic circuits, touch and go') : '';
+    const immediate = ac.crew && !ac.vfr && ac.kind === 'dep' && f.owner === 'TWR' &&
+      (f.phase === 'SHORT' || f.phase === 'TAXI') && this.w.staffed(ac) && this.w.ops &&
+      this.w.ops.realism !== 'beginner' && this.w.ops.crews.next() < 0.22;
+    if (immediate) ac.crew!.request = 'IMMEDIATE';
+    const extra = immediate ? ', able immediate departure' : '';
     const call = phrase(
-      (intent ? ac.type.icao + ', ' : '') + msg + intent,
-      (intent ? vfrType(ac) + ', ' : '') + spoken + intent.replace('VFR', 'V F R').toLowerCase(),
+      (intent ? ac.type.icao + ', ' : '') + msg + intent + extra,
+      (intent ? vfrType(ac) + ', ' : '') + spoken + intent.replace('VFR', 'V F R').toLowerCase() + extra,
     );
     this.w.queuePilot(ac, join([phrase(unit.callsign), callsignPhrase(ac), call]), 0, () => {
       ac.onFrequency = true;
@@ -635,6 +673,13 @@ export class Aerodrome {
     const f = ac.local;
     if (tokens.length) {
       let cmd = tokens[0];
+      const conditional = tokens.join(' ');
+      const leader = cmd === 'BEHIND' || cmd === 'FOLLOW' ? landingTraffic(this.w, ac) : undefined;
+      if (cmd === 'BEHIND' || cmd === 'FOLLOW') {
+        if (!leader || !localActions(ac, this.w).some(([key]) => key === conditional))
+          return fail('Specify the nearest cleared full-stop arrival on this runway');
+        tokens = [cmd];
+      }
       if (cmd === 'APRON') cmd = 'APR';
       if (cmd === 'IMMEDIATE') cmd = 'ITO';
       if (f.readyAt !== undefined) return fail('Wait for pilot to report ready');
@@ -653,14 +698,18 @@ export class Aerodrome {
       const follow = tokens.length > 1 ? nextContact(ac, cmd) : undefined;
       if (tokens.length > 1 && (tokens.length !== 2 || !follow || follow.to !== tokens[1]))
         return fail('Invalid clearance and transfer combination');
-      if (!localActions(ac).some(([key]) => key === cmd)) {
+      if (!leader && !localActions(ac).some(([key]) => key === cmd)) {
         const next = localActions(ac)
           .map(([key]) => key)
           .join(' or ');
         return fail(`${f.phase} · ${next || 'wait for pilot'}`);
       }
+      if (cmd === 'SHORTAPP' && runwayFrame(this.runway(ac), ac.pos).along >= 1.35 - turnLead(ac))
+        return fail('Too late for short approach');
       if (cmd === 'BASE' && runwayFrame(this.runway(ac), ac.pos).along < BASE_NM - turnLead(ac))
         return fail('Too early to turn base · continue downwind to the normal base turn');
+      if (this.w.ops?.inspections.has(ac.expectedRunway) && ['TO','ITO','LUAW','BEHIND','LAND','TGO'].includes(cmd))
+        return fail('Runway closed for inspection');
       if (controller) {
         const clash = this.clash(ac, cmd);
         if (clash) return fail(clash);
@@ -668,7 +717,7 @@ export class Aerodrome {
       // The player's clearances are not checked against traffic: that is the controller's job. A pilot will not, however,
       // line up on top of another aircraft or take off through one, and says so.
       const unable = (cmd === 'LUAW' || isTakeoff(cmd)) && this.obstruction(ac, cmd) ? phrase('unable, runway occupied') : undefined;
-      let instruction = plan ? taxiClearance(plan) : this.instruction(ac, cmd);
+      let instruction = plan ? taxiClearance(plan) : this.instruction(ac, leader ? conditional : cmd);
       if (follow) {
         const contact = this.instruction(ac, follow.to);
         instruction = join([
@@ -677,6 +726,11 @@ export class Aerodrome {
           contact,
         ]);
       }
+      const ops = this.w.ops;
+      const mistake = !controller && !unable && !follow && ops && ops.realism !== 'beginner' && ac.crew && !ac.crew.mistaken &&
+        (cmd === 'LUAW' || cmd === 'JOIN') && ops.crews.next() < (ops.realism === 'expert' ? 0.14 : 0.05);
+      if (mistake) ac.crew!.mistaken = true;
+      const wrong = this.runway(ac).opposite;
       f.pending = cmd;
       const phase = f.phase;
       const readback = cmd === 'EXTEND' ? phrase('extending downwind')
@@ -691,7 +745,16 @@ export class Aerodrome {
             (f.phase === 'ENTRY' || (f.phase === 'HOLDING' && cmd === 'TWR') || (f.phase === 'SHORT' && (isTakeoff(cmd) || cmd === 'LUAW'))) &&
             cmd !== 'HOLD';
           const turnedFinal = phase === 'DOWNWIND' && f.phase === 'FINAL' && (cmd === 'LAND' || cmd === 'TGO');
-          if (!unable && (phase === f.phase || arrived || turnedFinal)) {
+          if (mistake && phase === f.phase) {
+            ac.crew!.request = 'CHECK RWY';
+          } else if (leader && phase === f.phase) {
+            f.behind = { id: leader.id, callsign: leader.callsign };
+            if (ac.crew) ac.crew.request = undefined;
+            if (cmd === 'FOLLOW') this.apply(ac, 'EXTEND');
+          } else if (!unable && (phase === f.phase || arrived || turnedFinal)) {
+            if (ac.crew && (ac.crew.request === 'CHECK RWY' ||
+                (ac.crew.request === 'SHORT APP' && ['EXTEND','SHORTAPP','LAND','TGO'].includes(cmd)) ||
+                (ac.crew.request === 'IMMEDIATE' && ['LUAW','TO','ITO','HOLD'].includes(cmd)))) ac.crew.request = undefined;
             this.apply(ac, cmd, plan);
             // At EDDN Ground also issues IFR clearances. Keep the pilot on that frequency.
             if (cmd === 'CLR' && f.linked && !hasApron && !follow && !this.w.controllers) {
@@ -707,7 +770,7 @@ export class Aerodrome {
           }
           f.pending = undefined;
         },
-        unable ?? readback,
+        mistake ? phrase('confirm runway ' + wrong + '?', 'confirm runway ' + spokenRunway(wrong) + '?') : unable ?? readback,
       );
     }
     this.w.assume(ac.id);
@@ -756,6 +819,15 @@ export class Aerodrome {
   instruction(ac: Aircraft, cmd: string) {
     const r = this.runway(ac);
     const f = ac.local!;
+    if (cmd.startsWith('BEHIND ') || cmd.startsWith('FOLLOW ')) {
+      const leader = this.w.resolveCallsign(cmd.split(' ')[1]).ac!;
+      const traffic = callsignPhrase(leader);
+      if (cmd.startsWith('FOLLOW ')) return phrase('number two, follow ' + traffic.text, 'number two, follow ' + traffic.spoken);
+      return phrase(
+        `behind landing ${traffic.text}, line up runway ${r.id} and wait behind`,
+        `behind landing ${traffic.spoken}, line up runway ${spokenRunway(r.id)} and wait behind`,
+      );
+    }
     switch (cmd) {
       case 'CLR': {
         const sid = sidLabel(ac.sid!);
@@ -780,6 +852,20 @@ export class Aerodrome {
       }
       case 'HOLD':
         return phrase('hold position');
+      case 'CANCEL': return phrase(f.phase === 'SHORT' ? 'cancel line up clearance, hold position' : 'cancel sequence, extend downwind');
+      case 'CONTINUE': return phrase('continue approach');
+      case 'REPORT': return phrase('report final');
+      case 'SHORTAPP': return phrase('make short approach');
+      case 'ORBITL': return phrase('orbit left');
+      case 'ORBITR': return phrase('orbit right');
+      case 'RESUME': return phrase('resume downwind');
+      case 'CROSS': {
+        const { vrp, exit } = ac.vfr!;
+        return phrase(
+          `cross control zone via ${vrp} to ${exit}, maintain ${ac.alt} feet, QNH ${this.w.qnh}, report ${exit}`,
+          `cross control zone via ${vrp.toLowerCase()} to ${exit!.toLowerCase()}, maintain ${spokenAltitude(ac.alt)}, Q N H ${spellChars(String(this.w.qnh))}, report ${exit!.toLowerCase()}`,
+        );
+      }
       case 'EXTEND':
         return phrase('extend downwind');
       case 'BASE':
@@ -890,10 +976,41 @@ export class Aerodrome {
           f.takeoff = isTakeoff(cmd) ? cmd : undefined;
         }
         break;
-      case 'EXTEND':
-        f.extended = true;
+      case 'CANCEL':
+        f.behind = undefined;
         break;
+      case 'CONTINUE': f.continued = true; break;
+      case 'REPORT': f.reportFinal = true; break;
+      case 'SHORTAPP': f.shortApproach = true; break;
+      case 'ORBITL': case 'ORBITR':
+        f.manualOrbit = cmd === 'ORBITL' ? -1 : 1;
+        break;
+      case 'RESUME': f.manualOrbit = undefined; break;
+      case 'CROSS': {
+        const v = ac.vfr!;
+        const points = this.w.airspace.vfr!.routes;
+        const exit = points.get(v.exit!)![0];
+        const from = points.get(v.vrp)![0];
+        const out = dirVec(bearing(from, exit));
+        f.phase = 'VFROUT';
+        f.air = [from, exit, { x: exit.x + out.x * 5, y: exit.y + out.y * 5 }];
+        break;
+      }
+      case 'EXTEND': {
+        f.autoOrbit = false;
+        f.extended = true;
+        // AI keeps a compact pattern. Stagger waiting aircraft on each side so
+        // a second pilot cannot be directed into an occupied orbit.
+        const side = circuitSide(this.w.airspace, r, ac.vfr!.vrp);
+        const limits = this.others(ac).filter(b => b.vfr && b.local!.extended &&
+          circuitSide(this.w.airspace, r, b.vfr.vrp) === side).map(b => b.local!.orbitLimit ?? EXTEND_NM);
+        let limit = this.w.staffed(ac) ? EXTEND_NM : 2.3;
+        while (limits.some(p => Math.abs(limit - p) < 1.3)) limit += 1.5;
+        f.orbitLimit = limit;
+        break;
+      }
       case 'BASE':
+        f.reportFinal = true;
         f.extended = false;
         break;
       case 'LAND':
@@ -919,7 +1036,7 @@ export class Aerodrome {
         ac.clearedAlt = this.w.airspace.vfr!.patternAlt;
         break;
       case 'FCA':
-        this.finish(ac, 'left the control zone via ' + ac.vfr!.vrp);
+        this.finish(ac, 'left the control zone via ' + (ac.vfr!.exit ?? ac.vfr!.vrp));
         break;
       case 'GA':
         this.missed(ac, true);
@@ -991,7 +1108,7 @@ export class Aerodrome {
     ac.onFrequency = false;
     if (destination !== 'APP') {
       if (ac.kind === 'dep') w.score.departed++;
-      else if (!this.linked) w.score.landed++;
+      else if (!this.linked && !ac.vfr?.exit) w.score.landed++;
       w.score.points += 80;
       const parked = ac.kind === 'arr' && destination.startsWith('parked');
       w.emitEvent(parked ? 'parked' : 'handoff', ac, `${ac.callsign} · ${destination}`);
@@ -1022,7 +1139,7 @@ export class Aerodrome {
     const r = this.runway(ac);
     f.phase = 'CIRCUIT';
     f.air = circuit(as, r, circuitSide(as, r, ac.vfr!.vrp));
-    f.base = f.extended = false;
+    f.autoOrbit = f.reportFinal = f.shortApproach = f.base = f.extended = false;
     f.landing = undefined;
     f.touchAndGo = false;
     ac.approach = null;
@@ -1048,19 +1165,22 @@ export class Aerodrome {
       report(`orbiting outside ${v.vrp}`, `orbiting outside ${v.vrp.toLowerCase()}`);
     }
     const extending = f.phase === 'DOWNWIND' && f.extended && !f.landing;
-    const hold = waiting || (extending && along >= EXTEND_NM);
-    if (hold && extending && !f.orbit) report('orbiting on extended downwind');
-    if ((hold || f.orbit) && orbit(ac, w.wind, -side, !hold && !extending)) {
+    const limit = f.orbitLimit ?? EXTEND_NM;
+    if (extending && along >= limit && !f.manualOrbit) f.autoOrbit = true;
+    const hold = !!f.manualOrbit || waiting || !!(extending && f.autoOrbit);
+    if (hold && extending && !f.orbit && !f.manualOrbit) report('orbiting on extended downwind');
+    if ((hold || f.orbit) && orbit(ac, w.wind, f.manualOrbit ?? f.orbit?.side ?? -side, !hold)) {
       updateAircraft(ac, dt, w);
       return;
     }
     if (f.phase === 'DOWNWIND') {
       // The base turn and permission to touch down are independent.
-      if (!extending && f.pending !== 'EXTEND' && along >= BASE_NM - turnLead(ac)) f.base = true;
+      const base = f.shortApproach ? 1.35 : BASE_NM;
+      if (!extending && !['EXTEND', 'ORBITL', 'ORBITR'].includes(f.pending ?? '') && along >= base - turnLead(ac)) f.base = true;
       if (!f.base) {
         flyTrack(ac, bearing(ac.pos, downwind(r, side, along)), w.wind);
       } else {
-        ac.clearedAlt = Math.min(as.vfr!.patternAlt, gsAltitude(r, Math.max(along, BASE_NM)));
+        ac.clearedAlt = Math.min(as.vfr!.patternAlt, gsAltitude(r, Math.max(along, base)));
         flyTrack(ac, r.course - side * 90, w.wind);
         if (side * xte <= turnLead(ac)) {
           ac.approach = { runway: r.id, locCaptured: true, locEstablished: false, gsCaptured: true };
@@ -1070,7 +1190,8 @@ export class Aerodrome {
           f.touchAndGo = f.landing === 'TGO';
           f.landing = undefined;
           f.base = false;
-          if (f.phase === 'FINAL') report(`final runway ${r.id}`, `final runway ${spokenRunway(r.id)}`);
+          if (ac.crew?.request === 'SHORT APP') ac.crew.request = undefined;
+          if (f.phase === 'FINAL' || f.reportFinal) report(`final runway ${r.id}`, `final runway ${spokenRunway(r.id)}`);
         }
       }
     } else if (ac.alt <= r.elevation + 400 && f.phase !== 'VFRIN') {
@@ -1091,7 +1212,10 @@ export class Aerodrome {
         f.downwindAt = w.time;
         ac.speedLimit = CIRCUIT_KT;
         const leg = side > 0 ? 'right downwind' : 'downwind';
-        const request = v.circuits ? 'request touch and go' : 'request full stop landing';
+        const short = ac.crew && w.staffed(ac) && w.ops && w.ops.realism !== 'beginner' &&
+          w.ops.crews.next() < (w.ops.realism === 'expert' ? 0.4 : 0.2);
+        if (short) ac.crew!.request = 'SHORT APP';
+        const request = (short ? 'request short approach, ' : '') + (v.circuits ? 'request touch and go' : 'request full stop landing');
         report(`${leg} runway ${r.id}, ${request}`, `${leg} runway ${spokenRunway(r.id)}, ${request}`);
         break;
       }
@@ -1099,7 +1223,8 @@ export class Aerodrome {
         // Past the reporting point: only the leg out of the control zone is left.
         if (path.length > 1) break;
         f.phase = 'LEAVING';
-        report(`${v.vrp}, leaving control zone`, `${v.vrp.toLowerCase()}, leaving control zone`);
+        const exit = v.exit ?? v.vrp;
+        report(`${exit}, leaving control zone`, `${exit.toLowerCase()}, leaving control zone`);
         break;
     }
     if (dist(ac.pos, r.thr) > 12) {
@@ -1167,6 +1292,24 @@ export class Aerodrome {
     const w = this.w;
     const f = ac.local!;
     const r = this.runway(ac);
+    if (f.behind && !f.pending) {
+      const leader = w.get(f.behind.id);
+      const phase = leader?.local?.phase;
+      const vacated = phase && ['VACATED', 'INBOUND', 'TAXI', 'ENTRY', 'DONE'].includes(phase);
+      const cancelled = !leader || leader.expectedRunway !== r.id || (!vacated && phase !== 'ROLLOUT' && phase !== 'LANDING');
+      if (cancelled || vacated) {
+        const conflict = w.ops?.inspections.has(r.id) || this.others(ac).some(b =>
+          ['ENTERING','LINED','ROLL','ROLLOUT'].includes(b.local!.phase) ||
+          ['LUAW','TO','ITO'].includes(b.local!.pending ?? '') ||
+          (['FINAL','LANDING'].includes(b.local!.phase) && runwayFrame(r, b.pos).along < 3));
+        f.behind = undefined;
+        if (cancelled || conflict) {
+          const text = f.phase === 'SHORT' ? 'holding position' : 'continuing downwind';
+          w.queuePilot(ac, join([callsignPhrase(ac), phrase('condition cancelled, ' + text)]));
+        } else if (f.phase === 'SHORT') this.apply(ac, 'LUAW');
+        else f.extended = false;
+      }
+    }
     if (f.phase === 'INBOUND' && !f.stand && ac.onFrequency && this.linked && Math.floor(w.time) % 10 === 0) {
       this.allocateArrival(ac);
       if (f.stand) this.checkIn(ac);
@@ -1187,7 +1330,7 @@ export class Aerodrome {
       // A landing clearance transmitted before the cutoff can still be awaiting readback.
       if (!ac.approach?.gsCaptured && along < 4) return this.missed(ac);
       // The pilot looks at the runway before touchdown, whatever the clearance says.
-      if (along > 0 && along < DECISION_RANGE && this.runwayBlocked(ac)) return this.missed(ac, false, 'runway occupied');
+      if (along > 0 && along < DECISION_RANGE && (w.ops?.inspections.has(r.id) || this.runwayBlocked(ac))) return this.missed(ac, false, 'runway occupied');
       if (f.phase === 'FINAL' && (along <= 0 || (along < 1 && f.pending !== 'LAND' && f.pending !== 'TGO'))) this.missed(ac);
       else if (along <= 0 && f.touchAndGo) {
         ac.alt = r.elevation;
@@ -1202,6 +1345,7 @@ export class Aerodrome {
         ac.approach = null;
         ac.vs = 0;
         ac.alerts = { los: false, stca: false, wake: false, msaw: false };
+        w.ops?.landed(w, ac);
         w.score.landed++;
         w.emitEvent('landed', ac, `${ac.callsign} landed runway ${r.id}`);
       }

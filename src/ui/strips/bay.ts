@@ -92,7 +92,7 @@ export class StripBay {
       const section: Section = ac.control === 'incoming' ? 'pending' : ac.control === 'assumed' ? 'controlled' : 'transferred';
       if (section === 'controlled' && !this.order.includes(ac.id)) this.order.push(ac.id);
       if (section !== 'controlled') this.order = this.order.filter((id) => id !== ac.id);
-      const alert = ac.alerts.los || ac.alerts.stca || ac.alerts.wake ? 'alert' : ac.alerts.msaw ? 'warn' : '';
+      const alert = ac.emergency || ac.alerts.los || ac.alerts.stca || ac.alerts.wake ? 'alert' : ac.alerts.msaw ? 'warn' : '';
       this.strips.set(ac.id, { id: ac.id, kind: ac.kind, section, outcome: '', finishedAt: null, alert, html: this.stripHtml(ac) });
     }
     for (const s of this.strips.values()) {
@@ -157,6 +157,9 @@ export class StripBay {
     const owner = this.world.local?.linked
       ? `<div class="s-unit">${unit}${!ac.onFrequency && ac.control === 'incoming' ? ' …' : ''}</div>`
       : '';
+    const note = ac.emergency ? ac.emergency.severity + ' · ' + ac.emergency.reason :
+      ac.local?.behind ? 'WAIT FOR ' + ac.local.behind.callsign :
+      ac.crew?.request ? 'REQ ' + ac.crew.request : ac.local?.continued && ac.local.phase === 'FINAL' ? 'NO LANDING CLEARANCE' : '';
     return `${owner}
       <div class="s-cs">${ac.callsign}</div>
       <div class="s-place">${place}</div>
@@ -165,7 +168,8 @@ export class StripBay {
       <div class="s-type">${ac.type.icao}/${ac.type.wtc} <span class="recat">${ac.type.recat}</span></div>
       <div class="s-proc">${proc}</div>
       <div class="s-clr">${clr.join(' ')}</div>
-      <div class="s-sq">${ac.squawk}</div>${this.nextNote(ac)}`;
+      <div class="s-sq">${ac.squawk}</div>${this.nextNote(ac)}
+      ${note ? `<div class="s-request">${note}</div>` : ''}`;
   }
 
   private nextNote(ac: Aircraft) {

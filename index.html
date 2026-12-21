@@ -66,6 +66,22 @@
           </select>
         </label>
         <p class="fine" id="living-note">Living Airport adds traffic peaks, pilot requests, readback mistakes and departure delays.</p>
+        <label id="realism-row">Realism
+          <select id="opt-realism">
+            <option value="beginner">Beginner · guided</option>
+            <option value="standard" selected>Standard</option>
+            <option value="expert">Expert · strict Tower</option>
+          </select>
+        </label>
+        <label id="events-row">Emergencies
+          <select id="opt-events">
+            <option value="auto">Preset default</option>
+            <option value="off">Off</option>
+            <option value="rare">Rare · ~90 min</option>
+            <option value="regular">Occasional · ~30 min</option>
+            <option value="training">Training · ~5 min</option>
+          </select>
+        </label>
         <label>Arrivals <select id="opt-arr"></select></label>
         <label>Departures <select id="opt-dep"></select></label>
         <label id="vfr-rate" hidden title="VFR flights work with Tower: Continuous, or With AI and Practice at Tower">VFR traffic <select id="opt-vfr"></select></label>

@@ -30,6 +30,9 @@ interface Plot {
   control: ControlState;
   onFrequency: boolean;
   alerts: Alerts;
+  emergency?: string;
+  traffic?: string;
+  mission?: string;
   radarLabel?: string[];
 }
 
@@ -252,6 +255,11 @@ export class RadarScope {
     this.runways = this.view === 'radar' ? [] : w.arrivalRunways.map(id => {
       const runway = w.airspace.runways.get(id)!;
       const status = runwayStatus(runway, w.airspace.runways.get(runway.opposite)!, w.aircraft);
+      const until = w.ops?.inspections.get(id);
+      if (until && status.state !== 'INCURSION' && status.state !== 'CONFLICT') {
+        status.state = 'CLOSED';
+        status.inspection = Math.ceil(until - w.time);
+      }
       if (status.state === 'INCURSION' || status.state === 'CONFLICT') {
         for (const ac of status.traffic) this.runwayWarnings.add(ac.id);
       }
@@ -304,6 +312,9 @@ export class RadarScope {
     return {
       id: ac.id,
       callsign: ac.callsign,
+      emergency: ac.emergency?.severity,
+      traffic: this.view === 'tower' ? w.ops?.traffic.get(ac.id) : undefined,
+      mission: ac.vfr?.mission,
       pos: { ...ac.pos },
       heading: ac.hdg,
       flying: airborne(ac),
@@ -707,6 +718,10 @@ export class RadarScope {
       if (p.alerts.msaw) col = C.msaw;
       if (p.alerts.stca || p.alerts.los || p.alerts.wake || this.runwayWarnings.has(p.id)) col = C.stca;
 
+      if (p.emergency) col = '#ff775d';
+      else if (p.traffic) col = '#ffbd54';
+      else if (p.mission === 'RESCUE') col = '#ffb482';
+
       // History dots
       const hist = this.history.get(p.id) ?? [];
       hist.forEach((h, i) => {
@@ -718,6 +733,17 @@ export class RadarScope {
       ctx.globalAlpha = 1;
 
       // Speed vector
+      if (this.view === 'tower' && p.flying && (p.id === this.selectedId || p.emergency)) {
+        const end = this.toScreen({ x: p.pos.x + p.vel.x / 2, y: p.pos.y + p.vel.y / 2 });
+        ctx.save();
+        ctx.strokeStyle = col;
+        ctx.setLineDash([3, 4]);
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
+        ctx.restore();
+      }
       if (this.view==='radar' && this.opts.vectorMinutes > 0 && p.control !== 'transferred') {
         const e = this.toScreen({ x: p.pos.x + p.vel.x * this.opts.vectorMinutes, y: p.pos.y + p.vel.y * this.opts.vectorMinutes });
         ctx.strokeStyle = col;
@@ -746,7 +772,8 @@ export class RadarScope {
       }
 
       // Label
-      const lines = p.radarLabel ?? this.labelLines(p);
+      const label = p.radarLabel ?? this.labelLines(p);
+      const lines = p.emergency ? [p.emergency, ...label] : p.traffic ? [...label, 'TRAFFIC ' + p.traffic] : label;
       const lw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 6;
       const lh = lines.length * 14 + 4;
       const off = this.labelOffsets.get(p.id) ?? (local
@@ -847,7 +874,7 @@ export class RadarScope {
       const f = ac.local;
       const unit = f.linked ? displayUnit(ac) + ' ' : '';
       if (this.view === 'tower' && airborne(ac)) {
-        const leg = ac.vfr ? vfrLeg(ac) : f.phase;
+        const leg = f.behind ? 'FOLLOW ' + f.behind.callsign : ac.vfr ? vfrLeg(ac) : f.phase;
         const intent = ac.vfr ? ' ' + intention(ac) : '';
         return [
           p.callsign + ' ' + unit + ac.expectedRunway,
@@ -855,6 +882,7 @@ export class RadarScope {
           p.type + ' ' + (f.pending ? f.pending + '…' : leg) + intent,
         ];
       }
+      if (f.behind) return [p.callsign + ' ' + ac.expectedRunway, 'BEHIND ' + f.behind.callsign];
       const status = [f.stand, f.phase === 'ENTRY' ? f.entry : f.intersection, f.pending ? f.pending + '…' : f.phase].filter(Boolean).join(' ');
       const lines = [p.callsign + ' ' + unit + ac.expectedRunway,
         f.phase === 'MISSED' ? p.altitudeFt + 'FT' + p.trend + ' MISSED' : status];
