@@ -1,6 +1,7 @@
 import { RadarForecast, type Projection } from './radar-tools';
 import type { Vec } from '../sim/geo';
 import type { Command } from '../sim/commands';
+import { pastEntry } from '../sim/aerodrome';
 import { RELEASE_CUTOFF_NM, runwayStatus } from '../sim/runway-status';
 import { STCA_LOOKAHEAD_S } from '../sim/separation';
 import type { Aircraft } from '../sim/types';
@@ -63,7 +64,10 @@ export function guidance(w: World, ac: Aircraft, key: string, result: Review, en
   if (departure && f.phase !== 'LINED') view.hold = w.local.holdingPoint(ac);
   if (advice && runwayUse) {
     const status = runwayStatus(r, opposite, w.aircraft.filter(b => b !== ac));
-    const occupant = status.traffic[0];
+    const occupant = status.traffic.find(b => {
+      if (key === 'BEHIND ' + b.callsign + ' LUAW') return false;
+      return key !== 'LUAW' || !pastEntry(r, ac, b);
+    });
     const pending = w.aircraft.find(b => b !== ac && !b.done && b.local &&
       [r.id, opposite.id].includes(b.expectedRunway) && ['TO','ITO','LUAW','LAND','TGO'].includes(b.local.pending ?? ''));
     const next = status.nextArrival;

@@ -1,4 +1,4 @@
-import { airborne } from './aerodrome';
+import { airborne, pastEntry } from './aerodrome';
 import { runwayFrame, type RunwayEnd } from './airspace';
 import { DEG } from './geo';
 import { surface } from './surface';
@@ -88,7 +88,11 @@ export function runwayStatus(runway: RunwayEnd, opposite: RunwayEnd, aircraft: A
     }
   }
 
-  const conflict = occupants.length > 1 || (occupants.length > 0 && arrivals.length > 0);
+  // Two authorized occupants are expected during line-up behind a landing aircraft.
+  const behind = occupants.length === 2 && occupants.some((dep, i) =>
+    dep.kind === 'dep' && !dep.local!.takeoff && ['ENTERING', 'LINED'].includes(dep.local!.phase) &&
+    pastEntry(dep.expectedRunway === runway.id ? runway : opposite, dep, occupants[1 - i]));
+  const conflict = (occupants.length > 1 && !behind) || (occupants.length > 0 && arrivals.length > 0);
   return {
     runway,
     opposite,

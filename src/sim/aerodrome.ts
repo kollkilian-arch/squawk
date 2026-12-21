@@ -224,9 +224,13 @@ export function taxiVia(ac: Aircraft, r: RunwayEnd, cmd: string) {
   return cmd === 'ENTRY' ? names.slice(0, Math.max(0, boundary)) : f.phase === 'ENTRY' || f.remaining ? names.slice(boundary + 1) : names;
 }
 
-/** Only the nearest cleared full-stop arrival can be used as the condition. */
+/** A stopped departure can also identify the aircraft already rolling past its entry. */
 export function landingTraffic(w: World, ac: Aircraft) {
   const r = w.airspace.runways.get(ac.expectedRunway)!;
+  if (ac.local?.phase === 'SHORT') {
+    const rolling = w.aircraft.find(b => !b.done && b.kind === 'arr' && b.expectedRunway === r.id && b.local?.phase === 'ROLLOUT');
+    if (rolling) return rolling;
+  }
   const distance = (a: Aircraft) => runwayFrame(r, a.pos).along;
   const first = w.aircraft.filter(b => b !== ac && !b.done && b.expectedRunway === r.id &&
     (b.local?.phase === 'FINAL' || b.local?.phase === 'LANDING') && distance(b) > 0 && distance(b) <= 5)
@@ -372,6 +376,15 @@ function standFor(ac: Aircraft, r: RunwayEnd) {
 function accessOf(r: RunwayEnd, ac: Aircraft) {
   const map = layout(r, ac.type);
   return (ac.kind === 'dep' ? runwayAccess(r, ac.local!.intersection) : undefined) ?? { hold: map.hold, lineup: map.lineup };
+}
+
+// Along decreases in the landing direction. Protect the whole entry, including angled connectors.
+export function pastEntry(r: RunwayEnd, dep: Aircraft, arrival: Aircraft) {
+  if (dep.expectedRunway !== r.id || arrival.expectedRunway !== r.id ||
+      arrival.kind !== 'arr' || arrival.local?.phase !== 'ROLLOUT') return false;
+  const { hold, lineup } = accessOf(r, dep);
+  const ahead = runwayFrame(r, arrival.pos).along + FOLLOW_STOP;
+  return [hold, ...lineup].every(p => runwayFrame(r, p).along > ahead);
 }
 
 /** Remaining movement, including the planned path before a clearance is given. */
@@ -707,7 +720,8 @@ export class Aerodrome {
     return this.others(ac).some((b) => {
       const phase = b.local!.phase;
       if (phase === 'ENTERING' || phase === 'LINED') return true;
-      return (phase === 'ROLL' && (b.local!.rejected || b.expectedRunway !== ac.expectedRunway)) || (isTakeoff(cmd) && phase === 'ROLLOUT');
+      if (phase === 'ROLLOUT') return isTakeoff(cmd) || !pastEntry(this.runway(ac), ac, b);
+      return phase === 'ROLL' && (b.local!.rejected || b.expectedRunway !== ac.expectedRunway);
     });
   }
 
@@ -1393,11 +1407,12 @@ export class Aerodrome {
       const phase = leader?.local?.phase;
       const vacated = phase && ['VACATED', 'INBOUND', 'TAXI', 'ENTRY', 'DONE'].includes(phase);
       const cancelled = !leader || leader.expectedRunway !== r.id || (!vacated && phase !== 'ROLLOUT' && phase !== 'LANDING');
-      if (cancelled || vacated) {
-        const conflict = w.tower.closed(r.id) || this.others(ac).some(b =>
+      const passed = f.phase === 'SHORT' && leader && pastEntry(r, ac, leader);
+      if (cancelled || vacated || passed) {
+        const conflict = w.tower.closed(r.id) || this.others(ac).some(b => b !== leader && (
           ['ENTERING','LINED','ROLL','ROLLOUT'].includes(b.local!.phase) ||
           ['LUAW','TO','ITO'].includes(b.local!.pending ?? '') ||
-          (['FINAL','LANDING'].includes(b.local!.phase) && runwayFrame(r, b.pos).along < 3));
+          (['FINAL','LANDING'].includes(b.local!.phase) && runwayFrame(r, b.pos).along < 3)));
         f.behind = undefined;
         if (cancelled || conflict) {
           const text = f.phase === 'SHORT' ? 'holding position' : 'continuing downwind';

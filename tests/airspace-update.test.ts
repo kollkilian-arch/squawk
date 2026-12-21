@@ -4,6 +4,8 @@ const { review } = await import('../src/game/clearance');
 const { World } = await import('../src/sim/world');
 const { localActions } = await import('../src/sim/aerodrome');
 const { readSettings, settingsQuery } = await import('../src/game/settings');
+const { runwayAccess } = await import('../src/sim/surface');
+const { runwayStatus } = await import('../src/sim/runway-status');
 const { runwayFrame } = await import('../src/sim/airspace');
 const { spokenCommand } = await import('../src/ui/comms/speech');
 const tower = (options = {}) => new World({
@@ -44,9 +46,56 @@ describe('Tower sequencing', () => {
     if (outcome === 'cancel') expect(w.issue('CANCEL', dep.id).ok).toBe(true);
     run(w, () => !dep.local?.behind);
     if (outcome === 'land') {
-      expect(arr.local?.phase).toBe('VACATED');
+      expect(arr.local?.phase).toBe('ROLLOUT');
+      expect(dep.local?.phase).toBe('ENTERING');
       run(w, () => dep.local?.phase === 'LINED');
     } else expect(dep.local?.phase).toBe('SHORT');
+  });
+
+  it.each(['10', '28'])('accepts a conditional line-up during rollout on %s and holds takeoff', config => {
+    const w = tower({ config, realism: 'beginner' });
+    const { arr, dep } = pair(w);
+    const r = w.airspace.runways.get(config)!;
+    expect(w.issue('LAND', arr.id).ok).toBe(true);
+    run(w, () => arr.local?.phase === 'ROLLOUT');
+    const key = 'BEHIND ' + arr.callsign + ' LUAW';
+    const draft = review(w, dep, { action: key });
+    if ('error' in draft) throw Error(draft.error);
+    expect(w.issue(draft.text, null).ok).toBe(true);
+    run(w, () => dep.local?.phase === 'LINED');
+    expect(arr.local?.phase).toBe('ROLLOUT');
+    const status = runwayStatus(r, w.airspace.runways.get(r.opposite)!, w.aircraft);
+    expect(status.state).toBe('OCCUPIED');
+    expect(status.traffic).toHaveLength(2);
+    const radio: string[] = [];
+    w.onTransmission(t => radio.push(t.text));
+    expect(w.issue('TO', dep.id).ok).toBe(true);
+    run(w, () => !dep.local?.pending);
+    expect(radio.join(' ')).toContain('unable, runway occupied');
+    expect(dep.local?.phase).toBe('LINED');
+    run(w, () => arr.local?.phase === 'VACATED');
+    expect(w.issue('TO', dep.id).ok).toBe(true);
+    run(w, () => dep.local?.phase === 'ROLL');
+    expect(w.score.collisions).toBe(0);
+  });
+
+  it('waits for the landing aircraft to pass the assigned intersection', () => {
+    const w = tower({ realism: 'beginner' });
+    const { arr, dep } = pair(w);
+    const r = w.airspace.runways.get('28')!;
+    const entry = runwayAccess(r, 'B')!;
+    dep.local!.intersection = 'B';
+    dep.pos = entry.hold;
+    expect(w.issue('LAND', arr.id).ok).toBe(true);
+    const key = 'BEHIND ' + arr.callsign + ' LUAW';
+    run(w, () => localActions(dep, w).some(([k]) => k === key));
+    expect(w.issue(key, dep.id).ok).toBe(true);
+    run(w, () => arr.local?.phase === 'ROLLOUT');
+    expect(dep.local?.phase).toBe('SHORT');
+    expect(dep.local?.behind?.id).toBe(arr.id);
+    run(w, () => dep.local?.phase === 'ENTERING');
+    expect(arr.local?.phase).toBe('ROLLOUT');
+    expect(runwayFrame(r, arr.pos).along).toBeLessThan(runwayFrame(r, entry.lineup.at(-1)!).along);
   });
 
   it('sequences number two without granting a landing clearance', () => {
