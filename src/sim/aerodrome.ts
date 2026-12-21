@@ -1243,7 +1243,8 @@ export class Aerodrome {
       });
   }
 
-  private missed(ac: Aircraft, instructed = false, reason = '') {
+  /** `penalty` defaults to no reason given: the go-around is the controller's fault. */
+  private missed(ac: Aircraft, instructed = false, reason = '', penalty = !reason) {
     ac.local!.nextContact = undefined;
     if (ac.vfr) this.circuit(ac);
     else {
@@ -1252,7 +1253,7 @@ export class Aerodrome {
     }
     this.w.score.goArounds++;
     this.w.tower.reset(ac.expectedRunway, 'cancelled · go-around');
-    if (!instructed && ac.local!.pending !== 'GA' && !reason && !this.w.tower.closed(ac.expectedRunway)) this.w.score.points -= 150;
+    if (!instructed && ac.local!.pending !== 'GA' && penalty && !this.w.tower.closed(ac.expectedRunway)) this.w.score.points -= 150;
     this.w.emitEvent('goAround', ac, ac.callsign + ' going around' + (reason ? ' · ' + reason : ''));
     if (!instructed) this.w.queuePilot(ac, join([callsignPhrase(ac), phrase('going around' + (reason ? ', ' + reason : ''))]));
   }
@@ -1458,10 +1459,10 @@ export class Aerodrome {
       const along = runwayFrame(r, ac.pos).along;
       if (unstable(ac, r, along, w.ops?.realism)) return this.missed(ac, false, 'unstable approach');
       // A landing clearance transmitted before the cutoff can still be awaiting readback.
-      if (!ac.approach?.gsCaptured && along < 4) return this.missed(ac);
+      if (!ac.approach?.gsCaptured && along < 4) return this.missed(ac, false, 'not established on the glidepath', true);
       // The pilot looks at the runway before touchdown, whatever the clearance says.
       if (along < minimumsNm(r) && (w.tower.closed(r.id) || this.runwayBlocked(ac))) return this.missed(ac, false, 'runway occupied');
-      if (f.phase === 'FINAL' && (along <= 0 || (along < minimumsNm(r) && f.pending !== 'LAND' && f.pending !== 'TGO'))) this.missed(ac);
+      if (f.phase === 'FINAL' && (along <= 0 || (along < minimumsNm(r) && f.pending !== 'LAND' && f.pending !== 'TGO'))) this.missed(ac, false, 'no landing clearance', true);
       else if (along <= 0 && f.touchAndGo) {
         ac.alt = r.elevation;
         ac.vfr!.circuits = Math.max(0, ac.vfr!.circuits - 1);
