@@ -19,6 +19,11 @@ export function gsAltitude(rwy: RunwayEnd, along: number): number {
   return rwy.elevation + RDH_FT + along * FT_PER_NM * Math.tan(rwy.ils.gp * DEG);
 }
 
+/** Distance from the threshold of 200 ft AGL on the glidepath: the last point for a landing clearance or a go-around decision. */
+export function minimumsNm(rwy: RunwayEnd): number {
+  return (200 - RDH_FT) / (FT_PER_NM * Math.tan(rwy.ils.gp * DEG));
+}
+
 export function trueAirspeed(ias: number, alt: number): number {
   return ias * (1 + (Math.max(0, alt) / 1000) * 0.02);
 }

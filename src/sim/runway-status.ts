@@ -1,4 +1,4 @@
-import { airborne, pastEntry } from './aerodrome';
+import { airborne, clearOfRunway, pastEntry } from './aerodrome';
 import { runwayFrame, type RunwayEnd } from './airspace';
 import { DEG } from './geo';
 import { surface } from './surface';
@@ -78,7 +78,7 @@ export function runwayStatus(runway: RunwayEnd, opposite: RunwayEnd, aircraft: A
     const x = ac.pos.x - runway.thr.x, y = ac.pos.y - runway.thr.y;
     const along = x * dx + y * dy;
     const onPavement = along >= 0 && along <= dx * dx + dy * dy && Math.abs(x * dy - y * dx) <= HALF_WIDTH_NM * length;
-    const authorized = assigned && ['ENTERING', 'LINED', 'ROLL', 'ROLLOUT'].includes(phase);
+    const authorized = assigned && ['ENTERING', 'LINED', 'ROLL', 'ROLLOUT'].includes(phase) && !clearOfRunway(runway, ac);
     // ENTERING can start while still taxiing to the hold. Count the protected segment
     // only once the holding point has been passed. Rollout lasts until vacated.
     const beforeHold = phase === 'ENTERING' && route.some(p => stopBars.has(p));

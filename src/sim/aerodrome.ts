@@ -1,6 +1,6 @@
 import { runwayFrame, sidLabel, type RunwayEnd, type Station } from './airspace';
 import { simultaneousMissed } from './parallel';
-import { unstable, gsAltitude, updateAircraft } from './aircraft';
+import { unstable, gsAltitude, minimumsNm, updateAircraft } from './aircraft';
 import { CALLSIGN_RE } from './commands';
 import { bearing, dirVec, dist, type Vec } from './geo';
 import { callsignPhrase, goAroundCall, playerStation, spokenSid, startMissedApproach } from './pilot';
@@ -225,11 +225,19 @@ export function taxiVia(ac: Aircraft, r: RunwayEnd, cmd: string) {
   return cmd === 'ENTRY' ? names.slice(0, Math.max(0, boundary)) : f.phase === 'ENTRY' || f.remaining ? names.slice(boundary + 1) : names;
 }
 
+/** Runway-holding positions lie about 105 m from the centreline: an arrival whose tail is past them (120 m) no longer occupies the runway. */
+const CLEAR_OF_RUNWAY_NM = 120 / 1852;
+
+/** The arrival is still in its rollout phase (it has not reported vacated) but is already clear of the runway on its exit. */
+export function clearOfRunway(r: RunwayEnd, b: Aircraft) {
+  return b.local?.phase === 'ROLLOUT' && Math.abs(runwayFrame(r, b.pos).xte) > CLEAR_OF_RUNWAY_NM;
+}
+
 /** A stopped departure can also identify the aircraft already rolling past its entry. */
 export function landingTraffic(w: World, ac: Aircraft) {
   const r = w.airspace.runways.get(ac.expectedRunway)!;
   if (ac.local?.phase === 'SHORT') {
-    const rolling = w.aircraft.find(b => !b.done && b.kind === 'arr' && b.expectedRunway === r.id && b.local?.phase === 'ROLLOUT');
+    const rolling = w.aircraft.find(b => !b.done && b.kind === 'arr' && b.expectedRunway === r.id && b.local?.phase === 'ROLLOUT' && !clearOfRunway(r, b));
     if (rolling) return rolling;
   }
   const distance = (a: Aircraft) => runwayFrame(r, a.pos).along;
@@ -311,7 +319,6 @@ const HANDOFF_RANGE = 0.4;
 /** Taxi distance to the holding point within which Tower can give line-up or takeoff clearance. */
 const CLEARANCE_RANGE = 0.25;
 /** A pilot goes around if the runway is still occupied this close to the threshold. */
-const DECISION_RANGE = 1;
 /** Two aircraft on the runway closer than this have collided. */
 const COLLISION_RANGE = 0.03;
 /** Spacing at which a taxiing aircraft stops behind the one ahead, and where it moves off again. */
@@ -697,9 +704,10 @@ export class Aerodrome {
     if (['TO', 'ITO', 'LUAW', 'LAND'].includes(cmd)) {
       const busy = this.others(ac).some(
         (b) =>
-          ['TO', 'ITO', 'LUAW', 'LAND'].includes(b.local!.pending ?? '') || ['ENTERING', 'LINED', 'ROLL', 'LANDING', 'ROLLOUT'].includes(b.local!.phase),
+          ['TO', 'ITO', 'LUAW', 'LAND'].includes(b.local!.pending ?? '') || ['ENTERING', 'LINED', 'ROLL', 'LANDING'].includes(b.local!.phase) ||
+          (b.local!.phase === 'ROLLOUT' && cmd !== 'LAND' && !clearOfRunway(this.runway(b), b)),
       );
-      return busy ? 'Runway occupied or reserved' : undefined;
+      return busy || (cmd === 'LAND' && this.runwayBlocked(ac)) ? 'Runway occupied or reserved' : undefined;
     }
     if (cmd !== 'TAXI' && cmd !== 'PUSH' && cmd !== 'ENTRY') return;
     const route = plan?.route ?? this.reservation(ac, cmd);
@@ -721,7 +729,7 @@ export class Aerodrome {
     return this.others(ac).some((b) => {
       const phase = b.local!.phase;
       if (phase === 'ENTERING' || phase === 'LINED') return true;
-      if (phase === 'ROLLOUT') return isTakeoff(cmd) || !pastEntry(this.runway(ac), ac, b);
+      if (phase === 'ROLLOUT') return !clearOfRunway(this.runway(b), b) && (isTakeoff(cmd) || !pastEntry(this.runway(ac), ac, b));
       return phase === 'ROLL' && (b.local!.rejected || b.expectedRunway !== ac.expectedRunway);
     });
   }
@@ -1353,18 +1361,20 @@ export class Aerodrome {
   }
 
   /** Is anything on the runway that an arriving pilot can see from short final? */
-  private runwayBlocked(ac: Aircraft) {
+  /** Reduced runway separation: a landing may follow an arrival that is 0.8 NM down the runway and exiting normally. */
+  runwayBlocked(ac: Aircraft) {
     const r = this.runway(ac);
     return this.others(ac).some((b) => {
       const phase = b.local!.phase;
       if (phase === 'ENTERING' || phase === 'LINED' || phase === 'ROLL') return true;
-      return phase === 'ROLLOUT' && (b.local!.blockedExit || b.local!.alternateExit || b.expectedRunway !== r.id || runwayFrame(r, b.pos).along > -0.8);
+      return phase === 'ROLLOUT' && !clearOfRunway(this.runway(b), b) && (b.local!.blockedExit || b.local!.alternateExit || b.expectedRunway !== r.id || runwayFrame(r, b.pos).along > -0.8);
     });
   }
 
   private onRunway(b: Aircraft) {
     const phase = b.local!.phase;
-    if (phase === 'ENTERING' || phase === 'LINED' || phase === 'ROLL' || phase === 'ROLLOUT') return true;
+    if (phase === 'ENTERING' || phase === 'LINED' || phase === 'ROLL') return true;
+    if (phase === 'ROLLOUT') return !clearOfRunway(this.runway(b), b);
     return (phase === 'FINAL' || phase === 'LANDING' || phase === 'AIRBORNE') && b.alt < this.runway(b).elevation + 60;
   }
 
@@ -1450,8 +1460,8 @@ export class Aerodrome {
       // A landing clearance transmitted before the cutoff can still be awaiting readback.
       if (!ac.approach?.gsCaptured && along < 4) return this.missed(ac);
       // The pilot looks at the runway before touchdown, whatever the clearance says.
-      if (along < DECISION_RANGE && (w.tower.closed(r.id) || this.runwayBlocked(ac))) return this.missed(ac, false, 'runway occupied');
-      if (f.phase === 'FINAL' && (along <= 0 || (along < 1 && f.pending !== 'LAND' && f.pending !== 'TGO'))) this.missed(ac);
+      if (along < minimumsNm(r) && (w.tower.closed(r.id) || this.runwayBlocked(ac))) return this.missed(ac, false, 'runway occupied');
+      if (f.phase === 'FINAL' && (along <= 0 || (along < minimumsNm(r) && f.pending !== 'LAND' && f.pending !== 'TGO'))) this.missed(ac);
       else if (along <= 0 && f.touchAndGo) {
         ac.alt = r.elevation;
         ac.vfr!.circuits = Math.max(0, ac.vfr!.circuits - 1);

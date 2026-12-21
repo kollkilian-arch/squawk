@@ -1,7 +1,7 @@
 import { parallelThreats, simultaneousMissed } from './parallel';
-import { airborne, isTakeoff, localActions, sector, unitOf } from './aerodrome';
+import { airborne, clearOfRunway, isTakeoff, localActions, sector, unitOf } from './aerodrome';
 import { altFromFL, runwayFrame, trueToMag } from './airspace';
-import { headingForTrack, trueAirspeed, updateAircraft } from './aircraft';
+import { headingForTrack, minimumsNm, trueAirspeed, updateAircraft } from './aircraft';
 import { sidSpeedLimit } from './pilot';
 import { angleDiff, bearing, dirVec, dist } from './geo';
 import { RELEASE_CUTOFF_NM } from './runway-status';
@@ -201,11 +201,12 @@ export class Controllers {
         return d < 2 && closed - w.time >= untilDecision ? 'GA' : undefined;
       }
       if (
-        d < 1.6 &&
-        w.aircraft.some(
+        // Landing clearance can wait until minimums (200 ft AGL); go around just before them if the runway is still not available.
+        d < minimumsNm(r) + 0.3 &&
+        (w.local!.runwayBlocked(ac) || w.aircraft.some(
           (b) =>
-            b !== ac && b.expectedRunway === r.id && b.local && ['ROLL', 'ENTERING', 'LINED', 'ROLLOUT', 'LANDING'].includes(b.local.phase),
-        )
+            b !== ac && b.expectedRunway === r.id && b.local && ['ROLL', 'ENTERING', 'LINED', 'LANDING'].includes(b.local.phase),
+        ))
       )
         return 'GA';
       return ac.vfr?.circuits ? 'TGO' : 'LAND';
@@ -233,7 +234,7 @@ export class Controllers {
       const busy = w.aircraft.some((b) => {
         if (b === ac || b.done || b.expectedRunway !== r.id) return false;
         const phase = b.local?.phase ?? '';
-        if (['ENTERING', 'LINED', 'ROLL', 'ROLLOUT'].includes(phase) || (patient && phase === 'SHORT')) return true;
+        if ((['ENTERING', 'LINED', 'ROLL', 'ROLLOUT'].includes(phase) && !clearOfRunway(r, b)) || (patient && phase === 'SHORT')) return true;
         if (b.vfr) return ['FINAL', 'LANDING'].includes(phase) || !!b.local?.landing;
         // IFR arrivals on the ILS or turned onto base: keep their time to the threshold clear, plus 30 s.
         if (b.kind !== 'arr' || !(b.approach || this.plans.get(b)?.base)) return false;
