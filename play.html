@@ -92,20 +92,37 @@
         <a id="lesson-next" hidden href="play.html?apt=EDDN&amp;position=TWR&amp;arr=480&amp;dep=480&amp;vfr=1200&amp;wx=random&amp;rwy=28">Start light Tower traffic →</a>
       </div>
     </section>
-    <footer id="cmdbar">
-      <span id="sel" class="sel">no selection</span>
-      <input id="cmd" autocomplete="off" spellcheck="false" placeholder="Callsign and instructions, for example DLH4AB L250 A50 S210. Enter transmits, arrow up recalls, Esc clears." />
-      <span id="ptt" title="Hold Space with an empty command line. Browser speech recognition may send audio to its provider.">SPACE · TALK</span>
-      <button id="btn-transcripts" class="linkish" title="Download the last 200 voice transmissions: what was heard and what was sent. Kept only in this browser.">Speech log</button>
-      <span id="cmd-err" role="status"></span>
-      <span class="legal-links"><a href="impressum.html" target="_blank" rel="noopener">Impressum</a> · <a href="datenschutz.html" target="_blank" rel="noopener">Datenschutz</a></span>
-    </footer>
+    <div id="console">
+      <section id="builder" aria-label="Clearance builder" hidden>
+        <div class="build-row">
+          <strong id="build-flight"></strong>
+          <div id="build-controls"></div>
+          <button id="build-reset">Reset</button>
+          <button id="build-close" aria-label="Close builder" title="Close builder (F2)">×</button>
+        </div>
+        <div class="build-row">
+          <span class="build-label">RADIO PREVIEW</span>
+          <output id="build-output"></output>
+          <button id="build-send" disabled>Transmit</button>
+        </div>
+      </section>
+      <footer id="cmdbar">
+        <button id="btn-build" aria-controls="builder" aria-expanded="false" title="Clearance builder (F2)">BUILD</button>
+        <span id="sel" class="sel">no selection</span>
+        <input id="cmd" autocomplete="off" spellcheck="false" placeholder="Callsign and instructions, for example DLH4AB L250 A50 S210. Enter transmits, arrow up recalls, Esc clears." />
+        <span id="ptt" title="Hold Space with an empty command line. Browser speech recognition may send audio to its provider.">SPACE · TALK</span>
+        <button id="btn-transcripts" class="linkish" title="Download the last 200 voice transmissions: what was heard and what was sent. Kept only in this browser.">Speech log</button>
+        <span id="cmd-err" role="status"></span>
+        <span class="legal-links"><a href="impressum.html" target="_blank" rel="noopener">Impressum</a> · <a href="datenschutz.html" target="_blank" rel="noopener">Datenschutz</a></span>
+      </footer>
+    </div>
 
     <div id="help" class="overlay" hidden>
       <div class="panel">
         <h2>How to play</h2>
         <p><a href="squawk-guide.pdf" target="_blank" rel="noopener">Open the player guide (PDF) in a new tab</a>. Pause with Ctrl+Space before reading to stop the simulation.</p>
         <p><a href="play.html?apt=EDDN&amp;tutorial=1">Start the interactive Nuremberg tutorial</a> (opens a new session). Type a callsign and the full clearance shown in a station’s command hint. For example, <code>DLH1580, runway 28, cleared for takeoff</code>. Use the exact runway, route and frequency for the selected flight. Short commands still work in free play.</p>
+        <p><b>Clearance builder</b> Select a strip or aircraft and press F2 or BUILD. Choose an instruction, add a transfer if offered, then review the radio call and click Transmit. For taxi, leave Via blank for the standard route or click taxiways on Surface. On radar, combine a heading or direct with a level and speed. Check traffic and runway occupancy yourself. F2 closes the builder and discards the draft.</p>
         <p><b>Living Airport</b> The strip bay forecasts arrivals and departures for the next 15 minutes. Actual traffic depends on spacing and capacity. Departure strips count down in simulated seconds. <code>PREP</code> means preparing for pushback, <code>TUG</code> means getting the tug moving, <code>START</code> covers engine start and checks, and <code>TAXI</code> with a countdown means preparing to roll. <code>DLY</code> marks an extra crew delay. <code>CALLING</code> means the crew is waiting for radio time. Wait for the pilot’s request before issuing pushback or taxi clearance.</p>
         <p>Pilots may request a shortcut or further descent. Grant it with a normal clearance when traffic permits. Listen for a wrong heading in the readback and repeat the intended vector to correct it. Choose Steady practice at setup to turn these features off.</p>
         <p><b>Push to talk</b> Select a flight or say its callsign. With an empty command line, hold Space, speak compatible instructions in English for one aircraft and release to transmit. Esc cancels. Allow microphone access when prompted. Browser speech recognition may send audio to its provider.</p>

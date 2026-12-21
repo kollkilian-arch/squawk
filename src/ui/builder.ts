@@ -1,0 +1,199 @@
+import { procedureFixes } from './quick-actions';
+import { contactOption, review, unavailable, type Draft } from '../game/clearance';
+import { localActions, unitOf } from '../sim/aerodrome';
+import { assistance } from '../sim/operations';
+import type { Aircraft } from '../sim/types';
+import type { World } from '../sim/world';
+
+const element = (id: string) => document.getElementById(id)!;
+
+export class ClearanceBuilder {
+  private panel = element('builder');
+  private toggleButton = element('btn-build');
+  private controls = element('build-controls');
+  private output = element('build-output');
+  private transmit = element('build-send') as HTMLButtonElement;
+  private signature = '';
+  private action = '';
+  private via = document.createElement('input');
+  private contact = document.createElement('input');
+  private radar: HTMLSelectElement[] = [];
+  private heading = document.createElement('input');
+  private reviewed = '';
+
+  constructor(private world: World, private selected: () => Aircraft | undefined,
+    private send: (text: string) => boolean, private taxi: (ac?: Aircraft, key?: string, via?: string) => void) {
+    this.toggleButton.onclick = () => this.toggle();
+    element('build-close').onclick = () => this.toggle();
+    element('build-reset').onclick = () => this.reset();
+    this.controls.oninput = () => this.refresh();
+    this.transmit.onclick = () => {
+      const expected = this.reviewed;
+      const input = this.refresh();
+      if (input && expected === this.reviewed && this.send(input)) this.reset();
+    };
+  }
+
+  get open() { return !this.panel.hidden; }
+
+  toggle() {
+    this.panel.hidden = this.open;
+    this.toggleButton.classList.toggle('on', this.open);
+    this.toggleButton.setAttribute('aria-expanded', String(this.open));
+    this.reset();
+    if (!this.open) element('cmd').focus();
+  }
+
+  private reset() {
+    this.signature = '';
+    this.action = '';
+    this.taxi();
+    this.refresh();
+  }
+
+  addTaxiway(name: string) {
+    const ac = this.selected();
+    if (!ac?.local || ac.local.phase === 'STOPPED') return false;
+    const key = localActions(ac).find(([k]) => k === 'ENTRY' || k === 'TAXI')?.[0];
+    if (!key) return false;
+    if (!this.via.isConnected) this.choose(key);
+    if (!this.via.isConnected) return false;
+    const via = this.via.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
+    if (via.at(-1) !== name) via.push(name);
+    this.via.value = via.join(' ');
+    this.refresh();
+    return true;
+  }
+
+  private choose(key: string) {
+    this.action = key;
+    this.signature = '';
+    this.taxi();
+    this.refresh(true);
+    this.controls.querySelector<HTMLButtonElement>('button.on')?.focus();
+  }
+
+  private draft(): Draft {
+    if (this.action) return { action: this.action, via: this.via.value, contact: this.contact.checked };
+    const radar = this.radar.map(s => s.value);
+    const vector = ['H','L','R'].includes(radar[0]);
+    this.heading.hidden = !vector;
+    if (vector) radar[0] += /^\d{1,3}$/.test(this.heading.value) ? this.heading.value.padStart(3, '0') : '000';
+    return { radar };
+  }
+
+  refresh(keepAction = false) {
+    if (!this.open) return;
+    const ac = this.selected();
+    const blocked = ac ? unavailable(this.world, ac) : 'Select an aircraft on the scope or a flight strip.';
+    const f = ac?.local;
+    const choices = !ac || blocked ? [] : [...assistance(ac), ...(f ? localActions(ac, this.world) : [])];
+    const signature = JSON.stringify([ac?.id, ac && unitOf(ac), ac?.expectedRunway, f?.phase, blocked, choices,
+      !!ac?.approach, this.world.transitionLevel, this.world.arrivalRunways]);
+    if (signature !== this.signature) {
+      this.signature = signature;
+      if (!keepAction) this.action = '';
+      this.controls.replaceChildren();
+      this.radar = [];
+      this.via.value = '';
+      this.contact.checked = false;
+      this.heading.value = '';
+      this.taxi();
+      element('build-flight').textContent = ac ? [ac.callsign, unitOf(ac), f?.phase, 'RWY ' + ac.expectedRunway].filter(Boolean).join(' · ') : 'CLEARANCE BUILDER';
+      if (ac && !blocked) {
+        for (const [key, label] of choices) {
+          const button = document.createElement('button');
+          button.textContent = label.replace(' (standard route)', '');
+          button.classList.toggle('on', key === this.action);
+          button.setAttribute('aria-pressed', String(key === this.action));
+          button.onclick = () => this.choose(key === this.action ? '' : key);
+          this.controls.append(button);
+        }
+        if (f) this.localFields(ac);
+        else if (!this.action) this.radarFields(ac);
+      }
+    }
+    let waiting = blocked;
+    if (!waiting && f && !choices.length) {
+      if (f.pending) waiting = 'Awaiting readback';
+      else if (f.readyAt !== undefined) waiting = 'Wait for the pilot to report ready';
+      else if (f.nextContact) waiting = 'Automatic transfer to ' + f.nextContact;
+      else waiting = 'Wait for the next pilot call';
+    }
+    const result = ac && !waiting ? review(this.world, ac, this.draft()) : { error: waiting };
+    this.reviewed = 'text' in result ? JSON.stringify([ac?.id, result.input, result.text]) : '';
+    this.transmit.disabled = !this.reviewed;
+    const message = 'text' in result ? result.text : result.error ?? '';
+    if (this.output.textContent !== message) this.output.textContent = message;
+    this.output.className = this.reviewed ? 'ready' : !waiting && (this.action || this.radar.some(s => s.value)) ? 'invalid' : '';
+    if (this.via.isConnected) this.taxi(ac, this.action, this.via.value);
+    return 'input' in result ? result.input : undefined;
+  }
+
+  private localFields(ac: Aircraft) {
+    if (['TAXI','ENTRY'].includes(this.action) && ac.local!.phase !== 'STOPPED') {
+      this.via.placeholder = 'Standard route';
+      this.via.autocomplete = 'off';
+      this.via.spellcheck = false;
+      this.via.title = 'Type taxiways in order or click them on the surface map';
+      const label = document.createElement('label');
+      label.append('Via ', this.via);
+      this.controls.append(label);
+    }
+    const next = contactOption(ac, this.action);
+    if (next) {
+      this.contact.type = 'checkbox';
+      const label = document.createElement('label');
+      label.append(this.contact, [next.when, this.world.local!.instruction(ac, next.to).text].filter(Boolean).join(', '));
+      this.controls.append(label);
+    }
+  }
+
+  private radarFields(ac: Aircraft) {
+    const field = (name: string) => {
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', name);
+      select.add(new Option(name, ''));
+      this.controls.append(select);
+      this.radar.push(select);
+      return select;
+    };
+    const route = field('Track');
+    for (const [name, code] of [['Fly heading','H'],['Turn left','L'],['Turn right','R']]) route.add(new Option(name, code));
+    const group = (name: string, fixes: Iterable<string>, hold = false) => {
+      const options = document.createElement('optgroup');
+      options.label = name;
+      for (const fix of fixes) {
+        const label = hold ? 'Hold at ' + fix : 'Direct ' + fix;
+        options.append(new Option(label, (hold ? 'HOLD ' : 'D ') + fix));
+      }
+      if (options.childElementCount) route.append(options);
+    };
+    const fixes = procedureFixes(this.world, ac);
+    group('Procedure fixes', fixes);
+    group('Published holds', this.world.airspace.holds.keys(), true);
+    group('Other fixes', [...this.world.airspace.fixes.keys()].filter(f => !fixes.includes(f) &&
+      this.world.airspace.fixInfo.get(f)?.type !== 'vrp').sort());
+    this.heading.placeholder = '001–360';
+    this.heading.setAttribute('aria-label', 'Magnetic heading');
+    this.heading.inputMode = 'numeric';
+    this.heading.maxLength = 3;
+    this.heading.size = 7;
+    this.controls.append(this.heading);
+    const level = field('Level');
+    for (let ft = 3000; ft <= this.world.airspace.transitionAltitude; ft += 1000)
+      level.add(new Option(ft + ' ft', 'A' + ft));
+    for (let fl = this.world.transitionLevel; fl <= (ac.kind === 'dep' ? 300 : 250); fl += 10)
+      level.add(new Option('FL' + String(fl).padStart(3, '0'), 'FL' + fl));
+    const speed = field('Speed');
+    speed.add(new Option('Resume normal speed', 'S-'));
+    for (let kt = 160; kt <= 300; kt += 10) speed.add(new Option(kt + ' kt', 'S' + kt));
+    if (ac.kind === 'arr') {
+      const approach = field('Approach');
+      for (const id of this.world.arrivalRunways) approach.add(new Option('ILS runway ' + id, 'ILS' + id));
+      if (ac.approach) approach.add(new Option('Go around', 'GA'));
+    }
+    const transfer = field('Transfer');
+    transfer.add(ac.kind === 'arr' ? new Option('Contact Tower', 'TWR') : new Option('Contact Center', 'CTR'));
+  }
+}

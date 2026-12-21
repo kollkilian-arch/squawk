@@ -73,7 +73,7 @@ export function speedItems(ac: Aircraft, issue: Issue): MenuItem[] {
 }
 
 /** Fixes still ahead on the procedure, then the useful others (clearance limit, FAFs, exit point). */
-export function directItems(world: World, ac: Aircraft, issue: Issue, preview?: Preview): MenuItem[] {
+export function procedureFixes(world: World, ac: Aircraft) {
   const as = world.airspace;
   const names: string[] = [];
   const add = (n: string | undefined) => {
@@ -86,7 +86,12 @@ export function directItems(world: World, ac: Aircraft, issue: Issue, preview?: 
     as.transitions.get(ac.star)?.fixes.forEach(add);
     for (const id of world.arrivalRunways) add(as.runways.get(id)?.faf.fix);
   }
-  return names.map((n) => ({
+  return names;
+}
+
+export function directItems(world: World, ac: Aircraft, issue: Issue, preview?: Preview): MenuItem[] {
+  const lat = ac.lateral;
+  return procedureFixes(world, ac).map((n) => ({
     label: n,
     current: lat.kind === 'direct' && lat.fix === n,
     action: () => issue(ac, `D ${n}`),

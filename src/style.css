@@ -328,3 +328,41 @@ body.training { grid-template-rows: auto minmax(0, 1fr) auto auto; }
   #lesson-meter { display: none; }
   .training #cmdbar .legal-links { display: none; }
 }
+
+/* The builder shares the command console row so the scope can resize around it. */
+.training #btn-build, #cmd-err:empty { display: none; }
+#builder {
+  font: 13px var(--mono);
+  background: var(--panel);
+  border-top: 1px solid var(--accent);
+  padding: 8px 10px;
+  max-height: 34vh;
+  overflow: auto;
+}
+.build-row, #build-controls, #build-controls label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+#build-controls { flex: 1; flex-wrap: wrap; }
+.build-row:first-child { flex-wrap: wrap; }
+#build-flight { color: var(--accent); margin-right: 8px; }
+#builder :is(button, input, select) { padding: 6px 9px; font: 13px var(--mono); }
+#builder :is(input, select) {
+  background: #0b1117;
+  color: var(--text);
+  border: 1px solid #415364;
+  border-radius: 3px;
+  accent-color: var(--accent);
+}
+#builder input { text-transform: uppercase; }
+#builder input::placeholder { text-transform: none; }
+#builder label, #builder select { cursor: pointer; }
+.build-row:last-child { background: #0b1117; margin-top: 8px; padding: 5px 6px 5px 10px; border-radius: 3px; }
+.build-label { color: #94a8ba; font-size: 11px; letter-spacing: .06em; margin-right: 8px; }
+#build-output { flex: 1; color: #a4b4c3; }
+#build-output.ready { color: #e8f6ff; font-size: 14px; }
+#build-output.invalid { color: var(--warn); }
+#build-send:enabled { color: #071824; background: var(--accent); font-weight: bold; }
+#build-send:enabled:hover { background: #a6e2fc; }
+#build-send:disabled { opacity: .5; cursor: default; }

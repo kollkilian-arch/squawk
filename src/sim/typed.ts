@@ -1,4 +1,4 @@
-import { landingTraffic, localActions } from './aerodrome';
+import { landingTraffic, localActions, nextContact } from './aerodrome';
 import { commandPhrase } from './pilot';
 import type { World } from './world';
 
@@ -34,7 +34,14 @@ export function typedClearance(w: World, input: string, selected: string | null)
     if (ac.vfr && body === 'CROSS CTR') return prefix + 'CROSS';
     if (ac.vfr && body === 'TURN BASE') return prefix + 'BASE';
     for (const [key] of localActions(ac, w)) {
-      if (radioText(w.local.instruction(ac, key).text) === body) return prefix + key;
+      const primary = radioText(w.local.instruction(ac, key).text);
+      if (primary === body) return prefix + key;
+      const follow = nextContact(ac, key);
+      if (follow && body.startsWith(primary + ' ')) {
+        const combined = w.local.prepare(ac, [key, follow.to]);
+        if (typeof combined !== 'string' && radioText(combined.instruction.text) === body)
+          return prefix + key + ' ' + follow.to;
+      }
     }
   } else {
     const level = /^(CLIMB|DESCEND|MAINTAIN) FL(\d{2,3})$/.exec(body);

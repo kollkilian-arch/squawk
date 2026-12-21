@@ -4,6 +4,8 @@
 
 A browser air traffic control game focused on realism. Work all stations at **Munich (EDDM)** in one continuous session or practise a single position. Radar procedures are digitised from the German AIP.
 
+**Clearance builder** — Select a flight and press **F2** or **BUILD** in free play. Choose a clearance, optionally include a frequency change, and review the full radio wording before clicking **Transmit**. Leave Via blank for standard taxi routing or click taxiways on Surface. Radar supports combined vectors, levels, speeds, approaches and transfers. Switching flights or closing the panel discards the draft. Traffic separation and runway occupancy remain your responsibility.
+
 **Nuremberg (EDDN)** is a smaller starter airport: one runway (10/28), no apron unit (Ground works the stands) and lighter traffic. The IFR mix includes privately registered Citation and Phenom jets using business stands 40–44. Choose it under Airport on the landing page, or open `?apt=EDDN`.
 
 At Tower (or All positions) Nuremberg also has **VFR traffic** (landing page: VFR traffic, None to Busy). It comes in three kinds:

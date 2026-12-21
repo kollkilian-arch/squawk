@@ -1,3 +1,4 @@
+import { ClearanceBuilder } from '../ui/builder';
 import { Lesson } from './lesson';
 import { renderLesson } from './lesson-panel';
 import { PushToTalk, hear, spokenTaxi, type Listener } from '../ui/comms/speech';
@@ -83,6 +84,7 @@ export class Session {
   private last = performance.now();
   private readonly radar = new RadarPicture();
   private selectedId: string | null = null;
+  private builder?: ClearanceBuilder;
   private lines: CommandLine[] = [];
   private popups = new Map<Pane, Window>();
   private radarWindows = new Set<Window>();
@@ -151,6 +153,13 @@ export class Session {
     });
 
     this.lines.push(this.bindCommandLine($<HTMLInputElement>('cmd'), $('cmd-err'), $('sel')));
+    if (!opts.tutorial) {
+      this.builder = new ClearanceBuilder(this.world, () => this.world.get(this.selectedId), text => this.send(text),
+        (ac, key, via) => {
+          if (ac && key && via?.trim()) this.previewTaxi(ac, key, ['VIA', ...via.trim().toUpperCase().split(/\s+/)]);
+          else this.clearTaxi();
+        });
+    }
     this.bindKeys(window);
     this.bindHud();
     this.staticHud();
@@ -312,6 +321,7 @@ export class Session {
     const ac = this.world.get(this.selectedId);
     if (!ac?.local || !this.world.staffed(ac) || !ac.onFrequency || ac.local.pending) return false;
     if (!localActions(ac).some(([key]) => key === 'TAXI' || key === 'ENTRY')) return false;
+    if (this.builder?.open) return this.builder.addTaxiway(name);
     const line = this.lineFor(doc) ?? this.lines[0];
     const tokens = line.input.value.trim().toUpperCase().split(/\s+/).filter(Boolean);
     if (tokens.length && CALLSIGN_RE.test(tokens[0])) tokens.shift();
@@ -418,7 +428,7 @@ export class Session {
     scope.onSelect = (id) => this.select(id);
     scope.onTaxiway = (name, e) => this.addTaxiway(name, (e.target as Node).ownerDocument ?? document);
     scope.onContext = (id, field, e) => this.openMenu(id, e, null, scope, field);
-    scope.onField = (id, field, e) => this.openMenu(id, e, field, scope);
+    scope.onField = (id, field, e) => this.builder?.open ? this.select(id) : this.openMenu(id, e, field, scope);
     // Keep keyboard focus on that window's command line after mouse work on the scope.
     scope.canvas.addEventListener('pointerup', () =>
       setTimeout(() => {
@@ -440,6 +450,7 @@ export class Session {
 
   /** The selected flight's next station, on the command lines and highlighted on the frequency card. */
   private freqNotes() {
+    this.builder?.refresh();
     const ac = this.world.get(this.selectedId);
     const next = ac && this.world.staffed(ac) ? nextStation(ac, this.world) : undefined;
     for (const l of this.lines) {
@@ -622,6 +633,17 @@ export class Session {
     win.addEventListener('blur', () => this.ptt.cancel());
     win.addEventListener('pagehide', () => this.ptt.cancel());
     win.addEventListener('keydown', (e) => {
+      if (e.key === 'F2' && this.builder && $('help').hidden) {
+        e.preventDefault();
+        if (!e.repeat) this.builder.toggle();
+        return;
+      }
+      const editing = $('builder').contains(e.target as Node);
+      if (editing && e.key === 'Escape' && this.builder?.open) {
+        this.builder.toggle();
+        return;
+      }
+      if ((editing && e.key !== 'F1' && !e.ctrlKey) || (e.target === $('btn-build') && e.code === 'Space')) return;
       if (this.lesson && e.code === 'Space') return;
       if (e.key === 'Escape' && this.ptt.active) {
         this.ptt.cancel();

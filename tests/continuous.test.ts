@@ -1,3 +1,4 @@
+import { review } from '../src/game/clearance';
 import { describe, it, expect } from 'vitest';
 import { displayUnit, unitOf, localActions, frequency } from '../src/sim/aerodrome';
 import { dist, dirVec } from '../src/sim/geo';
@@ -263,6 +264,24 @@ describe('Apron boundaries', () => {
     expect(ac.local!.phase).toBe('AIRBORNE');
     expect(phases.has('SHORT') || phases.has('HOLDING')).toBe(false);
     expect(phases.has('ENTERING') && phases.has('ROLL')).toBe(true);
+  });
+
+  it('reviews a custom taxi route and deferred transfer without moving the aircraft', () => {
+    const w = makeWorld({ station: 'ALL', config: '26' });
+    const ac = departureToHold(w, 'DLH555');
+    const radio: string[] = [];
+    w.onTransmission(t => radio.push(t.text));
+    const draft = { action: 'ENTRY', via: 'w2 d1', contact: true };
+    expect(review(w, ac, { ...draft, via: 'ZZ9' })).toMatchObject({ error: expect.stringMatching(/Unknown taxiway/) });
+    expect(review(w, ac, { ...draft, via: 'W2 D1 GRD', contact: false })).toHaveProperty('error');
+    const result = review(w, ac, draft);
+    if ('error' in result) throw Error(result.error);
+    expect(result.text).toContain('at entry N4, contact Munich Ground');
+    expect(ac.local?.pending).toBeUndefined();
+    expect(radio).toEqual([]);
+    command(w, ac, result.input);
+    expect(radio).toEqual([result.text]);
+    expect(review(w, ac, draft)).toHaveProperty('error');
   });
 
   it('flies a taxi route built from the taxiways the controller names', () => {

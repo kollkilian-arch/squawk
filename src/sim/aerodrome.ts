@@ -689,8 +689,62 @@ export class Aerodrome {
     });
   }
 
+  /** Resolve the exact instruction without taking radio time, advancing the crew RNG or changing the flight. */
+  prepare(ac: Aircraft, tokens: string[]) {
+    const f = ac.local!;
+    let cmd = tokens[0];
+    const conditional = tokens.join(' ');
+    const leader = cmd === 'BEHIND' || cmd === 'FOLLOW' ? landingTraffic(this.w, ac) : undefined;
+    if (cmd === 'BEHIND' || cmd === 'FOLLOW') {
+      if (!leader || !localActions(ac, this.w).some(([key]) => key === conditional))
+        return 'Specify the nearest cleared full-stop arrival on this runway';
+      tokens = [cmd];
+    }
+    if (cmd === 'APRON') cmd = 'APR';
+    if (cmd === 'IMMEDIATE') cmd = 'ITO';
+    if (f.readyAt !== undefined) return 'Wait for pilot to report ready';
+    if (f.pending) return 'Awaiting readback';
+    // A taxi instruction with a route: "TAXI VIA N W2 D1 TWR" or "TAXI TO HOLDING POINT A13 VIA …".
+    // The pilot flies the taxiways in the order named. Without a route it is the standard routing.
+    let plan: TaxiPlan | undefined;
+    const words = cmd === 'TAXI' || cmd === 'ENTRY' ? routeWords(tokens) : [];
+    if (words.length) {
+      const planned = this.plan(ac, cmd, words);
+      if (typeof planned === 'string') return planned;
+      plan = planned;
+      cmd = plan.after ? 'ENTRY' : 'TAXI';
+      tokens = [cmd, ...tokens.slice(1 + words.length)];
+    } else if (cmd === 'TAXI' && (f.linked || f.owner === 'APR') && hasApron && (f.phase === 'READY' || f.phase === 'INBOUND')) cmd = 'ENTRY';
+    const follow = tokens.length > 1 ? nextContact(ac, cmd) : undefined;
+    if (follow && cmd === 'ENTRY' && plan?.entry) follow.when = 'at entry ' + plan.entry;
+    if (tokens.length > 1 && (tokens.length !== 2 || !follow || follow.to !== tokens[1]))
+      return 'Invalid clearance and transfer combination';
+    if (!leader && !localActions(ac).some(([key]) => key === cmd)) {
+      const next = localActions(ac)
+        .map(([key]) => key)
+        .join(' or ');
+      return `${f.phase} · ${next || 'wait for pilot'}`;
+    }
+    if (cmd === 'SHORTAPP' && runwayFrame(this.runway(ac), ac.pos).along >= 1.35 - turnLead(ac))
+      return 'Too late for short approach';
+    if (cmd === 'BASE' && runwayFrame(this.runway(ac), ac.pos).along < BASE_NM - turnLead(ac))
+      return 'Too early to turn base · continue downwind to the normal base turn';
+    if (this.w.ops?.inspections.has(ac.expectedRunway) && ['TO','ITO','LUAW','BEHIND','LAND','TGO'].includes(cmd))
+      return 'Runway closed for inspection';
+    let instruction = plan ? taxiClearance(plan) : this.instruction(ac, leader ? conditional : cmd);
+    if (follow) {
+      const contact = this.instruction(ac, follow.to);
+      instruction = join([
+        instruction,
+        ...(follow.when ? [phrase(follow.when, follow.when.replace(/\b[NS]\d\b/g, spellChars))] : []),
+        contact,
+      ]);
+    }
+    return { instruction, cmd, follow, plan, leader };
+  }
+
   issue(input: string, selected: string | null, controller = false) {
-    let tokens = input.trim().toUpperCase().split(/\s+/);
+    const tokens = input.trim().toUpperCase().split(/\s+/);
     const result = CALLSIGN_RE.test(tokens[0]) ? this.w.resolveCallsign(tokens.shift()!) : { ac: this.w.get(selected) };
     const ac = result.ac;
     const fail = (error: string) => ({ ok: false, error, acId: ac?.id });
@@ -698,44 +752,9 @@ export class Aerodrome {
     if (!ac.onFrequency) return fail(ac.control === 'transferred' ? 'Flight transferred' : 'Wait for check-in');
     const f = ac.local;
     if (tokens.length) {
-      let cmd = tokens[0];
-      const conditional = tokens.join(' ');
-      const leader = cmd === 'BEHIND' || cmd === 'FOLLOW' ? landingTraffic(this.w, ac) : undefined;
-      if (cmd === 'BEHIND' || cmd === 'FOLLOW') {
-        if (!leader || !localActions(ac, this.w).some(([key]) => key === conditional))
-          return fail('Specify the nearest cleared full-stop arrival on this runway');
-        tokens = [cmd];
-      }
-      if (cmd === 'APRON') cmd = 'APR';
-      if (cmd === 'IMMEDIATE') cmd = 'ITO';
-      if (f.readyAt !== undefined) return fail('Wait for pilot to report ready');
-      if (f.pending) return fail('Awaiting readback');
-      // A taxi instruction with a route: "TAXI VIA N W2 D1 TWR" or "TAXI TO HOLDING POINT A13 VIA …".
-      // The pilot flies the taxiways in the order named. Without a route it is the standard routing.
-      let plan: TaxiPlan | undefined;
-      const words = cmd === 'TAXI' || cmd === 'ENTRY' ? routeWords(tokens) : [];
-      if (words.length) {
-        const planned = this.plan(ac, cmd, words);
-        if (typeof planned === 'string') return fail(planned);
-        plan = planned;
-        cmd = plan.after ? 'ENTRY' : 'TAXI';
-        tokens = [cmd, ...tokens.slice(1 + words.length)];
-      } else if (cmd === 'TAXI' && (f.linked || f.owner === 'APR') && hasApron && (f.phase === 'READY' || f.phase === 'INBOUND')) cmd = 'ENTRY';
-      const follow = tokens.length > 1 ? nextContact(ac, cmd) : undefined;
-      if (tokens.length > 1 && (tokens.length !== 2 || !follow || follow.to !== tokens[1]))
-        return fail('Invalid clearance and transfer combination');
-      if (!leader && !localActions(ac).some(([key]) => key === cmd)) {
-        const next = localActions(ac)
-          .map(([key]) => key)
-          .join(' or ');
-        return fail(`${f.phase} · ${next || 'wait for pilot'}`);
-      }
-      if (cmd === 'SHORTAPP' && runwayFrame(this.runway(ac), ac.pos).along >= 1.35 - turnLead(ac))
-        return fail('Too late for short approach');
-      if (cmd === 'BASE' && runwayFrame(this.runway(ac), ac.pos).along < BASE_NM - turnLead(ac))
-        return fail('Too early to turn base · continue downwind to the normal base turn');
-      if (this.w.ops?.inspections.has(ac.expectedRunway) && ['TO','ITO','LUAW','BEHIND','LAND','TGO'].includes(cmd))
-        return fail('Runway closed for inspection');
+      const prepared = this.prepare(ac, tokens);
+      if (typeof prepared === 'string') return fail(prepared);
+      const { instruction, cmd, follow, plan, leader } = prepared;
       if (controller) {
         const clash = this.clash(ac, cmd);
         if (clash) return fail(clash);
@@ -743,15 +762,6 @@ export class Aerodrome {
       // The player's clearances are not checked against traffic: that is the controller's job. A pilot will not, however,
       // line up on top of another aircraft or take off through one, and says so.
       const unable = (cmd === 'LUAW' || isTakeoff(cmd)) && this.obstruction(ac, cmd) ? phrase('unable, runway occupied') : undefined;
-      let instruction = plan ? taxiClearance(plan) : this.instruction(ac, leader ? conditional : cmd);
-      if (follow) {
-        const contact = this.instruction(ac, follow.to);
-        instruction = join([
-          instruction,
-          ...(follow.when ? [phrase(follow.when, follow.when.replace(/\b[NS]\d\b/g, spellChars))] : []),
-          contact,
-        ]);
-      }
       const ops = this.w.ops;
       const mistake = !controller && !unable && !follow && ops && ops.realism !== 'beginner' && ac.crew && !ac.crew.mistaken &&
         (cmd === 'LUAW' || cmd === 'JOIN') && ops.crews.next() < (ops.realism === 'expert' ? 0.14 : 0.05);

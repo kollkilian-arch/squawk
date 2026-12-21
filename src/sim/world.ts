@@ -599,18 +599,24 @@ export class World implements PilotContext {
       this.assume(ac.id);
       return { ok: true, acId: ac.id };
     }
-    for (const c of parsed.commands) {
-      if (this.local?.linked && c.k === 'handoff') {
-        if (c !== parsed.commands.at(-1)) return { ok: false, error: 'Give the frequency change last' };
-        if (c.to === 'TWR' && parsed.commands.some((cmd) => cmd.k !== 'speed' && cmd.k !== 'speedResume' && cmd !== c))
-          return { ok: false, error: 'Only speed control may accompany a Tower transfer' };
-        if (c.to === 'TWR' && !ac.approach?.locEstablished) return { ok: false, error: 'Wait until established on the localizer' };
-      }
-      const err = preflightError(ac, c, this, parsed.commands);
-      if (err) return { ok: false, error: err, acId: ac.id };
-    }
+    const error = this.radarError(ac, parsed.commands);
+    if (error) return { ok: false, error, acId: ac.id };
     this.transmit(ac, parsed.commands);
     return { ok: true, acId: ac.id };
+  }
+
+  radarError(ac: Aircraft, commands: Command[]) {
+    if (this.radarTransfers.has(ac.id)) return 'Wait for transfer';
+    for (const c of commands) {
+      if (this.local?.linked && c.k === 'handoff') {
+        if (c !== commands.at(-1)) return 'Give the frequency change last';
+        if (c.to === 'TWR' && commands.some((cmd) => cmd.k !== 'speed' && cmd.k !== 'speedResume' && cmd !== c))
+          return 'Only speed control may accompany a Tower transfer';
+        if (c.to === 'TWR' && !ac.approach?.locEstablished) return 'Wait until established on the localizer';
+      }
+      const err = preflightError(ac, c, this, commands);
+      if (err) return err;
+    }
   }
 
   /** Controller transmits instructions to an aircraft; pilot reads back and executes. */

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 Object.assign(globalThis, { SQUAWK_AIRPORT: 'EDDN' });
+const { review } = await import('../src/game/clearance');
 const { World } = await import('../src/sim/world');
 const { localActions } = await import('../src/sim/aerodrome');
 const { readSettings, settingsQuery } = await import('../src/game/settings');
@@ -131,6 +132,20 @@ describe('Living Airspace', () => {
       if (realism === 'expert') expect(w.issue('runway 28, cleared to land', arr.id).ok).toBe(true);
     }
   });
+  it('reviews a full Expert landing clearance with a transfer on vacating at EDDN', () => {
+    const w = tower({ realism: 'expert' });
+    const { arr } = pair(w);
+    const radio: string[] = [];
+    w.onTransmission(t => radio.push(t.text));
+    const result = review(w, arr, { action: 'LAND', contact: true });
+    if ('error' in result) throw Error(result.error);
+    expect(result.input).toContain('runway 28, cleared to land, when vacated, contact');
+    expect(w.issue(result.input.replace('28', '10'), arr.id).ok).toBe(false);
+    expect(w.issue('LAND GRD', arr.id).ok).toBe(false);
+    expect(w.issue(result.input, arr.id).ok).toBe(true);
+    expect(radio).toEqual([result.text]);
+  });
+
   it('accepts a complete expert transit clearance and rejects the shorthand and wrong exit', () => {
     const w = tower({ realism: 'expert' });
     const ac = w.vfr!.transit('OSCAR', 'RESCUE', 0, []);
