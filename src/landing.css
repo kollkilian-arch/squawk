@@ -2,10 +2,7 @@
 
 html { background: #e6e7df }
 body {
-  --paper: #f5f4ec;
-  --ink: #141f23;
   --rule: #bac0bb;
-  --orange: #ff572d;
   isolation: isolate;
   min-height: 100vh;
   background: inherit;

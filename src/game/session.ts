@@ -28,6 +28,13 @@ import { aircraftMenu, fieldMenu, menuTitle } from '../ui/quick-actions';
 const VIEW_KEYS: Record<string, RadarScope['view']> = { '1': 'surface', '2': 'tower', '3': 'radar' };
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+const commandHint = 'Select a flight or enter a callsign and instructions.';
+
+function setPressed(button: Element, active: boolean) {
+  button.classList.toggle('on', active);
+  button.setAttribute('aria-pressed', String(active));
+}
+
 type Pane = 'strips' | 'log';
 const PANE_TITLE: Record<Pane, string> = { strips: 'Flight strips', log: 'Radio' };
 const FIELD_TITLE: Record<LabelField, string> = { callsign: '', level: 'Level', speed: 'Speed', lateral: 'Heading or direct' };
@@ -185,16 +192,15 @@ export class Session {
       }
       $('local-help').hidden = false;
       if (!local.linked) for (const id of ['vec', 'star', 'sid', 'air', 'mva', 'rings']) $('btn-' + id).hidden = true;
-      $<HTMLInputElement>('cmd').placeholder =
-        'Select a flight or enter its callsign and instructions. Right-click for actions, F1 for help.';
+      $<HTMLInputElement>('cmd').placeholder = commandHint;
     }
     if (opts.tutorial) {
       this.lesson = new Lesson(this.world);
       this.warp = 12;
       $('lesson-skip').onclick = () => this.tick(true);
-      this.strips.update();
       renderLesson(this.lesson);
     } else this.welcome(opts);
+    this.strips.update();
     this.sweepAll();
 
     // The simulation runs on a timer, not on animation frames, so it keeps going while you work in a pop-out window.
@@ -240,7 +246,7 @@ export class Session {
   private showView(view: RadarScope['view']) {
     const main = this.scopes[0];
     if (main.view !== view) main.setMode(view);
-    for (const mode of ['surface', 'tower', 'radar']) $('view-' + mode).classList.toggle('on', view === mode);
+    for (const mode of ['surface', 'tower', 'radar']) setPressed($('view-' + mode), view === mode);
     this.updateMiniMap();
     for (const id of ['vec', 'star', 'sid', 'air', 'mva', 'rings']) $('btn-' + id).hidden = view !== 'radar';
   }
@@ -274,7 +280,7 @@ export class Session {
   private updateMiniMap() {
     if (!this.mini) return;
     const show = this.miniOn && this.scopes[0].view !== 'radar';
-    $('btn-mini').classList.toggle('on', this.miniOn);
+    setPressed($('btn-mini'), this.miniOn);
     $('minimap').hidden = !show;
   }
 
@@ -349,7 +355,7 @@ export class Session {
   private follow(ac: Aircraft | undefined, selected = false) {
     const local = this.world.local;
     if (local) {
-      let hint = 'Select a flight or enter its callsign and instructions. Right-click for actions, F1 for help.';
+      let hint = commandHint;
       if (ac?.local && this.world.staffed(ac)) {
         const choices = localActions(ac, this.world);
         const key = choices.find(([key]) => key === 'TGO' && ac.vfr?.circuits)?.[0] ??
@@ -521,9 +527,10 @@ export class Session {
         return [name, list];
       }),
     );
+    setPressed($('btn-freq'), this.freqOn);
     $('btn-freq').onclick = () => {
       this.freqOn = !this.freqOn;
-      $('btn-freq').classList.toggle('on', this.freqOn);
+      setPressed($('btn-freq'), this.freqOn);
       card.hidden = !this.freqOn;
     };
   }
@@ -860,7 +867,7 @@ export class Session {
     const o = this.scopes[0].opts;
     $('btn-vec').textContent = o.vectorMinutes ? 'VEC ' + o.vectorMinutes : 'VEC OFF';
     for (const [id, enabled] of Object.entries({ sid: o.showSids, star: o.showStars, air: o.showAirspace, mva: o.showMva, rings: o.showRings }))
-      $('btn-' + id).classList.toggle('on', enabled);
+      setPressed($('btn-' + id), enabled);
   }
 
   private bindHud() {
@@ -868,17 +875,18 @@ export class Session {
     $('btn-transcripts').onclick = () => this.transcripts.download();
     if (this.stt === 'local') $('ptt').title = 'Hold Space with an empty command line. Speech is recognised in this browser; audio never leaves the device.';
     document.querySelectorAll<HTMLButtonElement>('[data-warp]').forEach((b) => {
+      setPressed(b, Number(b.dataset.warp) === this.warp);
       b.onclick = () => {
         this.warp = Number(b.dataset.warp);
-        document.querySelectorAll('[data-warp]').forEach((x) => x.classList.toggle('on', x === b));
+        document.querySelectorAll('[data-warp]').forEach((x) => setPressed(x, x === b));
         if (this.warp > 2) this.voices.stop();
       };
     });
     const tts = $('btn-tts');
-    tts.classList.toggle('on', this.voices.enabled);
+    setPressed(tts, this.voices.enabled);
     tts.onclick = () => {
       this.voices.enabled = !this.voices.enabled;
-      tts.classList.toggle('on', this.voices.enabled);
+      setPressed(tts, this.voices.enabled);
       if (!this.voices.enabled) this.voices.stop();
     };
     const voiceTitle = () => {
@@ -896,10 +904,10 @@ export class Session {
       $('btn-vec').textContent = next ? `VEC ${next}` : 'VEC OFF';
     };
     const toggle = (btn: string, key: 'showSids' | 'showStars' | 'showAirspace' | 'showMva' | 'showRings') => {
-      $(btn).classList.toggle('on', main.opts[key]);
+      setPressed($(btn), main.opts[key]);
       $(btn).onclick = () => {
         this.setOption(key, !main.opts[key]);
-        $(btn).classList.toggle('on', main.opts[key]);
+        setPressed($(btn), main.opts[key]);
       };
     };
     toggle('btn-sid', 'showSids');

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>SQUAWK | Air traffic control simulator</title>
-    <meta name="theme-color" content="#0e141b" />
+    <meta name="theme-color" content="#141f23" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -12,38 +12,37 @@
   </head>
   <body class="game">
     <header id="hud">
-      <a class="hud-brand" href="./" title="Back to the start page"><img src="/icon.svg" alt="" width="20" height="20" />SQWK</a>
-      <div class="hud-group station">
-        <b id="hud-station">EDDM APP</b>
-        <span id="hud-freq" class="freqs"></span>
+      <div class="station-bar">
+        <a class="hud-brand" href="./" title="Back to the start page"><img src="/icon.svg" alt="" width="26" height="26" />SQWK</a>
+        <div class="hud-group station">
+          <b id="hud-station">EDDM APP</b>
+          <span id="hud-freq" class="freqs"></span>
+        </div>
+        <div class="hud-group clock"><span class="k">UTC</span><span id="hud-utc" class="v big"></span></div>
+        <div class="hud-group controls">
+          <button id="btn-pause" title="Pause (Ctrl+Space)">PAUSE</button>
+          <button data-warp="1" class="on" title="Real time">1×</button>
+          <button data-warp="2" title="Double speed">2×</button>
+          <button data-warp="4" title="Four times speed">4×</button>
+          <span id="realism-tag" hidden></span>
+          <button id="btn-help" title="Help (F1)"><kbd>F1</kbd> HELP</button>
+        </div>
       </div>
-      <div class="hud-group"><span class="k">UTC</span><span id="hud-utc" class="v big"></span></div>
-      <div class="hud-group"><span class="k">ATIS</span><span id="hud-atis" class="v"></span></div>
-      <div class="hud-group" id="hud-rwy"></div>
-      <div class="hud-group"><span class="k">QNH</span><span id="hud-qnh" class="v"></span></div>
-      <div class="hud-group"><span class="k">TL</span><span id="hud-tl" class="v"></span></div>
-      <div class="hud-group"><span class="k">WIND</span><span id="hud-wind" class="v"></span></div>
-      <div class="hud-spacer"></div>
-      <div class="hud-group score"><span class="k">SCORE</span><span id="hud-score" class="v big"></span></div>
-      <div class="hud-group stats" id="hud-stats"></div>
-      <div class="hud-group controls">
-        <button id="btn-pause" title="Pause (Ctrl+Space)">PAUSE</button>
-        <button data-warp="1" class="on" title="Real time">1×</button>
-        <button data-warp="2" title="Double speed">2×</button>
-        <button data-warp="4" title="Four times speed">4×</button>
-        <span id="realism-tag" hidden></span>
-        <button id="btn-help" title="Help (F1)">HELP</button>
+      <div class="status-bar">
+        <div class="hud-group"><span class="k">ATIS</span><span id="hud-atis" class="v"></span></div>
+        <div class="hud-group" id="hud-rwy"></div>
+        <div class="hud-group"><span class="k">QNH</span><span id="hud-qnh" class="v"></span></div>
+        <div class="hud-group"><span class="k">TL</span><span id="hud-tl" class="v"></span></div>
+        <div class="hud-group"><span class="k">WIND</span><span id="hud-wind" class="v"></span></div>
+        <div class="hud-group score"><span class="k">SCORE</span><span id="hud-score" class="v big"></span></div>
+        <div class="hud-group stats" id="hud-stats"></div>
       </div>
       <div id="ops-alert" role="status" hidden></div>
     </header>
 
     <main>
-      <section id="scope-wrap">
-        <canvas id="scope"></canvas>
-        <div class="scope-info" id="hud-wx" hidden><span class="k" id="hud-wx-k">METAR</span> <span id="hud-metar"></span></div>
-        <div id="freq-card" class="freq-card" title="Frequency notes. The selected flight's next station is highlighted."></div>
-        <canvas id="minimap" class="minimap" hidden title="Radar overview. Click a target to select it, or the map to open the radar."></canvas>
-        <div class="scope-tools">
+      <section class="workstation" aria-label="Traffic display">
+        <div class="scope-tools" role="group" aria-label="Display controls">
           <span id="view-controls" hidden>
             <button id="view-surface" title="Surface view (1)"><kbd>1</kbd> SURFACE</button>
             <button id="view-tower" title="Tower view (2)"><kbd>2</kbd> TOWER</button>
@@ -53,14 +52,18 @@
           <button id="btn-freq" class="on" title="Frequency notes: every station, with the selected flight's next one highlighted">FREQ</button>
           <button id="btn-tts" class="on" title="Pilot voices">VOICE</button>
           <button id="btn-vec" title="Speed vector length">VEC 1</button>
-          <span class="gap"></span>
           <button id="btn-sid" class="on" title="SIDs of the departure runways">SID</button>
           <button id="btn-star" class="on" title="STARs and transitions of the arrival runways">STAR</button>
-          <button id="btn-air" class="on" title="Airspace: München CTR (class D) and TMA sectors A to E (class C)">AIRSP</button>
+          <button id="btn-air" class="on" title="Show airspace boundaries">AIRSP</button>
           <button id="btn-mva" title="Minimum vectoring altitudes">MVA</button>
           <button id="btn-rings" class="on" title="Range rings">RINGS</button>
-          <span class="gap"></span>
           <button id="btn-radar2" title="Open a second radar in a new window">RADAR 2</button>
+        </div>
+        <div class="scope-info" id="hud-wx" hidden><span class="k" id="hud-wx-k">METAR</span> <span id="hud-metar"></span></div>
+        <div id="scope-wrap">
+          <canvas id="scope"></canvas>
+          <div id="freq-card" class="freq-card" title="Frequency notes. The selected flight's next station is highlighted."></div>
+          <canvas id="minimap" class="minimap" hidden title="Radar overview. Click a target to select it, or the map to open the radar."></canvas>
         </div>
       </section>
       <aside id="side">
@@ -114,9 +117,9 @@
         </div>
       </section>
       <footer id="cmdbar">
-        <button id="btn-build" aria-controls="builder" aria-expanded="false" title="Clearance builder (F2)">BUILD</button>
-        <span id="sel" class="sel">no selection</span>
-        <input id="cmd" autocomplete="off" spellcheck="false" placeholder="Callsign and instructions, for example DLH4AB L250 A50 S210. Enter transmits, arrow up recalls, Esc clears." />
+        <button id="btn-build" aria-controls="builder" aria-expanded="false" title="Clearance builder (F2)"><kbd>F2</kbd> BUILD</button>
+        <span id="sel" class="sel none">no selection</span>
+        <input id="cmd" autocomplete="off" spellcheck="false" aria-label="Radio command" placeholder="Callsign and instructions, e.g. DLH4AB L250 A50 S210" title="Enter transmits, arrow up recalls, Esc clears." />
         <span id="ptt" title="Hold Space with an empty command line. Browser speech recognition may send audio to its provider.">SPACE TO TALK</span>
         <button id="btn-transcripts" class="linkish" title="Download the last 200 voice transmissions: what was heard and what was sent. Kept only in this browser.">Speech log</button>
         <span id="cmd-err" role="status"></span>
@@ -126,7 +129,7 @@
 
     <div id="help" class="overlay" hidden>
       <div class="panel">
-        <h2>How to play</h2>
+        <header class="help-head"><h2>How to play</h2><button id="help-close">Close</button></header>
         <p>Pause with Ctrl+Space before opening a PDF in a new tab.</p>
         <p class="guide-links">
           <a href="squawk-guide.pdf" target="_blank" rel="noopener">Player guide</a>
@@ -225,7 +228,6 @@
         </div>
         <p class="note"><a href="impressum.html" target="_blank" rel="noopener">Impressum</a> &nbsp; <a href="datenschutz.html" target="_blank" rel="noopener">Datenschutz</a></p>
         <p class="note">Procedures and airspace from AIP Germany (DFS), AIRAC effective 26 NOV 2026. Weather from the latest METAR when available. The MVA sectors, the Center frequency and the destination flows are simplified. Not for real-world navigation.</p>
-        <button id="help-close">Close</button>
       </div>
     </div>
 

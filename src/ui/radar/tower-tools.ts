@@ -55,20 +55,20 @@ export class TowerTools {
       el.onclick = action ? () => { action(); this.last = ''; this.refresh(); this.update(); } : null;
       return el;
     };
-    row('tw-toggle', (open ? '▾' : '▸') + ' TOWER OPS' + (offers.length ? ' · ' + offers.length + ' REQ' : ''),
+    row('tw-toggle', (open ? '▾' : '▸') + ' TOWER OPS' + (offers.length ? '  ' + offers.length + ' REQ' : ''),
       () => { this.expanded = !open; }, offers.length ? 'warn' : '').setAttribute('aria-expanded', String(open));
     if (open) {
       for (const n of ids) row('tw-tab-' + n, n, () => { this.runway = n; }, id === n ? 'on' : '');
       for (const a of offers) {
         const offer = a.local!.offer!, p = w.tower.performance(a, offer.name);
-        row('tw-req-' + a.id, a.callsign + ' · RWY ' + a.expectedRunway + ' via ' + offer.name + ' · ' + Math.ceil(offer.expires - w.time) + 's', undefined, 'warn');
+        row('tw-req-' + a.id, a.callsign + '  RWY ' + a.expectedRunway + ' via ' + offer.name + '  ' + Math.ceil(offer.expires - w.time) + 's', undefined, 'warn');
         row('tw-metres-' + a.id, p.available + ' m available / ' + p.required + ' m needed');
         row('tw-ok-' + a.id, 'Approve ' + offer.name, () => w.tower.answer(a, true));
         row('tw-no-' + a.id, 'Decline', () => w.tower.answer(a, false));
       }
       const traffic = w.aircraft.filter(a => !a.done && a.expectedRunway === id && a.local);
       const closed = w.tower.closed(id);
-      if (closed) row('tw-closed', 'INSPECTION · ' + mmss(Math.ceil(closed - w.time)), undefined, 'warn');
+      if (closed) row('tw-closed', 'INSPECTION  ' + mmss(Math.ceil(closed - w.time)), undefined, 'warn');
       const queue = finalOrder(w, id, scope.forecast);
       const next = queue[0];
       const dep = traffic.filter(a => a.kind === 'dep' && ['ROLL','ENTERING','LINED','SHORT','TAXI'].includes(a.local!.phase) &&
@@ -78,39 +78,39 @@ export class TowerTools {
         })[0];
       const landing = traffic.find(a => a.local!.phase === 'ROLLOUT');
       for (const a of traffic) {
-        if (a.local!.phase === 'MISSED') row('tw-ga-' + a.id, a.callsign + ' · GO-AROUND', undefined, 'warn');
+        if (a.local!.phase === 'MISSED') row('tw-ga-' + a.id, a.callsign + '  GO-AROUND', undefined, 'warn');
       }
       if (landing) {
         const f = landing.local!;
-        row('tw-exit', landing.callsign + ' · ' + (f.blockedExit ? 'BLOCKED · tow ' + mmss(Math.ceil(f.blockedAt! + 120 - w.time)) : 'clear in ' + times(vacation(w, landing))) +
+        row('tw-exit', landing.callsign + '  ' + (f.blockedExit ? 'BLOCKED  tow ' + mmss(Math.ceil(f.blockedAt! + 120 - w.time)) : 'clear in ' + times(vacation(w, landing))) +
           ' via ' + f.intersection, undefined, f.alternateExit || f.blockedExit ? 'warn' : '');
       }
       if (dep) {
         const f = dep.local!;
         const t = departureTimes(w, dep);
-        row('tw-dep', dep.callsign + ' · ' + f.intersection + ' · ' + (f.rejected ? 'REJECTED TAKEOFF' : f.phase), undefined, f.rejected ? 'warn' : 'heading');
+        row('tw-dep', dep.callsign + '  ' + f.intersection + '  ' + (f.rejected ? 'REJECTED TAKEOFF' : f.phase), undefined, f.rejected ? 'warn' : 'heading');
         if (!f.rejected) {
-          row('tw-time', (t.entry[1] ? 'Entry ' + times(t.entry) + ' · ' : '') + 'Roll ' + times(t.roll));
+          row('tw-time', (t.entry[1] ? 'Entry ' + times(t.entry) + '  ' : '') + 'Roll ' + times(t.roll));
           if (!closed && !landing && next?.eta !== undefined && !f.behind && !f.yielding) {
             const margin = Math.floor(next.eta - t.total[1]);
             row('tw-gap', 'Est. airborne to arrival ' + (margin > 0 ? '+' : '') + margin + 's', undefined, margin < 30 ? 'warn' : '');
           }
         }
       }
-      row('tw-order', queue.length ? 'FINAL ORDER · ~ estimate' : 'No arrivals in sequence', undefined, 'heading');
+      row('tw-order', queue.length ? 'FINAL ORDER  ~ estimate' : 'No arrivals in sequence', undefined, 'heading');
       for (const { ac, eta, label, provisional } of queue.filter((a, i) => i < 5 || a.ac.vfr)) {
         const time = eta === undefined ? '—' : (provisional ? '~' : '') + mmss(Math.round(eta));
         row('tw-arr-' + ac.id, time.padEnd(7) + ac.callsign.padEnd(9) + label, () => scope.onSelect(ac.id), 'flight');
       }
       if (next?.ac.local && next.eta !== undefined && !next.label.includes('T&G') && !landing)
-        row('tw-vac', 'After touchdown · clear in ' + times(vacation(w, next.ac)));
+        row('tw-vac', 'After touchdown  clear in ' + times(vacation(w, next.ac)));
       if (!closed && w.controllers?.position.split('/').includes('TWR')) {
         for (const kind of ['spacing','release'] as const) {
           const k = kind + id;
           const t = w.tower.tickets.get(k);
           if (t) {
             const name = t.flight ? 'DEP ' + w.get(t.flight)?.callsign : 'APP 18 NM';
-            row('tw-ticket-' + k, name + ' · ' + t.state + ' ' + Math.ceil((t.state === 'requested' ? t.reply : t.expires) - w.time) + 's · ×',
+            row('tw-ticket-' + k, name + '  ' + t.state + ' ' + Math.ceil((t.state === 'requested' ? t.reply : t.expires) - w.time) + 's ×',
               () => w.tower.cancel(k), t.state === 'approved' ? 'on' : '').title = 'Cancel ' + kind;
           } else if (kind === 'spacing' || (dep && w.tower.eligible(dep))) {
             row('tw-ask-' + k, kind === 'spacing' ? 'APP +spacing' : 'DEP release', () => w.tower.request(kind, id, kind === 'release' ? dep : undefined));

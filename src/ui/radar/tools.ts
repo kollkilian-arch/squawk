@@ -69,7 +69,7 @@ export class RadarTools {
         this.update();
       });
       button.className = 'rt-mode';
-      const label = () => { button.textContent = 'View · ' + scope.view.toUpperCase() + ' ↻'; };
+      const label = () => { button.textContent = 'View  ' + scope.view.toUpperCase() + ' ↻'; };
       label();
     }
     this.update();
@@ -117,7 +117,7 @@ export class RadarTools {
       for (const row of flights) {
         const button = this.button(this.panel, '', () => this.scope.locate(row.id));
         button.className = 'rt-grid' + (this.scope.selectedId === row.id ? ' on' : '');
-        button.title = 'Locate ' + row.callsign + ' · RECAT ' + row.recat;
+        button.title = 'Locate ' + row.callsign + '  RECAT ' + row.recat;
         this.el(button, 'strong', '', row.callsign);
         this.el(button, 'span', '', (row.provisional ? '~' : '') + mmss(row.eta));
         this.el(button, 'span', '', row.gap === undefined ? '—' : mmss(row.gap));
@@ -125,7 +125,7 @@ export class RadarTools {
         this.el(button, 'span', short ? 'rt-warn' : '', row.required ? (row.spacing?.toFixed(1) ?? '—') + ' / ' + row.required : '—');
       }
     }
-    this.el(this.panel, 'div', 'rt-help', 'ETA to threshold · ~ direct estimate. NM at leader crossing / wake minimum. Select to locate.');
+    this.el(this.panel, 'div', 'rt-help', 'ETA to threshold. A tilde marks a direct estimate. NM at leader crossing / wake minimum. Select to locate.');
   }
 
   private probe(picture: RadarForecast) {
@@ -161,7 +161,7 @@ export class RadarTools {
     const arriving = ac.kind === 'arr' && (ac.approach || commands?.some(c => c.k === 'ils'));
     const timing = (arrivals: Arrival[]) => arrivals.find(row => row.id === ac.id && !row.provisional);
     this.projection('Current', current, arriving ? timing(picture.arrivals()) : undefined);
-    if (proposed && commands) this.projection('Draft · ' + source, proposed,
+    if (proposed && commands) this.projection('Draft  ' + source, proposed,
       arriving ? timing(picture.arrivals({ id: ac.id, commands })) : undefined);
     this.el(this.panel, 'div', 'rt-help', proposed ? 'Amber marks predicted IFR conflicts. Times from the last sweep. Check wake and terrain separately.' : hint);
   }
@@ -169,8 +169,8 @@ export class RadarTools {
   private projection(label: string, projection: Projection, arrival?: Arrival) {
     const box = this.el(this.panel, 'div', 'rt-result');
     this.el(box, 'strong', label === 'Current' ? 'rt-current' : 'rt-draft', label);
-    if (arrival) this.el(box, 'div', '', 'RWY ' + arrival.runway + ' · ETA ' + mmss(arrival.eta) +
-      (arrival.gap === undefined ? ' · first' : ' · gap ' + mmss(arrival.gap)));
+    if (arrival) this.el(box, 'div', '', 'RWY ' + arrival.runway + '  ETA ' + mmss(arrival.eta) +
+      (arrival.gap === undefined ? '  first' : '  gap ' + mmss(arrival.gap)));
     if (!projection.conflicts.length) this.el(box, 'div', '', 'No IFR conflict projected');
     for (const hit of projection.conflicts) {
       this.el(box, 'div', 'rt-warn', hit.callsign + '  +' + mmss(hit.start) + ' – +' + mmss(hit.end) +

@@ -113,7 +113,7 @@ export class ClearanceBuilder {
       this.contact.checked = false;
       this.heading.value = '';
       this.previewKey = '';
-      element('build-flight').textContent = ac ? [ac.callsign, unitOf(ac), f?.phase, 'RWY ' + ac.expectedRunway].filter(Boolean).join(' · ') : 'CLEARANCE BUILDER';
+      element('build-flight').textContent = ac ? [ac.callsign, unitOf(ac), f?.phase, 'RWY ' + ac.expectedRunway].filter(Boolean).join('  ') : 'CLEARANCE BUILDER';
       if (ac && !blocked) {
         for (const [key, label] of choices) {
           const button = document.createElement('button');
@@ -142,7 +142,7 @@ export class ClearanceBuilder {
     this.transmit.disabled = !this.reviewed || !!busy;
     const status = element('build-radio');
     status.classList.toggle('busy', !!busy);
-    status.textContent = radio ? radio.freq + ' · ' +
+    status.textContent = radio ? radio.freq + '  ' +
       (radio.pending ? 'AWAITING READBACK' : (radio.seconds ? (radio.readback ? 'READBACK ' : 'BUSY ') + radio.seconds + 's' : 'FREE')) : '';
     const options = assistanceMode(this.world, this.enabled);
     this.aids.classList.toggle('on', this.enabled);
