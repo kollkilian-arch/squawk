@@ -1,6 +1,6 @@
 # SQUAWK operations roadmap
 
-Both airports support the radar tools. Advanced Tower operations are planned for a later update.
+Both airports support Professional Radar Tools and Advanced Tower Operations.
 
 ## 1. Professional radar tools (implemented)
 
@@ -17,9 +17,9 @@ The builder, rulers, conflict probe and arrival sequence share a sampled traffic
 
 **Release checks** — Cover crossing, parallel, overtaking and turning pairs with deterministic tests. Measure rendering time at 1× and 4× under heavy traffic. Keep projections visually distinct from observations. Verify both displays stay synchronized through pause, resume and handoff.
 
-## 2. Advanced Tower operations (planned)
+## 2. Advanced Tower operations (implemented)
 
-Use the arrival sequence and runway forecast from the radar update. Develop the single-runway case first, then test simultaneous operations at Munich.
+The Tower panel combines the radar arrival forecast with local IFR and VFR traffic. See the [player instructions](../README.md#advanced-tower-operations).
 
 | Order | Player decision | Simulation work |
 | --- | --- | --- |

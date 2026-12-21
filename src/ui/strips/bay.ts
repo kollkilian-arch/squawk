@@ -157,6 +157,7 @@ export class StripBay {
       ? `<div class="s-unit">${unit}${!ac.onFrequency && ac.control === 'incoming' ? ' …' : ''}</div>`
       : '';
     const note = ac.emergency ? ac.emergency.severity + ' · ' + ac.emergency.reason :
+      ac.local?.offer ? 'REQ INT ' + ac.local.offer.name : ac.local?.rejected ? 'REJECTED TAKEOFF' :
       ac.local?.behind ? 'WAIT FOR ' + ac.local.behind.callsign :
       ac.crew?.request ? 'REQ ' + ac.crew.request : ac.local?.continued && ac.local.phase === 'FINAL' ? 'NO LANDING CLEARANCE' : '';
     return `${owner}

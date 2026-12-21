@@ -24,7 +24,17 @@ Open **Radar** and use the lower-left controls. All windows share one four-secon
 
 Try two jets established on the same ILS at EDDM or EDDN. Open Probe on the second jet, draft a lower speed and compare the two threshold gaps. The recorded radio traffic and aircraft remain unchanged until you transmit.
 
-See the [advanced Tower operations plan](docs/operations-roadmap.md).
+## Advanced Tower operations
+
+Select **Tower** with AI crew at EDDN or EDDM and enable Living Airport. Open **TOWER OPS** in the lower left of Tower or Surface. At Munich, use the runway buttons to follow either stream. Selecting a flight switches to its runway.
+
+- **Sequence** shows time to threshold. A tilde marks a provisional estimate. Extended circuits and orbits have no fixed slot. Select a row to work that aircraft. Use the existing **Extend downwind** and **Turn base** actions to fit a touch-and-go or landing into the stream.
+- **Timing** shows estimated entry and roll ranges, time to clear after touchdown, and remaining time to vacate on rollout. The departure margin subtracts estimated time to become airborne from the next threshold ETA. A negative margin indicates overlap. Check pilot readiness, runway occupancy, wake and following traffic yourself.
+- **Intersection requests** show remaining and required runway metres using simplified game performance. Approve or decline within 45 simulated seconds. Approval changes the planned holding point. Ground still has to issue taxi clearance. Declining or waiting keeps the original routing.
+- **APP +spacing** asks AI Approach to aim for 18 NM between new arrivals for five minutes. Already established traffic continues. **DEP release** asks AI Departure to check the displayed IFR departure. Allow five seconds for a reply. An approval lasts 90 seconds and still requires a separate takeoff clearance. Select the × to cancel. A go-around or closure cancels coordination for that runway. Both options require AI neighbors and a player working Tower.
+- **Recovery** keeps rejected departures on the runway until removed, then finishes the inspection. A landing pilot who misses a turnoff looks for the next usable exit. If all remaining exits are blocked, free the exit or wait for runway recovery. Random rejections and missed exits follow the emergency setting and are disabled in Beginner. Controller-ordered go-arounds carry no automatic score deduction.
+
+The [operations roadmap](docs/operations-roadmap.md) lists the scenarios and test coverage.
 
 **Nuremberg (EDDN)** is a smaller starter airport: one runway (10/28), no apron unit (Ground works the stands) and lighter traffic. The IFR mix includes privately registered Citation and Phenom jets using business stands 40–44. Choose it under Airport on the landing page, or open `?apt=EDDN`.
 

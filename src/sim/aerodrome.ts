@@ -157,6 +157,13 @@ export interface LocalFlight {
   clearedAt?: number;
   enginesAt?: number;
   moveAt?: number;
+  offer?: { name: string; expires: number };
+  approvedEntry?: string;
+  rejected?: boolean;
+  exitChecked?: boolean;
+  blockedExit?: boolean;
+  blockedAt?: number;
+  alternateExit?: string;
   rollAcceleration?: number;
   exitSpeed?: number;
   nextContact?: string;
@@ -318,6 +325,10 @@ function routeLength(ac: Aircraft) {
   return length;
 }
 
+export function requestedEntry(f: LocalFlight) {
+  if (f.phase === 'READY' || f.phase === 'ENTRY' || (f.phase === 'TAXI' && f.remaining)) return f.approvedEntry;
+}
+
 /** Words after the instruction that describe a taxi route, up to a following frequency change. */
 function routeWords(tokens: string[]) {
   const end = tokens.findIndex((t, i) => i > 0 && ['APR', 'GRD', 'TWR', 'DEP', 'APP'].includes(t));
@@ -354,7 +365,7 @@ export function sector(r: RunwayEnd) {
 }
 
 function standFor(ac: Aircraft, r: RunwayEnd) {
-  return layout(r, ac.type).stands.find((s) => s.name === ac.local!.stand)!;
+  return layout(r, ac.type, ac.local!.alternateExit).stands.find((s) => s.name === ac.local!.stand)!;
 }
 
 /** Holding point and line-up path for the intersection a departure was cleared to. */
@@ -405,7 +416,9 @@ export class Aerodrome {
   }
 
   private others(ac: Aircraft) {
-    return this.w.aircraft.filter((b) => b !== ac && !b.done && b.expectedRunway === ac.expectedRunway && b.local);
+    const opposite = this.runway(ac).opposite;
+    return this.w.aircraft.filter(b => b !== ac && !b.done && b.local &&
+      (b.expectedRunway === ac.expectedRunway || b.expectedRunway === opposite));
   }
 
   enter(ac: Aircraft) {
@@ -470,6 +483,7 @@ export class Aerodrome {
       ac.local.phase = 'QUEUED';
     }
     w.addAircraft(ac);
+    if (tower && dep) w.tower.offer(ac, true);
     if (ac.local.phase !== 'QUEUED') this.checkIn(ac);
   }
 
@@ -500,7 +514,7 @@ export class Aerodrome {
 
   private allocateArrival(ac: Aircraft) {
     const f = ac.local!;
-    const stand = assignStand(ac, layout(this.runway(ac), ac.type).stands, this.w.aircraft, this.w.rng);
+    const stand = assignStand(ac, layout(this.runway(ac), ac.type, f.alternateExit).stands, this.w.aircraft, this.w.rng);
     if (!stand) return;
     f.stand = stand.name;
     f.standPos = stand.pos;
@@ -645,7 +659,13 @@ export class Aerodrome {
   plan(ac: Aircraft, word: string, words: string[]): TaxiPlan | string {
     // "ENTRY N4 VIA …" means taxi to that entry; "ENTRY TO ENTRY N4 …" or "ENTRY VIA …" already say what follows.
     const start = word === 'ENTRY' && !['TO', 'VIA', 'ENTRY'].includes(words[0]) ? 'ENTRY' : 'TAXI';
-    return planTaxi(ac, this.runway(ac), start + ' ' + words.join(' '));
+    const planned = planTaxi(ac, this.runway(ac), start + ' ' + words.join(' '));
+    if (typeof planned === 'string') return planned;
+    if (ac.kind === 'dep' && planned.intersection !== layout(this.runway(ac), ac.type).holdName) {
+      const perf = this.w.tower.performance(ac, planned.intersection);
+      if (perf.available < perf.required) return 'Insufficient runway from ' + planned.intersection + ' · ' + perf.available + ' m available, ' + perf.required + ' m required';
+    }
+    return planned;
   }
 
   /** The holding point and line-up path for the intersection the aircraft was cleared to. */
@@ -659,7 +679,7 @@ export class Aerodrome {
    * What the AI controllers check before every clearance: a careful colleague does not clear a flight into traffic.
    * Clearances typed by the player are never checked, and have the consequences.
    */
-  private clash(ac: Aircraft, cmd: string): string | undefined {
+  private clash(ac: Aircraft, cmd: string, plan?: TaxiPlan): string | undefined {
     if (['TO', 'ITO', 'LUAW', 'LAND'].includes(cmd)) {
       const busy = this.others(ac).some(
         (b) =>
@@ -668,7 +688,7 @@ export class Aerodrome {
       return busy ? 'Runway occupied or reserved' : undefined;
     }
     if (cmd !== 'TAXI' && cmd !== 'PUSH' && cmd !== 'ENTRY') return;
-    const route = this.reservation(ac, cmd);
+    const route = plan?.route ?? this.reservation(ac, cmd);
     const nodes = new Set(route);
     for (const other of this.w.aircraft) {
       if (other === ac || !other.local || other.done) continue;
@@ -687,7 +707,7 @@ export class Aerodrome {
     return this.others(ac).some((b) => {
       const phase = b.local!.phase;
       if (phase === 'ENTERING' || phase === 'LINED') return true;
-      return isTakeoff(cmd) && phase === 'ROLLOUT';
+      return (phase === 'ROLL' && (b.local!.rejected || b.expectedRunway !== ac.expectedRunway)) || (isTakeoff(cmd) && phase === 'ROLLOUT');
     });
   }
 
@@ -709,6 +729,8 @@ export class Aerodrome {
     // A taxi instruction with a route: "TAXI VIA N W2 D1 TWR" or "TAXI TO HOLDING POINT A13 VIA …".
     // The pilot flies the taxiways in the order named. Without a route it is the standard routing.
     let plan: TaxiPlan | undefined;
+    if (cmd === 'TAXI' && requestedEntry(f) && !routeWords(tokens).length)
+      tokens = [cmd, 'TO', 'POINT', f.approvedEntry!, ...tokens.slice(1)];
     const words = cmd === 'TAXI' || cmd === 'ENTRY' ? routeWords(tokens) : [];
     if (words.length) {
       const planned = this.plan(ac, cmd, words);
@@ -731,8 +753,11 @@ export class Aerodrome {
       return 'Too late for short approach';
     if (cmd === 'BASE' && runwayFrame(this.runway(ac), ac.pos).along < BASE_NM - turnLead(ac))
       return 'Too early to turn base · continue downwind to the normal base turn';
-    if (this.w.ops?.inspections.has(ac.expectedRunway) && ['TO','ITO','LUAW','BEHIND','LAND','TGO'].includes(cmd))
+    if (this.w.tower.closed(ac.expectedRunway) && ['TO','ITO','LUAW','BEHIND','LAND','TGO'].includes(cmd))
       return 'Runway closed for inspection';
+    const release = this.w.tower.tickets.get('release' + ac.expectedRunway);
+    if (isTakeoff(cmd) && release?.flight === ac.id && release.state !== 'approved')
+      return 'Departure release ' + release.state + ' · wait or cancel coordination';
     let instruction = plan ? taxiClearance(plan) : this.instruction(ac, leader ? conditional : cmd);
     if (follow) {
       const contact = this.instruction(ac, follow.to);
@@ -758,12 +783,13 @@ export class Aerodrome {
       if (typeof prepared === 'string') return fail(prepared);
       const { instruction, cmd, follow, plan, leader } = prepared;
       if (controller) {
-        const clash = this.clash(ac, cmd);
+        const clash = this.clash(ac, cmd, plan);
         if (clash) return fail(clash);
       }
       // The player's clearances are not checked against traffic: that is the controller's job. A pilot will not, however,
       // line up on top of another aircraft or take off through one, and says so.
       const unable = (cmd === 'LUAW' || isTakeoff(cmd)) && this.obstruction(ac, cmd) ? phrase('unable, runway occupied') : undefined;
+      if (cmd === 'TAXI' && f.offer) this.w.tower.answer(ac, false);
       const ops = this.w.ops;
       const mistake = !controller && !unable && !follow && ops && ops.realism !== 'beginner' && ac.crew && !ac.crew.mistaken &&
         (cmd === 'LUAW' || cmd === 'JOIN') && ops.crews.next() < (ops.realism === 'expert' ? 0.14 : 0.05);
@@ -783,7 +809,9 @@ export class Aerodrome {
             (f.phase === 'ENTRY' || (f.phase === 'HOLDING' && cmd === 'TWR') || (f.phase === 'SHORT' && (isTakeoff(cmd) || cmd === 'LUAW'))) &&
             cmd !== 'HOLD';
           const turnedFinal = phase === 'DOWNWIND' && f.phase === 'FINAL' && (cmd === 'LAND' || cmd === 'TGO');
-          if (mistake && phase === f.phase) {
+          if (this.w.tower.closed(ac.expectedRunway) && ['TO','ITO','LUAW','BEHIND','LAND','TGO'].includes(cmd)) {
+            this.w.queuePilot(ac, join([callsignPhrase(ac), phrase('unable, runway closed')]));
+          } else if (mistake && phase === f.phase) {
             ac.crew!.request = 'CHECK RWY';
           } else if (leader && phase === f.phase) {
             f.behind = { id: leader.id, callsign: leader.callsign };
@@ -849,6 +877,10 @@ export class Aerodrome {
   private reservation(ac: Aircraft, cmd?: string): Vec[] {
     const f = ac.local!;
     const r = this.runway(ac);
+    if (cmd === 'TAXI' && requestedEntry(f)) {
+      const plan = this.plan(ac, cmd, ['TO', 'POINT', f.approvedEntry!]);
+      if (typeof plan !== 'string') return plan.route;
+    }
     if (cmd === 'ENTRY') {
       const path = groundPath(ac, r);
       return path.slice(0, path.findIndex((p) => apronEntries.get(p) === f.entry) + 1);
@@ -933,6 +965,10 @@ export class Aerodrome {
       case 'ENTRY':
       case 'TAXI': {
         if (f.phase === 'STOPPED') return phrase('resume taxi');
+        if (cmd === 'TAXI' && requestedEntry(f)) {
+          const plan = this.plan(ac, cmd, ['TO', 'POINT', f.approvedEntry!]);
+          if (typeof plan !== 'string') return taxiClearance(plan);
+        }
         const inbound = ac.kind === 'arr';
         const via = taxiVia(ac, r, cmd);
         const dest = cmd === 'ENTRY' ? 'entry ' + f.entry : inbound ? 'stand ' + f.stand : 'holding point runway ' + r.id;
@@ -953,7 +989,9 @@ export class Aerodrome {
           : 'line up and wait';
         const side = ac.vfr && circuitSide(this.w.airspace, r, '') > 0 ? 'right' : 'left';
         const tail = !ac.vfr || !isTakeoff(cmd) ? '' : ac.vfr.vrp ? `, leave control zone via ${ac.vfr.vrp}, report ${ac.vfr.vrp}` : `, ${side} hand circuit, report downwind`;
-        return phrase(`runway ${r.id}, ${action}${tail}`, `runway ${spokenRunway(r.id)}, ${action}${tail.toLowerCase()}`);
+        const from = f.approvedEntry && (cmd === 'LUAW' || isTakeoff(cmd)) ? f.intersection : '';
+        return phrase('runway ' + r.id + (from ? ' from intersection ' + from : '') + ', ' + action + tail,
+          'runway ' + spokenRunway(r.id) + (from ? ' from intersection ' + spellChars(from) : '') + ', ' + action + tail.toLowerCase());
       }
     }
   }
@@ -970,6 +1008,7 @@ export class Aerodrome {
       f.remaining = plan.after ? [...plan.after] : undefined;
       f.resume = plan.resume;
       f.holdAt = plan.hold;
+      if (ac.kind === 'dep' && plan.intersection !== f.intersection) f.approvedEntry = plan.intersection;
       f.intersection = plan.intersection;
       if (plan.entry) f.entry = plan.entry;
       f.via = [...plan.via, ...(plan.afterVia ?? [])];
@@ -1022,6 +1061,7 @@ export class Aerodrome {
       case 'LUAW':
       case 'TO':
       case 'ITO':
+        if (isTakeoff(cmd)) this.w.controllers?.recordRelease(ac);
         if (f.phase === 'LINED') f.phase = 'ROLL';
         else {
           // From the last stretch of the taxi the aircraft carries straight on to the runway without stopping.
@@ -1182,7 +1222,8 @@ export class Aerodrome {
       startMissedApproach(ac, this.w);
     }
     this.w.score.goArounds++;
-    this.w.score.points -= 150;
+    this.w.tower.reset(ac.expectedRunway, 'cancelled · go-around');
+    if (!instructed && ac.local!.pending !== 'GA' && !reason && !this.w.tower.closed(ac.expectedRunway)) this.w.score.points -= 150;
     this.w.emitEvent('goAround', ac, ac.callsign + ' going around' + (reason ? ' · ' + reason : ''));
     if (!instructed) this.w.queuePilot(ac, join([callsignPhrase(ac), phrase('going around' + (reason ? ', ' + reason : ''))]));
   }
@@ -1296,7 +1337,7 @@ export class Aerodrome {
     return this.others(ac).some((b) => {
       const phase = b.local!.phase;
       if (phase === 'ENTERING' || phase === 'LINED' || phase === 'ROLL') return true;
-      return phase === 'ROLLOUT' && runwayFrame(r, b.pos).along > -0.8;
+      return phase === 'ROLLOUT' && (b.local!.blockedExit || b.local!.alternateExit || b.expectedRunway !== r.id || runwayFrame(r, b.pos).along > -0.8);
     });
   }
 
@@ -1313,7 +1354,7 @@ export class Aerodrome {
       for (let j = i + 1; j < onRunway.length; j++) {
         const a = onRunway[i];
         const b = onRunway[j];
-        if (a.expectedRunway === b.expectedRunway && dist(a.pos, b.pos) < COLLISION_RANGE && (a.gs > 5 || b.gs > 5)) this.collide(a, b);
+        if ((a.expectedRunway === b.expectedRunway || this.runway(a).opposite === b.expectedRunway) && dist(a.pos, b.pos) < COLLISION_RANGE && (a.gs > 5 || b.gs > 5)) this.collide(a, b);
       }
   }
 
@@ -1353,7 +1394,7 @@ export class Aerodrome {
       const vacated = phase && ['VACATED', 'INBOUND', 'TAXI', 'ENTRY', 'DONE'].includes(phase);
       const cancelled = !leader || leader.expectedRunway !== r.id || (!vacated && phase !== 'ROLLOUT' && phase !== 'LANDING');
       if (cancelled || vacated) {
-        const conflict = w.ops?.inspections.has(r.id) || this.others(ac).some(b =>
+        const conflict = w.tower.closed(r.id) || this.others(ac).some(b =>
           ['ENTERING','LINED','ROLL','ROLLOUT'].includes(b.local!.phase) ||
           ['LUAW','TO','ITO'].includes(b.local!.pending ?? '') ||
           (['FINAL','LANDING'].includes(b.local!.phase) && runwayFrame(r, b.pos).along < 3));
@@ -1370,6 +1411,7 @@ export class Aerodrome {
       if (f.stand) this.checkIn(ac);
     }
     if (f.phase === 'QUEUED') {
+      if (f.offer) return;
       if (this.others(ac).some((b) => b.local!.phase === 'SHORT' && b.pos === ac.pos)) return;
       f.phase = 'SHORT';
       this.checkIn(ac);
@@ -1385,7 +1427,7 @@ export class Aerodrome {
       // A landing clearance transmitted before the cutoff can still be awaiting readback.
       if (!ac.approach?.gsCaptured && along < 4) return this.missed(ac);
       // The pilot looks at the runway before touchdown, whatever the clearance says.
-      if (along > 0 && along < DECISION_RANGE && (w.ops?.inspections.has(r.id) || this.runwayBlocked(ac))) return this.missed(ac, false, 'runway occupied');
+      if (along < DECISION_RANGE && (w.tower.closed(r.id) || this.runwayBlocked(ac))) return this.missed(ac, false, 'runway occupied');
       if (f.phase === 'FINAL' && (along <= 0 || (along < 1 && f.pending !== 'LAND' && f.pending !== 'TGO'))) this.missed(ac);
       else if (along <= 0 && f.touchAndGo) {
         ac.alt = r.elevation;
@@ -1395,7 +1437,7 @@ export class Aerodrome {
         f.phase = 'ROLLOUT';
         const map = layout(r, ac.type);
         f.route = [...map.rollout];
-        f.exitSpeed = w.living?.range(20, 38);
+        f.exitSpeed = w.living ? Math.max(17, w.tower.performance(ac).exitSpeed + w.living.range(-9, 9)) : undefined;
         ac.alt = r.elevation;
         ac.approach = null;
         ac.vs = 0;
@@ -1405,12 +1447,14 @@ export class Aerodrome {
         w.emitEvent('landed', ac, `${ac.callsign} landed runway ${r.id}`);
       }
     } else if (f.phase === 'ROLL') {
-      const heavy = ac.type.wtc === 'H' || ac.type.wtc === 'J';
-      f.rollAcceleration ??= w.living?.range(heavy ? 3 : 3.6, heavy ? 3.9 : 4.7) ?? 4;
-      ac.gs = ac.ias = Math.min(160, ac.gs + f.rollAcceleration * dt);
+      const perf = w.tower.performance(ac);
+      f.rollAcceleration ??= perf.acceleration + (w.living?.range(-0.25, 0.25) ?? 0);
+      if (!f.rejected && ac.gs < 65 && ac.gs + f.rollAcceleration * dt >= 65) w.tower.reject(ac);
+      ac.gs = ac.ias = f.rejected ? Math.max(0, ac.gs - dt * 5) : Math.min(perf.rotation, ac.gs + f.rollAcceleration * dt);
       const u = dirVec(r.course);
       ac.pos = { x: ac.pos.x + (u.x * ac.gs * dt) / 3600, y: ac.pos.y + (u.y * ac.gs * dt) / 3600 };
-      if (ac.vfr && ac.gs >= ac.type.app) {
+      if (f.rejected) return;
+      if (ac.vfr && ac.gs >= perf.rotation) {
         ac.vs = ac.type.climb;
         if (!ac.vfr.vrp) return this.circuit(ac);
         f.phase = 'VFROUT';
@@ -1418,7 +1462,7 @@ export class Aerodrome {
         ac.lateral = { kind: 'heading', heading: r.course };
         ac.clearedAlt = Math.min(w.airspace.vfr!.maxAlt - 500, 2500);
         ac.speedLimit = CRUISE_KT;
-      } else if (ac.gs >= 155) {
+      } else if (ac.gs >= perf.rotation) {
         f.phase = 'AIRBORNE';
         ac.vs = ac.type.climb;
       }
@@ -1453,11 +1497,22 @@ export class Aerodrome {
       f.yielding = false;
       if (f.phase === 'ROLLOUT') {
         // Decelerate to rapid-exit speed by the selected turnoff.
-        const turn = layout(r, ac.type).rollout[0];
+        if (f.blockedExit || (!f.exitChecked && f.route[0] === layout(r, ac.type, f.alternateExit).rollout[0] && dist(ac.pos, f.route[0]) < 0.26)) {
+          f.exitChecked = true;
+          w.tower.checkExit(ac);
+          if (f.blockedExit) {
+            ac.gs = Math.max(0, ac.gs - dt * 6);
+            if (!ac.gs) return;
+            const target = f.route[0], k = Math.min(1, ac.gs * dt / (3600 * Math.max(0.001, dist(ac.pos, target))));
+            ac.pos = { x: ac.pos.x + (target.x - ac.pos.x) * k, y: ac.pos.y + (target.y - ac.pos.y) * k };
+            return;
+          }
+        }
+        const turn = layout(r, ac.type, f.alternateExit).rollout[0];
         const distance = f.route[0] === turn ? dist(ac.pos, turn) : 0;
         const deceleration = (ac.gs ** 2 - (f.exitSpeed ?? 30) ** 2) / (7200 * Math.max(distance, 0.001));
         ac.gs = Math.max(f.exitSpeed ? Math.min(25, f.exitSpeed) : 25, ac.gs - dt * (distance ? Math.max(0, deceleration) : 1.4));
-      } else ac.gs = f.phase === 'PUSHING' ? 5 : f.phase === 'ENTERING' && f.takeoff !== 'ITO' ? 12 : 18;
+      } else ac.gs = f.phase === 'PUSHING' ? 5 : f.phase === 'ENTERING' && f.takeoff !== 'ITO' ? w.tower.performance(ac).entrySpeed : 18;
       // Preserve remaining travel distance across densely digitised curves.
       let remaining = (ac.gs * dt) / 3600;
       while (f.route.length) {

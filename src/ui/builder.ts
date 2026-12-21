@@ -102,7 +102,7 @@ export class ClearanceBuilder {
     const blocked = ac ? unavailable(this.world, ac) : 'Select an aircraft on the scope or a flight strip.';
     const f = ac?.local;
     const choices = !ac || blocked ? [] : [...assistance(ac), ...(f ? localActions(ac, this.world) : [])];
-    const signature = JSON.stringify([ac?.id, ac && unitOf(ac), ac?.expectedRunway, f?.phase, blocked, choices,
+    const signature = JSON.stringify([ac?.id, ac && unitOf(ac), ac?.expectedRunway, f?.phase, f?.intersection, blocked, choices,
       !!ac?.approach, this.world.transitionLevel, this.world.arrivalRunways]);
     if (signature !== this.signature) {
       this.signature = signature;

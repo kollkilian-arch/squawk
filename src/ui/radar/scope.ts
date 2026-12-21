@@ -278,7 +278,7 @@ export class RadarScope {
     this.runways = this.view === 'radar' ? [] : w.arrivalRunways.map(id => {
       const runway = w.airspace.runways.get(id)!;
       const status = runwayStatus(runway, w.airspace.runways.get(runway.opposite)!, w.aircraft);
-      const until = w.ops?.inspections.get(id);
+      const until = w.tower.closed(id);
       if (until && status.state !== 'INCURSION' && status.state !== 'CONFLICT') {
         status.state = 'CLOSED';
         status.inspection = Math.ceil(until - w.time);

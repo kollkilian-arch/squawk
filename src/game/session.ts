@@ -1,3 +1,4 @@
+import { TowerTools } from '../ui/radar/tower-tools';
 import { RadarTools } from '../ui/radar/tools';
 import { ClearanceBuilder } from '../ui/builder';
 import { Lesson } from './lesson';
@@ -10,7 +11,7 @@ import { TranscriptLog, type TranscriptEntry } from '../ui/comms/transcripts';
 import { CALLSIGN_RE } from '../sim/commands';
 import type { Vec } from '../sim/geo';
 import type { Position } from '../sim/controllers';
-import { displayUnit, frequency, localActions, nextContact, nextStation, sector, type LocalStation } from '../sim/aerodrome';
+import { displayUnit, frequency, localActions, requestedEntry, nextContact, nextStation, sector, type LocalStation } from '../sim/aerodrome';
 import type { Metar } from '../sim/metar';
 import { lowVisibility } from '../sim/metar';
 import type { PlanClearance } from '../sim/predict';
@@ -85,6 +86,7 @@ export class Session {
   private last = performance.now();
   private readonly radar = new RadarPicture();
   private tools?: RadarTools;
+  private towerTools?: TowerTools;
   private selectedId: string | null = null;
   private builder?: ClearanceBuilder;
   private lines: CommandLine[] = [];
@@ -156,6 +158,7 @@ export class Session {
 
     this.lines.push(this.bindCommandLine($<HTMLInputElement>('cmd'), $('cmd-err'), $('sel')));
     if (!opts.tutorial) {
+      if (this.world.local) this.towerTools = new TowerTools(main, this.world, () => this.strips.update());
       if (!this.world.local || this.world.local.linked)
         this.tools = new RadarTools(main, this.world, this.lines[0].input, () => this.syncLayers());
       this.builder = new ClearanceBuilder(this.world, () => this.world.get(this.selectedId), text => this.send(text),
@@ -198,6 +201,7 @@ export class Session {
     setInterval(() => this.tick(), 100);
     const frame = (t: number) => {
       this.tools?.update();
+      this.towerTools?.update();
       main.draw(t, this.progress());
       if (this.mini && !$('minimap').hidden) this.mini.draw(t, this.progress());
       $('hud-utc').textContent = this.world.utcString();
@@ -280,6 +284,8 @@ export class Session {
     const local = this.world.local;
     if (!ac?.local || !local || !this.world.staffed(ac) || !ac.onFrequency) return this.clearTaxi();
     if (!words) return; // Part-way through a word: keep what is shown.
+    const entry = requestedEntry(ac.local);
+    if (!words.length && word === 'TAXI' && entry) words = ['TO', 'POINT', entry];
     if (!words.length) return this.clearTaxi();
     const plan = local.plan(ac, word, words);
     if (typeof plan === 'string') {
@@ -637,7 +643,7 @@ export class Session {
     win.addEventListener('blur', () => this.ptt.cancel());
     win.addEventListener('pagehide', () => this.ptt.cancel());
     win.addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement)?.closest?.('.radar-tools, .rt-mode') && !e.ctrlKey && (e.code === 'Space' || VIEW_KEYS[e.key])) return;
+      if ((e.target as HTMLElement)?.closest?.('.radar-tools, .rt-mode, .tower-tools') && !e.ctrlKey && (e.code === 'Space' || VIEW_KEYS[e.key])) return;
       if (e.key === 'F2' && this.builder && $('help').hidden) {
         e.preventDefault();
         if (!e.repeat) this.builder.toggle();
@@ -826,11 +832,12 @@ export class Session {
     scope.sweep();
     const tools = !this.world.local || this.world.local.linked
       ? new RadarTools(scope, this.world, this.lineFor(d)!.input, () => {}, true) : undefined;
+    const towerTools = this.world.local && !this.lesson ? new TowerTools(scope, this.world, () => this.strips.update()) : undefined;
     this.radarWindows.add(w);
     let alive = true;
     const frame = (t: number) => {
       if (!alive) return;
-      tools?.update();
+      tools?.update(); towerTools?.update();
       scope.draw(t, this.progress());
       w.requestAnimationFrame(frame);
     };

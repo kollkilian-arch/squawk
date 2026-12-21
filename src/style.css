@@ -399,3 +399,15 @@ button.rt-grid:hover { background: var(--panel2); }
 .rt-current { color: #adbcff; }
 .rt-draft { color: var(--good); }
 .rt-warn { color: #ffae52; }
+
+.tower-tools {
+  position: absolute; left: 8px; max-width: min(328px, calc(100% - 16px)); max-height: 46%;
+  overflow: auto; padding: 5px; background: #0c151df5; border: 1px solid #35485b;
+  border-radius: 4px; font: 12px/1.55 var(--mono); color: #c1d0dd;
+}
+.tower-tools button { font: inherit; margin: 2px; padding: 2px 6px; }
+.tower-tools div { padding: 0 5px; }
+.tower-tools .heading { color: #96b1c6; margin-top: 4px; border-top: 1px solid #263948; }
+.tower-tools .warn { color: #ffc246; }
+.tower-tools .flight { display: block; width: 100%; text-align: left; white-space: pre; margin: 0; border: 0; background: transparent; padding: 1px 5px; }
+.tower-tools .flight:hover, .tower-tools button.on { color: #59ceff; background: #19374b; }

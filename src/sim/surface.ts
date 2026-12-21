@@ -2,7 +2,7 @@ import { intersections, profile } from './parking';
 import type { AircraftType } from './types';
 import { airportData as airport, ICAO, surfaceData as data } from '../data/airport';
 import { dirVec, dist, makeProjection, type Vec } from './geo';
-import type { RunwayEnd } from './airspace';
+import { runwayFrame, type RunwayEnd } from './airspace';
 
 const project = makeProjection(airport.arp);
 const points = data.points.map(([lat, lon]) => project({ lat, lon }));
@@ -136,19 +136,19 @@ function routesTo(root: number, r: RunwayEnd, span: number, departure: boolean, 
   };
 }
 
-function connector(name: string, r: RunwayEnd, span: number, departure: boolean, business: boolean) {
+function connectorPath(name: string) {
   const way = data.taxiways.find((t) => t.name === name && t.nodes.some((n) => runway.has(n)))!;
   // Some rapid-exit bars in OSM have no name or a stale ref. Match by topology.
   const node = way.nodes.find((n) => stopBars.has(n));
   if (node === undefined) throw new Error('Missing stop bar for ' + name);
   const nodes = way.nodes.slice();
   if (!runway.has(nodes[0])) nodes.reverse();
-  return {
-    name,
-    pos: points[node],
-    fromRunway: path(nodes.slice(0, nodes.indexOf(node) + 1)),
-    toHold: routesTo(node, r, span, departure, business),
-  };
+  return { node, fromRunway: path(nodes.slice(0, nodes.indexOf(node) + 1)) };
+}
+
+function connector(name: string, r: RunwayEnd, span: number, departure: boolean, business: boolean) {
+  const { node, fromRunway } = connectorPath(name);
+  return { name, pos: points[node], fromRunway, toHold: routesTo(node, r, span, departure, business) };
 }
 
 export interface Stand {
@@ -161,8 +161,9 @@ export interface Stand {
   inbound: string[];
 }
 
-function buildLayout(r: RunwayEnd, type: AircraftType) {
-  const [entryName, exitName] = intersections(r.id, type);
+function buildLayout(r: RunwayEnd, type: AircraftType, alternate?: string) {
+  const [entryName, normal] = intersections(r.id, type);
+  const exitName = alternate ?? normal;
   const { span, category } = profile(type);
   const small = category === 'light' || category === 'ga';
   const entry = connector(entryName, r, span, true, small),
@@ -198,9 +199,34 @@ function buildLayout(r: RunwayEnd, type: AircraftType) {
 }
 
 const layouts = new Map<string, ReturnType<typeof buildLayout>>();
-export function layout(r: RunwayEnd, type: AircraftType) {
+export function layout(r: RunwayEnd, type: AircraftType, alternate?: string) {
   const { span, category } = profile(type);
-  const key = r.id + category + span;
-  if (!layouts.has(key)) layouts.set(key, buildLayout(r, type));
+  const key = r.id + category + span + (alternate ?? '');
+  if (!layouts.has(key)) layouts.set(key, buildLayout(r, type, alternate));
   return layouts.get(key)!;
+}
+
+/** Only use mapped runway connectors with a stop bar. Some exits have no directional bar name. */
+export function connectors(r: RunwayEnd) {
+  const names = new Set<string>();
+  for (const way of data.taxiways) {
+    if (!way.name || !way.nodes.some(n => stopBars.has(n))) continue;
+    const node = way.nodes.find(n => runway.has(n));
+    if (node === undefined) continue;
+    const p = points[node];
+    const u = dirVec(r.course);
+    const cross = (p.x - r.thr.x) * u.y - (p.y - r.thr.y) * u.x;
+    if (Math.abs(cross) < 0.04) names.add(way.name);
+  }
+  return [...names];
+}
+
+/** Filter the geometry before computing taxi routes to every stand. Exclude reverse rapid exits. */
+export function laterExits(r: RunwayEnd, turn: Vec) {
+  const along = (p: Vec) => runwayFrame(r, p).along;
+  return connectors(r).map(name => {
+    const { node, fromRunway } = connectorPath(name);
+    return { name, exit: points[node], at: along(fromRunway[0]) };
+  }).filter(c => c.at < along(turn) - 0.04 && along(c.exit) <= c.at + 0.025)
+    .sort((a, b) => b.at - a.at);
 }

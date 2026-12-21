@@ -1,3 +1,4 @@
+import { TowerOps } from './tower';
 import { fullTowerClearance, Operations } from './operations';
 import { radioText, typedClearance } from './typed';
 import { Controllers, type Position } from './controllers';
@@ -131,6 +132,7 @@ export class World implements PilotContext {
   readonly config: string;
   readonly living?: Rng;
   readonly ops?: Operations;
+  readonly tower: TowerOps;
   readonly startUtc: number;
   readonly metar: Metar | null;
   aircraft: Aircraft[] = [];
@@ -224,6 +226,7 @@ export class World implements PilotContext {
         this.vfr = new VfrTraffic(new Rng(seed ^ 0x5f0e), this.airspace, this.departureRunways[0], opts.vfrInterval, schedule,
           !this.ops || this.ops.realism === 'beginner' ? 0 : this.ops.realism === 'expert' ? 0.35 : 0.24);
     }
+    this.tower = new TowerOps(this, seed, opts.emergencies ?? 'auto');
     this.spawnEnabled = opts.spawn ?? true;
   }
 
@@ -295,6 +298,7 @@ export class World implements PilotContext {
     this.ops?.tick(this);
 
     this.radioTick();
+    if (this.local) this.tower.tick();
     this.controllers?.tick(
       (ac) =>
         (this.busyUntil.get(this.channel(ac)) ?? 0) <= this.time &&
@@ -360,7 +364,7 @@ export class World implements PilotContext {
         return;
       }
       if (appr.gsCaptured && along < 0.05) {
-        if (this.ops?.inspections.has(rwy.id) || this.time < (this.occupiedUntil.get(rwy.id) ?? 0)) {
+        if (this.tower.closed(rwy.id) || this.time < (this.occupiedUntil.get(rwy.id) ?? 0)) {
           this.goAround(ac, `runway ${rwy.id} occupied`);
           return;
         }
@@ -389,7 +393,7 @@ export class World implements PilotContext {
   private goAround(ac: Aircraft, reason: string) {
     startMissedApproach(ac, this);
     this.score.goArounds++;
-    this.score.points += POINTS.goAround;
+    if (!this.tower.closed(ac.expectedRunway)) this.score.points += POINTS.goAround;
     this.emitEvent('goAround', ac, `${ac.callsign} going around: ${reason}`);
     if (ac.control === 'transferred') {
       // Tower hands the flight back.

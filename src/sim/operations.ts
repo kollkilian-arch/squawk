@@ -117,7 +117,8 @@ export class Operations {
     const id = ac.expectedRunway;
     if (e.reason === 'hydraulic failure' || e.reason === 'bird strike') {
       const seconds = e.services ? 120 : 240;
-      this.inspections.set(id, w.time + seconds);
+      this.inspections.set(id, Math.max(w.tower.closed(id), w.time + seconds));
+      w.tower.reset(id, 'cancelled · inspection');
       w.sys('Runway ' + id + ' closed for inspection · ' + seconds + ' seconds', ac);
     }
     w.sys(ac.callsign + ' landed · ' + (e.priority ? 'priority confirmed' : 'priority unacknowledged') +

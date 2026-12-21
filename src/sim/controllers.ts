@@ -61,6 +61,7 @@ export class Controllers {
   }
 
   private mergeOpen(ac: Aircraft, arrival: number) {
+    const gap = !ac.emergency && this.w.tower.tickets.get('spacing' + ac.expectedRunway)?.state === 'approved' ? 360 : 170;
     return !this.w.aircraft.some(
       (b) =>
         b !== ac &&
@@ -70,7 +71,7 @@ export class Controllers {
         // Two waiting flights cannot reserve each other out of the same gap.
         !(ac.lateral.kind === 'hold' && b.lateral.kind === 'hold' && ac.spawnTime < b.spawnTime) &&
         b.expectedRunway === ac.expectedRunway &&
-        (Math.abs(this.mergeTime(b) - arrival) < 170 || (b.star === ac.star && this.w.time - b.spawnTime < 160)),
+        (Math.abs(this.mergeTime(b) - arrival) < gap || (b.star === ac.star && this.w.time - b.spawnTime < 160)),
     );
   }
 
@@ -124,6 +125,7 @@ export class Controllers {
   private surface(ac: Aircraft) {
     const w = this.w;
     const phase = ac.local!.phase;
+    if (ac.local!.offer) return;
     if (ac.emergency && !ac.emergency.services) {
       ac.emergency.services = ac.emergency.priority = true;
       w.sys(ac.callsign + ' · AI Tower coordinated priority and emergency services', ac);
@@ -147,11 +149,11 @@ export class Controllers {
     if (phase === 'MISSED' && ac.alt < w.airspace.elevation + 600) return;
     if (phase === 'SHORT' || phase === 'LINED') {
       const r = w.airspace.runways.get(ac.expectedRunway)!;
-      if (w.ops?.inspections.has(r.id)) return;
+      if (w.tower.closed(r.id)) return;
       if (w.aircraft.some(b => b.emergency && b.expectedRunway === r.id && b.approach &&
         runwayFrame(r, b.pos).along < 12)) return;
       const last = this.releases.get(r.id);
-      if ([...this.releases.values()].some((release) => w.time - release.time < 75)) return;
+      if ([...this.releases.values()].some((release) => w.time - release.time < 90)) return;
       if (last && w.time - last.time < Math.max(90, wakeMinimum(last.recat, ac.type.recat) * 24)) return;
       // Leave room for line-up and the roll before a landing aircraft reaches the threshold.
       if (w.aircraft.some((b) => b.approach?.runway === r.id && b.approach.locEstablished && runwayFrame(r, b.pos).along < RELEASE_CUTOFF_NM)) return;
@@ -176,7 +178,7 @@ export class Controllers {
       const r = w.airspace.runways.get(ac.expectedRunway)!;
       const d = runwayFrame(r, ac.pos).along;
       if (d > 5) return;
-      if (w.ops?.inspections.has(r.id)) return d < 2 ? 'GA' : undefined;
+      if (w.tower.closed(r.id)) return d < 2 ? 'GA' : undefined;
       if (
         d < 1.6 &&
         w.aircraft.some(
@@ -218,15 +220,26 @@ export class Controllers {
         return q.along > -0.5 && ((Math.max(0, q.along) + Math.abs(q.xte)) / Math.max(b.gs, 120)) * 3600 < needed + 30;
       });
       if (ac.local!.landing) return;
-      if (busy || w.ops?.traffic.has(ac.id) || w.ops?.inspections.has(r.id)) return ac.local!.extended || ac.local!.base ? undefined : 'EXTEND';
+      if (busy || w.ops?.traffic.has(ac.id) || w.tower.closed(r.id)) return ac.local!.extended || ac.local!.base ? undefined : 'EXTEND';
       return ac.vfr.circuits ? 'TGO' : 'LAND';
     }
     // HOLD and GA are discretionary, never routine taxi or landing instructions.
     return localActions(ac).find(([key]) => key !== 'HOLD' && key !== 'GA')?.[0];
   }
 
-  // Check the SID against projected low-level traffic before release and again
-  // before climbing through the arrivals. Use copies so prediction cannot fly the aircraft.
+  /** AI releases are recorded when sent. Player releases count once read back. */
+  recordRelease(ac: Aircraft) {
+    if (this.staffed(ac)) this.releases.set(ac.expectedRunway, { time: this.w.time, recat: ac.type.recat });
+  }
+
+  releaseAvailable(ac: Aircraft) {
+    const last = this.releases.get(ac.expectedRunway);
+    if (last && this.w.time - last.time < Math.max(90, wakeMinimum(last.recat, ac.type.recat) * 24)) return false;
+    return this.clearClimb(ac, true) && !this.w.aircraft.some(b => b !== ac && b.expectedRunway === ac.expectedRunway &&
+      (b.local?.phase === 'MISSED' || b.lateral.kind === 'missed' || b.local?.rejected));
+  }
+
+  // Check the SID against projected traffic using copies so prediction cannot fly the aircraft.
   private clearClimb(ac: Aircraft, release: boolean, directFix?: string) {
     const w = this.w;
     const traffic = w.aircraft.filter((b) => b !== ac && airborne(b) && b.alt < 17000 && dist(ac.pos, b.pos) < 52);
@@ -355,6 +368,7 @@ export class Controllers {
         waiting++;
       }
     }
+    if (this.w.tower.tickets.get('spacing' + runway)?.state === 'approved') return 18;
     if (!waiting) return 0;
     // At roughly 180 kt allow 2 minutes for rollout, vacation and radio
     // calls, then up to two extra minutes for a second release.
@@ -458,12 +472,12 @@ export class Controllers {
       const intercept = Math.min(north ? 5000 : 4000, r.faf.alt);
       if (ac.clearedAlt > intercept + 200) return 'A' + intercept / 100 + ' S' + speed;
       if (north && ac.assignedSpeed !== speed) return 'S' + speed;
-      if (along < (north ? 14 : 16)) return;
+      if (along < (north ? 14 : w.arrivalRunways.length > 1 ? 17 : 16)) return;
       // Extend the downwind until preceding traffic has opened a usable final gap.
       // Limit extra vectoring for departures to 20 NM. Keep the remaining
       // downwind available for arrival separation and wake spacing.
       const departureGap = !ac.emergency && along < 20 ? this.departureGapNm(r.id) : 0;
-      const closed = (w.ops?.inspections.get(r.id) ?? 0) - w.time;
+      const closed = w.tower.closed(r.id) - w.time;
       if (closed > along * 15 && along < 23) return;
       const blocked = w.aircraft.some((b) => {
         if (b === ac || b.done || b.expectedRunway !== r.id || b.kind !== 'arr') return false;
