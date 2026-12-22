@@ -702,10 +702,15 @@ export class Aerodrome {
    */
   private clash(ac: Aircraft, cmd: string, plan?: TaxiPlan): string | undefined {
     if (['TO', 'ITO', 'LUAW', 'LAND'].includes(cmd)) {
+      const r = this.runway(ac);
+      // Line-up behind traffic already rolling or rolling out past this entry, as Tower does to keep the runway busy.
+      const entry = cmd === 'LUAW' && Math.min(...[accessOf(r, ac).hold, ...accessOf(r, ac).lineup].map(p => runwayFrame(r, p).along));
+      const behind = (b: Aircraft) => entry !== false && b.expectedRunway === ac.expectedRunway && !b.local!.rejected &&
+        (b.local!.phase === 'ROLL' || b.local!.phase === 'ROLLOUT') && runwayFrame(r, b.pos).along + FOLLOW_STOP < entry;
       const busy = this.others(ac).some(
-        (b) =>
+        (b) => !behind(b) && (
           ['TO', 'ITO', 'LUAW', 'LAND'].includes(b.local!.pending ?? '') || ['ENTERING', 'LINED', 'ROLL', 'LANDING'].includes(b.local!.phase) ||
-          (b.local!.phase === 'ROLLOUT' && cmd !== 'LAND' && !clearOfRunway(this.runway(b), b)),
+          (b.local!.phase === 'ROLLOUT' && cmd !== 'LAND' && !clearOfRunway(this.runway(b), b))),
       );
       return busy || (cmd === 'LAND' && this.runwayBlocked(ac)) ? 'Runway occupied or reserved' : undefined;
     }

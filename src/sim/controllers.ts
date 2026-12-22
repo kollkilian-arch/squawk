@@ -1,5 +1,7 @@
 import { parallelThreats, simultaneousMissed } from './parallel';
-import { airborne, clearOfRunway, isTakeoff, localActions, sector, unitOf } from './aerodrome';
+import { airborne, clearOfRunway, isTakeoff, localActions, requestedEntry, sector, unitOf } from './aerodrome';
+import { connectors, runwayAccess } from './surface';
+import { pathLength } from './tower';
 import { altFromFL, runwayFrame, trueToMag } from './airspace';
 import { headingForTrack, minimumsNm, trueAirspeed, updateAircraft } from './aircraft';
 import { sidSpeedLimit } from './pilot';
@@ -167,11 +169,12 @@ export class Controllers {
       if (approved && approved !== ac && phase !== 'LINED' && w.tower.eligible(approved)) return;
       if (w.aircraft.some(b => b.emergency && b.expectedRunway === r.id && b.approach &&
         runwayFrame(r, b.pos).along < 12)) return;
-      const last = this.releases.get(r.id);
-      if ([...this.releases.values()].some((release) => w.time - release.time < 90)) return;
-      if (last && w.time - last.time < Math.max(Number(w.flow.active("spacing", r.id)?.value ?? 90), 90, wakeMinimum(last.recat, ac.type.recat) * 24)) return;
       // Leave room for line-up and the roll before a landing aircraft reaches the threshold.
-      if (w.aircraft.some((b) => b.approach?.runway === r.id && b.approach.locEstablished && runwayFrame(r, b.pos).along < RELEASE_CUTOFF_NM)) return;
+      // Inside the cutoff, a medium waiting at the holding point can still go with an immediate (rolling) takeoff.
+      const final = Math.min(...w.aircraft.filter((b) => b.approach?.runway === r.id && b.approach.locEstablished).map((b) => runwayFrame(r, b.pos).along));
+      const immediate = final < RELEASE_CUTOFF_NM;
+      // A flight already lined up may still go in that window too: it is the quickest way off the runway.
+      if (immediate && (final < RELEASE_CUTOFF_NM - 1 || (phase === 'SHORT' && (ac.type.wtc === 'H' || ac.type.wtc === 'J')))) return;
       // Nor in front of a VFR flight cleared to land or turning final.
       if (w.aircraft.some(b => {
         if (!b.vfr || b.expectedRunway !== r.id) return false;
@@ -182,12 +185,24 @@ export class Controllers {
         const nm = Math.max(0, BASE_NM - p.along) + Math.abs(p.xte) + Math.max(p.along, BASE_NM);
         return nm * 3600 / Math.max(b.gs, 95) < 125;
       })) return;
+      // Only release spacing left to wait for: line up behind the previous departure (the runway check allows it once that one is past the entry).
+      const last = this.releases.get(r.id);
+      // Spacing assumes the line-up still to come; a flight already lined up waits that time too, so the airborne gap is unchanged.
+      const p = w.tower.performance(ac);
+      const lineup = (pathLength(w.local!.holdingPoint(ac), p.lineup) * 3600) / Math.max(p.entrySpeed, 5);
+      const ready = (phase === 'LINED' ? lineup : 0) + Math.max(...[...this.releases.values()].map((release) => release.time + 90),
+        last ? last.time + Math.max(Number(w.flow.active("spacing", r.id)?.value ?? 90), 90, wakeMinimum(last.recat, ac.type.recat) * 24) : 0);
+      // Never leave a flight lined up when an arrival could reach the cutoff first (160 kt, the wait once lined up, readbacks,
+      // a minute for the climb-out to clear). Nor when it is not clear now: a flight lined up cannot leave the runway again.
+      if (w.time < ready) return phase === 'SHORT' && !immediate && ((final - RELEASE_CUTOFF_NM) * 3600) / 160 > ready + lineup - w.time + 90 &&
+        // A VFR flight on downwind would otherwise find the runway occupied every time it is ready to turn in.
+        !w.aircraft.some((b) => b.vfr && b.expectedRunway === r.id && b.local?.phase === 'DOWNWIND') && (ac.vfr || this.clearClimb(ac, true)) ? 'LUAW' : undefined;
       // VFR departures are not separated from IFR traffic: no climb check.
-      if (!ac.vfr && !this.clearClimb(ac, true)) {
+      if (!ac.vfr && !this.clearClimb(ac, true, undefined, phase === 'LINED' ? lineup : 0)) {
         this.plans.get(ac)!.next = w.time + 10;
         return;
       }
-      return 'TO';
+      return immediate && phase === 'SHORT' ? 'ITO' : 'TO';
     }
     if (phase === 'FINAL') {
       const r = w.airspace.runways.get(ac.expectedRunway)!;
@@ -246,7 +261,32 @@ export class Controllers {
       return ac.vfr.circuits ? 'TGO' : 'LAND';
     }
     // HOLD and GA are discretionary, never routine taxi or landing instructions.
-    return localActions(ac).find(([key]) => key !== 'HOLD' && key !== 'GA')?.[0];
+    const cmd = localActions(ac).find(([key]) => key !== 'HOLD' && key !== 'GA')?.[0];
+    return cmd === 'TAXI' && ['READY', 'ENTRY'].includes(phase) ? this.holdingPoint(ac) ?? cmd : cmd;
+  }
+
+  /** Munich Ground spreads departures over the holding points rather than queueing them all at the standard one. */
+  private holdingPoint(ac: Aircraft) {
+    const w = this.w, f = ac.local!;
+    // shortcut: Munich only; at EDDN it gridlocks the taxiways. Extend once other layouts are checked.
+    if (w.airspace.icao !== 'EDDM' || ac.kind !== 'dep' || ac.vfr || requestedEntry(f)) return;
+    const r = w.airspace.runways.get(ac.expectedRunway)!;
+    const load = (name: string) => w.aircraft.filter((b) => b !== ac && !b.done && b.kind === 'dep' && b.expectedRunway === r.id &&
+      b.local?.intersection === name && ['TAXI', 'STOPPED', 'HOLDING', 'QUEUED', 'SHORT'].includes(b.local.phase)).length;
+    let best: string | undefined, least = load(f.intersection) - 1;
+    if (least < 1) return;
+    // Heavies keep at least the standard runway length; others may take an intersection with enough performance (checked by the plan).
+    const full = ac.type.wtc === 'H' || ac.type.wtc === 'J' ? w.tower.performance(ac).available : 0;
+    for (const name of connectors(r)) {
+      if (name === f.intersection || !runwayAccess(r, name) || w.tower.performance(ac, name).available < full) continue;
+      const n = load(name);
+      if (n >= least) continue;
+      const plan = w.local!.plan(ac, 'TAXI', ['TO', 'POINT', name]);
+      if (typeof plan === 'string' || plan.after || plan.intersection !== name) continue;
+      best = name;
+      least = n;
+    }
+    return best && 'TAXI TO POINT ' + best;
   }
 
   /** AI releases are recorded when sent. Player releases count once read back. */
@@ -267,7 +307,7 @@ export class Controllers {
   }
 
   // Check the SID against projected traffic using copies so prediction cannot fly the aircraft.
-  private clearClimb(ac: Aircraft, release: boolean, directFix?: string) {
+  private clearClimb(ac: Aircraft, release: boolean, directFix?: string, lined = 0) {
     const w = this.w;
     const traffic = w.aircraft.filter((b) => b !== ac && airborne(b) && b.alt < 17000 && dist(ac.pos, b.pos) < 52);
     if (!traffic.length) return true;
@@ -289,7 +329,8 @@ export class Controllers {
     let level = true;
     const initial = altFromFL(w.airspace.sidInitialFL, w.qnh);
     for (let t = 0; t < 280; t += 4) {
-      const flying = !release || t >= 76;
+      // About 76 s from the takeoff clearance to the runway end, less the line-up a lined-up flight has already done.
+      const flying = !release || t >= 76 - lined;
       if (flying) updateAircraft(dep, 4, w);
       for (const other of others) {
         if (
