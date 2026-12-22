@@ -1,10 +1,10 @@
 {
   "_source": "Simulation rules. Sources and exceptions in README.md, Munich surface data.",
-  "terminal2": ["DLH", "CLH", "AUA", "SWR", "AEE", "DLA", "UAL"],
+  "terminal2": ["DLH", "CLH", "AUA", "SWR", "AEE", "DLA", "LHX", "UAL"],
   "regional": ["CRJ9", "DH8D", "E190", "E195"],
   "spanClassMetres": {
     "C56X": 30, "CRJ9": 30, "DH8D": 30,
-    "A319": 36, "A320": 36, "A321": 36, "B738": 36, "E190": 36, "E195": 36, "A20N": 36, "A21N": 36, "BCS3": 36,
+    "A319": 36, "A320": 36, "A321": 36, "B738": 36, "E190": 36, "E195": 36, "A20N": 36, "A21N": 36, "BCS3": 36, "B38M": 36,
     "A333": 65, "A359": 65, "B77W": 65, "B789": 65, "A332": 65, "A339": 65, "A346": 65, "A388": 80
   },
   "standPools": {

@@ -55,6 +55,8 @@ const ALIASES: Record<string, string[]> = {
   scandinavian: ['scandinavia', 'scandinavian airlines'],
   dolomiti: ['dolomite', 'dolomites', 'dolo mighty'],
   discover: ['discovery', 'discovered'],
+  cityair: ['city air', 'city airs', 'cityair'],
+  tuijet: ['tui jet', 'tooey jet', 'tui jets', 'tuijet'],
 };
 
 const MIN_SCORE = 0.72;

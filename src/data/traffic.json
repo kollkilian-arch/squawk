@@ -57,7 +57,7 @@
     {
       "icao": "CLH",
       "tele": "Hansaline",
-      "weight": 12,
+      "weight": 6,
       "alnum": true,
       "origins": [
         "EDDH",
@@ -323,6 +323,44 @@
         "A320",
         "A332",
         "A333"
+      ]
+    },
+    {
+      "icao": "LHX",
+      "tele": "Cityair",
+      "weight": 8,
+      "alnum": true,
+      "origins": [
+        "EDDH",
+        "EDDB",
+        "EDDK",
+        "EDDL",
+        "EKCH",
+        "EBBR",
+        "LIRF",
+        "LEBL",
+        "LFMN"
+      ],
+      "types": [
+        "A319",
+        "A20N",
+        "A20N"
+      ]
+    },
+    {
+      "icao": "TUI",
+      "tele": "Tuijet",
+      "weight": 3,
+      "alnum": true,
+      "origins": [
+        "LEPA",
+        "HEGN",
+        "LGAV"
+      ],
+      "types": [
+        "B738",
+        "B38M",
+        "B38M"
       ]
     }
   ],

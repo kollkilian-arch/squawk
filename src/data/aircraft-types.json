@@ -15,6 +15,7 @@
     "A332": { "wtc": "H", "recat": "C", "climb": 1900, "descent": 1800, "app": 140, "minLow": 170, "minHigh": 230 },
     "A339": { "wtc": "H", "recat": "C", "climb": 1900, "descent": 1800, "app": 140, "minLow": 170, "minHigh": 230 },
     "A346": { "wtc": "H", "recat": "B", "climb": 1500, "descent": 1800, "app": 150, "minLow": 180, "minHigh": 240 },
+    "B38M": { "wtc": "M", "recat": "D", "climb": 2600, "descent": 2200, "app": 145, "minLow": 165, "minHigh": 220 },
     "A333": { "wtc": "H", "recat": "C", "climb": 1800, "descent": 1800, "app": 140, "minLow": 170, "minHigh": 230 },
     "B789": { "wtc": "H", "recat": "C", "climb": 2000, "descent": 2000, "app": 145, "minLow": 170, "minHigh": 230 },
     "A359": { "wtc": "H", "recat": "B", "climb": 2000, "descent": 2000, "app": 140, "minLow": 170, "minHigh": 230 },
