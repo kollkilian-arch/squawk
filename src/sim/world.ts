@@ -140,6 +140,8 @@ export class World implements PilotContext {
   readonly startUtc: number;
   readonly metar: Metar | null;
   aircraft: Aircraft[] = [];
+  /** Flights the player has given an instruction to. */
+  private worked = new WeakSet<Aircraft>();
   score: Score = {
     points: 0,
     landed: 0,
@@ -398,7 +400,7 @@ export class World implements PilotContext {
         this.ops?.landed(this, ac);
         ac.done = 'landed';
         this.score.landed++;
-        this.score.points += POINTS.landed;
+        if (this.credited(ac)) this.score.points += POINTS.landed;
         this.emitEvent('landed', ac, `${ac.callsign} landed runway ${rwy.id}`);
         return;
       }
@@ -408,7 +410,7 @@ export class World implements PilotContext {
       ac.done = 'left';
       if (ac.control !== 'transferred') {
         this.score.leftAirspace++;
-        this.score.points += POINTS.left;
+        if (this.staffed(ac)) this.score.points += POINTS.left;
         this.emitEvent('left', ac, `${ac.callsign} left your airspace`);
       }
     }
@@ -417,7 +419,7 @@ export class World implements PilotContext {
   private goAround(ac: Aircraft, reason: string) {
     startMissedApproach(ac, this);
     this.score.goArounds++;
-    if (!this.tower.closed(ac.expectedRunway)) this.score.points += POINTS.goAround;
+    if (this.staffed(ac) && !this.tower.closed(ac.expectedRunway)) this.score.points += POINTS.goAround;
     this.emitEvent('goAround', ac, `${ac.callsign} going around: ${reason}`);
     if (ac.control === 'transferred') {
       // Tower hands the flight back.
@@ -436,12 +438,12 @@ export class World implements PilotContext {
   /** Departure handed to Center: score it, then Center climbs it to cruise and sends it on its way. */
   private departed(ac: Aircraft) {
     this.score.departed++;
-    this.score.points += POINTS.departed;
+    if (this.credited(ac)) this.score.points += POINTS.departed;
     const cfl = ac.clearedIsFL && ac.clearedFL !== null ? ac.clearedFL : Math.round(flFromAlt(ac.clearedAlt, this.qnh));
     this.emitEvent('departed', ac, `${ac.callsign} handed to Center (${ac.sid ?? ''}, cleared FL${String(cfl).padStart(3, '0')})`);
     if (cfl < HANDOFF_MIN_FL && !this.flow.active('handover', ac.id)) {
       this.score.lowHandoffs++;
-      this.score.points += POINTS.lowHandoff;
+      if (this.staffed(ac)) this.score.points += POINTS.lowHandoff;
       this.emitEvent(
         'lowHandoff',
         ac,
@@ -619,6 +621,11 @@ export class World implements PilotContext {
     return this.controllers?.staffed(ac) ?? true;
   }
 
+  /** A finished flight earns points only if the player worked it, even when an AI position finishes it. */
+  credited(ac: Aircraft) {
+    return !this.controllers || this.worked.has(ac);
+  }
+
   assume(id: string) {
     const ac = this.get(id);
     if (ac && this.staffed(ac) && ((!ac.local && !this.local?.linked) || ac.onFrequency) && ac.control === 'incoming')
@@ -639,7 +646,10 @@ export class World implements PilotContext {
       if (this.aircraft.some(a => a.callsign === words[0])) words.shift();
       if (fullTowerClearance(words[0]) && !(words[0] === 'CROSS' && words[1] === 'CONTROL' && words[2] === 'ZONE')) return { ok: false, error: 'Expert Tower · use full clearance with runway or route' };
     }
-    return this.dispatch(converted, selectedId, false);
+    const result = this.dispatch(converted, selectedId, false);
+    const ac = result.ok && this.get(result.acId ?? null);
+    if (ac) this.worked.add(ac);
+    return result;
   }
 
   private dispatch(input: string, selectedId: string | null, automatic: boolean): { ok: boolean; error?: string; acId?: string } {

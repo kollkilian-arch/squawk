@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { loadLiveWeather } from '../src/game/weather';
 import { ceiling, configForWind, lowVisibility, parseMetar } from '../src/sim/metar';
 import { readSettings, settingsQuery, DEFAULTS } from '../src/game/settings';
 import { makeWorld } from './helpers';
@@ -67,5 +68,14 @@ describe('session settings in the URL', () => {
     expect(readSettings('?stt=cloud').stt).toBe('browser');
     expect(readSettings('?rwy=33&wx=foo&seed=abc&arr=-5').rwy).toBe('auto');
     expect(readSettings('?arr=-5').arr).toBe(0);
+  });
+});
+
+describe('live weather age', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it.each([[10, true], [600, true], [800, false]])('report %i min old is used: %s', async (age, used) => {
+    const observed = new Date(Date.now() - age * 60000).toISOString();
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ raw: 'EDDM 191220Z 06005KT 6000 SCT001 01/00 Q0998', observed })));
+    expect((await loadLiveWeather()) !== null).toBe(used);
   });
 });

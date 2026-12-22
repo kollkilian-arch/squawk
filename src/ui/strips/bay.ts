@@ -23,6 +23,7 @@ export class StripBay {
   private strips = new Map<string, StripRec>();
   private order: string[] = []; // sequence of controlled strips, controller-defined
   private dragging: string | null = null;
+  private pressed = false;
   selectedId: string | null = null;
   onSelect: (id: string) => void = () => {};
   /** Right-click on a strip: quick actions, like a click on the radar label. */
@@ -42,6 +43,13 @@ export class StripBay {
       e.preventDefault();
       this.onSelect(el.dataset.id);
       this.onContext(el.dataset.id, e);
+    });
+    // Not :active, which Chrome leaves set after a drag. A drag ends the press with pointercancel.
+    root.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || !(e.target as HTMLElement).closest('.strip')) return;
+      this.pressed = true;
+      const release = () => (this.pressed = false);
+      for (const end of ['pointerup', 'pointercancel']) root.ownerDocument.addEventListener(end, release, { once: true });
     });
     root.addEventListener('dragstart', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('.strip');
@@ -116,7 +124,8 @@ export class StripBay {
         this.strips.delete(s.id);
       }
     }
-    if (!this.dragging) this.render();
+    // Replacing a strip between mouse down and up would lose the click.
+    if (!this.dragging && !this.pressed) this.render();
   }
 
   /**

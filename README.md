@@ -249,7 +249,7 @@ Run `node scripts/import-eddm-surface.mjs` to refresh from the OSM map API, or p
 
 The game starts with the current EDDM METAR: wind, QNH, visibility, cloud and the runway direction follow it (`src/sim/metar.ts`).
 
-aviationweather.gov does not allow browser requests from other sites, so the METAR is fetched at build time instead: `scripts/fetch-metar.mjs` writes `public/weather/metar.json`, which is served from the game's own domain. The deploy workflow runs on a schedule (minute 27 and 57 of every hour) to keep it current. If the file is missing or older than three hours, the game falls back to random weather and says so.
+aviationweather.gov does not allow browser requests from other sites, so the METAR is fetched at build time instead: `scripts/fetch-metar.mjs` writes `public/weather/metar.json`, which is served from the game's own domain. The deploy workflow runs on a schedule (minute 27 and 57 of every hour) to keep it current. If the file is missing or older than twelve hours (GitHub often runs the schedule hours late), the game falls back to random weather and says so.
 
 ## Pilot voices
 

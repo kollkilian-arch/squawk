@@ -1238,7 +1238,7 @@ export class Aerodrome {
     if (destination !== 'APP') {
       if (ac.kind === 'dep') w.score.departed++;
       else if (!this.linked && !ac.vfr?.exit) w.score.landed++;
-      w.score.points += 80;
+      if (w.credited(ac)) w.score.points += 80;
       const parked = ac.kind === 'arr' && destination.startsWith('parked');
       w.emitEvent(parked ? 'parked' : 'handoff', ac, `${ac.callsign} · ${destination}`);
     }
@@ -1258,7 +1258,7 @@ export class Aerodrome {
     }
     this.w.score.goArounds++;
     this.w.tower.reset(ac.expectedRunway, 'cancelled · go-around');
-    if (!instructed && ac.local!.pending !== 'GA' && penalty && !this.w.tower.closed(ac.expectedRunway)) this.w.score.points -= 150;
+    if (!instructed && ac.local!.pending !== 'GA' && penalty && this.w.staffed(ac) && !this.w.tower.closed(ac.expectedRunway)) this.w.score.points -= 150;
     this.w.emitEvent('goAround', ac, ac.callsign + ' going around' + (reason ? ' · ' + reason : ''));
     if (!instructed) this.w.queuePilot(ac, join([callsignPhrase(ac), phrase('going around' + (reason ? ', ' + reason : ''))]));
   }
@@ -1361,7 +1361,7 @@ export class Aerodrome {
     if (dist(ac.pos, r.thr) > 12) {
       ac.done = 'left';
       w.score.leftAirspace++;
-      w.score.points -= 200;
+      if (w.staffed(ac)) w.score.points -= 200;
       w.emitEvent('left', ac, ac.callsign + ' left without frequency change');
     }
   }
@@ -1398,7 +1398,7 @@ export class Aerodrome {
   private collide(a: Aircraft, b: Aircraft) {
     const w = this.w;
     w.score.collisions++;
-    w.score.points -= 1000;
+    if (w.staffed(a) || w.staffed(b)) w.score.points -= 1000;
     w.emitEvent('collision', a, `${a.callsign} and ${b.callsign} collided on runway ${a.expectedRunway}`);
     for (const x of [a, b]) {
       x.local!.phase = 'DONE';
@@ -1512,7 +1512,7 @@ export class Aerodrome {
       if ((f.phase === 'AIRBORNE' || !r.missed.turnDme) && dist(ac.pos, r.thr) > 10) {
         ac.done = 'left';
         w.score.leftAirspace++;
-        w.score.points -= 200;
+        if (w.staffed(ac)) w.score.points -= 200;
         w.emitEvent('left', ac, ac.callsign + ' left without transfer');
       }
     } else if (f.route.length && f.phase !== 'STOPPED') {

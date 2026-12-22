@@ -36,6 +36,27 @@ describe('unattended positions', () => {
     expect(w.issue(dep.callsign + ' CLR', null).error).toContain('AI');
     expect(w.issue('CLR', dep.id).ok).toBe(false);
   });
+  it.each(['DEL', 'DEP'] as const)('does not score AI work for an idle player at %s', (position) => {
+    const w = makeWorld({ position, spawn: true });
+    let parked = 0;
+    let aiGoAround = 0;
+    w.onEvent((e) => {
+      const ac = w.get(e.acId)!;
+      if (e.kind === 'parked') parked++;
+      if (e.kind === 'goAround' && !w.staffed(ac)) aiGoAround++;
+    });
+    // Only an idle player's own late calls and safety events may cost points.
+    for (let i = 0; i < 3600; i++) {
+      const before = { ...w.score };
+      const seen = parked + aiGoAround;
+      w.step();
+      if (parked + aiGoAround > seen && before.lateContacts === w.score.lateContacts && before.losSeconds === w.score.losSeconds &&
+          before.wakeEvents === w.score.wakeEvents && before.msawEvents === w.score.msawEvents && before.leftAirspace === w.score.leftAirspace)
+        expect(w.score.points).toBe(before.points);
+      expect(w.score.points).toBeLessThanOrEqual(before.points);
+    }
+    expect(parked).toBeGreaterThan(0);
+  });
   it.each(['08', '26'])('takes a single Delivery handoff through every remaining station on %s', (config) => {
     const w = makeWorld({ position: 'DEL', spawn: true, meanInterval: 0, config });
     const units = new Set<string>();
@@ -51,6 +72,7 @@ describe('unattended positions', () => {
     for (let i = 0; i < 1500 && !w.score.departed; i++) w.step();
     expect([...units]).toEqual(['DEL', 'APR', 'GRD', 'TWR', 'DEP']);
     expect(w.score.departed).toBe(1);
+    expect(w.score.points).toBe(80); // the player worked it, AI finished it
     expect(w.score.lowHandoffs).toBe(0);
     expect(a.control).toBe('transferred');
   });

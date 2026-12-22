@@ -8,8 +8,8 @@ export interface LiveWeather {
   ageMin: number | null;
 }
 
-/** Older observations are treated as unavailable (the scheduled fetch has stopped). */
-const MAX_AGE_MIN = 180;
+/** Older observations are treated as unavailable. GitHub often runs the half-hourly fetch hours late, so allow for that. */
+const MAX_AGE_MIN = 720;
 
 /** Loads the METAR copy deployed next to the game (see scripts/fetch-metar.mjs). Null if missing or stale. */
 export async function loadLiveWeather(): Promise<LiveWeather | null> {
