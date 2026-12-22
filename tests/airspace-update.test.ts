@@ -177,6 +177,8 @@ describe('Living Airspace', () => {
       w.time = 600;
       w.step();
       expect(!!arr.emergency).toBe(realism === 'expert');
+      if (realism === 'expert')
+        for (const callsign of [arr.callsign, arr.flightId]) expect(w.issue(callsign + ' LAND', null).error).toContain('Expert Tower');
       expect(w.issue('LAND', arr.id).ok).toBe(realism === 'beginner');
       if (realism === 'expert') expect(w.issue('runway 28, cleared to land', arr.id).ok).toBe(true);
     }

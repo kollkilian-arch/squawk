@@ -8,7 +8,7 @@ import { Controllers, type Position } from './controllers';
 import { Aerodrome, airborne, frequency, unitOf, type LocalStation } from './aerodrome';
 import { altFromFL, flFromAlt, loadAirspace, runwayFrame, transitionLevel, type Airspace } from './airspace';
 import { updateAircraft } from './aircraft';
-import { parseCommand, type Command } from './commands';
+import { CALLSIGN_RE, parseCommand, type Command } from './commands';
 import { dist } from './geo';
 import { join, spokenFix, type Phrase } from './phraseology';
 import {
@@ -643,7 +643,7 @@ export class World implements PilotContext {
     const converted = typedClearance(this, input, selectedId);
     if (this.ops?.realism === 'expert' && this.local) {
       const words = radioText(input).split(' ');
-      if (this.aircraft.some(a => a.callsign === words[0])) words.shift();
+      if (CALLSIGN_RE.test(words[0]) || this.aircraft.some(a => a.callsign === words[0])) words.shift();
       if (fullTowerClearance(words[0]) && !(words[0] === 'CROSS' && words[1] === 'CONTROL' && words[2] === 'ZONE')) return { ok: false, error: 'Expert Tower · use full clearance with runway or route' };
     }
     const result = this.dispatch(converted, selectedId, false);

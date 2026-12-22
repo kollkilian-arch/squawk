@@ -100,6 +100,8 @@ export class Session {
   private popups = new Map<Pane, Window>();
   private planningWindows = new Map<RadarPanel, Window>();
   private radarWindows = new Set<Window>();
+  /** Only goes up: reusing the name of an open window would overwrite it. */
+  private radarCount = 1;
   private mini?: RadarScope;
   private miniOn = true;
   private freqOn = true;
@@ -783,6 +785,8 @@ export class Session {
     this.lines.push(line);
     this.select(this.selectedId);
     this.bindKeys(w);
+    // Browsers slow the timers of a hidden main window; the pop-out's own timer keeps the game running.
+    w.setInterval(() => this.tick(), 100);
     w.addEventListener('pagehide', () => {
       this.lines = this.lines.filter((l) => l !== line);
     });
@@ -857,7 +861,7 @@ export class Session {
 
   /** A second radar in its own window, starting on the finals of the arrival runways. */
   private openRadar() {
-    const n = this.radarWindows.size + 2;
+    const n = ++this.radarCount;
     const w = this.openWindow(`squawk-radar-${n}`, `Radar ${n}`, 'popup,width=1000,height=900');
     if (!w) return;
     const d = w.document;
