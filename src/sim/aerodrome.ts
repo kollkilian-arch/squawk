@@ -126,7 +126,7 @@ const actions = {
   HOLDING: { TWR: 'Contact Tower' },
   QUEUED: {},
   SHORT: { LUAW: 'Line up and wait', ...takeoffActions },
-  ENTERING: {},
+  ENTERING: takeoffActions,
   LINED: takeoffActions,
   ROLL: {},
   AIRBORNE: { DEP: 'Contact Departure' },
@@ -262,6 +262,8 @@ export function localActions(ac: Aircraft, w?: World): [string, string][] {
   if (f.behind) return [['CANCEL', 'Cancel conditional line-up']];
   if (f.phase === 'VFRIN' && ac.vfr?.exit) return [['CROSS', 'Clear transit via ' + ac.vfr.exit]];
   if (f.phase === 'INBOUND' && !f.stand) return [];
+  // Already cleared for takeoff before reaching the centre line.
+  if (f.phase === 'ENTERING' && f.takeoff) return [];
   const leader = w && (f.phase === 'SHORT' || f.phase === 'DOWNWIND') ? landingTraffic(w, ac) : undefined;
   if (f.phase === 'SHORT' && leader) return [...Object.entries(actions.SHORT), ['BEHIND ' + leader.callsign + ' LUAW', 'Line up behind ' + leader.callsign]];
   if (f.phase === 'DOWNWIND') {
@@ -840,6 +842,7 @@ export class Aerodrome {
             phase === 'TAXI' &&
             (f.phase === 'ENTRY' || (f.phase === 'HOLDING' && cmd === 'TWR') || (f.phase === 'SHORT' && (isTakeoff(cmd) || cmd === 'LUAW'))) &&
             cmd !== 'HOLD';
+          const linedUp = phase === 'ENTERING' && f.phase === 'LINED';
           const turnedFinal = phase === 'DOWNWIND' && f.phase === 'FINAL' && (cmd === 'LAND' || cmd === 'TGO');
           if (this.w.tower.closed(ac.expectedRunway) && ['TO','ITO','LUAW','BEHIND','LAND','TGO'].includes(cmd)) {
             this.w.queuePilot(ac, join([callsignPhrase(ac), phrase('unable, runway closed')]));
@@ -851,7 +854,7 @@ export class Aerodrome {
             f.behind = { id: leader.id, callsign: leader.callsign };
             if (ac.crew) ac.crew.request = undefined;
             if (cmd === 'FOLLOW') this.apply(ac, 'EXTEND');
-          } else if (!unable && (phase === f.phase || arrived || turnedFinal)) {
+          } else if (!unable && (phase === f.phase || arrived || linedUp || turnedFinal)) {
             if (ac.crew && (ac.crew.request === 'CHECK RWY' ||
                 (ac.crew.request === 'SHORT APP' && ['EXTEND','SHORTAPP','LAND','TGO'].includes(cmd)) ||
                 (ac.crew.request === 'IMMEDIATE' && ['LUAW','TO','ITO','HOLD'].includes(cmd)))) ac.crew.request = undefined;
@@ -1097,6 +1100,8 @@ export class Aerodrome {
       case 'ITO':
         if (isTakeoff(cmd)) this.w.controllers?.recordRelease(ac);
         if (f.phase === 'LINED') f.phase = 'ROLL';
+        // Still lining up: it rolls without stopping once it is on the centre line.
+        else if (f.phase === 'ENTERING') f.takeoff = isTakeoff(cmd) ? cmd : undefined;
         else {
           // From the last stretch of the taxi the aircraft carries straight on to the runway without stopping.
           const lineup = this.access(ac).lineup;

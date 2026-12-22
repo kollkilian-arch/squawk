@@ -61,7 +61,7 @@ export function guidance(w: World, ac: Aircraft, key: string, result: Review, en
     view.taxi = { path: route, label, bad: false };
     if (key === 'TAXI' && ac.kind === 'dep') view.hold = route.at(-1);
   }
-  if (departure && f.phase !== 'LINED') view.hold = w.local.holdingPoint(ac);
+  if (departure && f.phase !== 'LINED' && f.phase !== 'ENTERING') view.hold = w.local.holdingPoint(ac);
   if (advice && runwayUse) {
     const status = runwayStatus(r, opposite, w.aircraft.filter(b => b !== ac));
     const occupant = status.traffic.find(b => {

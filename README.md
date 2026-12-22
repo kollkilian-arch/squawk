@@ -200,7 +200,7 @@ Choose **Practice** and select a position on the start page or use `?station=DEL
 | Delivery | `CLR` issues the filed destination, SID, runway, initial level and squawk. Transfer with `GRD`. | Departures only |
 | Apron | `PUSH`, then `ENTRY`, then transfer to `GRD`. | `TAXI` from the entry to the stand. |
 | Ground | `PUSH`, then `TAXI` when ready, then `TWR` at the holding point. | `TAXI` to the assigned stand. Use `HOLD` and `TAXI` to stop and resume either flow. |
-| Tower | Optional `LUAW` to line up, `TO` for takeoff or `ITO` for immediate departure, then `DEP` once airborne. | `LAND` before 1 NM final, then `GRD` after vacating. Use `GA` for a go-around and `APP` to transfer it. |
+| Tower | Optional `LUAW` to line up, `TO` for takeoff or `ITO` for immediate departure (also while still lining up), then `DEP` once airborne. | `LAND` before 1 NM final, then `GRD` after vacating. Use `GA` for a go-around and `APP` to transfer it. |
 
 Surface and Tower use an ASDE-X-inspired airport map. Green aircraft show controlled ground traffic and cyan arrows show controlled airborne traffic. Larger symbols indicate heavy or super aircraft. Calling aircraft stay yellow and alerts take priority. Local flight labels include aircraft type and ground speed in knots. Drag a label to reposition it or Alt-click to rotate it around the aircraft.
 

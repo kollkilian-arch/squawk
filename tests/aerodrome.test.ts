@@ -99,6 +99,31 @@ describe('Munich local stations', () => {
     expect(w.score.points).toBe(-150);
   });
 
+  it.each(['TO', 'ITO'])('accepts %s while lining up and rolls without stopping', (cmd) => {
+    const { w, ac } = flight('TWR', 'dep');
+    issue(w, ac, 'LUAW');
+    wait(w, ac, 'ENTERING');
+    expect(w.issue(cmd, ac.id).ok).toBe(true);
+    const phases = new Set<string>();
+    for (let i = 0; i < 90 && ac.local!.phase !== 'ROLL'; i++) {
+      w.step();
+      phases.add(ac.local!.phase);
+    }
+    expect([...phases]).toEqual(['ENTERING', 'ROLL']);
+  });
+
+  it('applies a takeoff clearance when the aircraft reaches the centre line during the readback', () => {
+    const { w, ac } = flight('TWR', 'dep');
+    issue(w, ac, 'LUAW');
+    wait(w, ac, 'ENTERING');
+    ac.local!.route = ac.local!.route.slice(-1);
+    ac.pos = { ...ac.local!.route[0] };
+    expect(w.issue('TO', ac.id).ok).toBe(true);
+    w.step();
+    expect(ac.local!.phase).toBe('LINED');
+    wait(w, ac, 'ROLL');
+  });
+
   it('expedites runway entry and keeps rolling on an immediate departure', () => {
     const normal = flight('TWR', 'dep');
     const { w, ac } = flight('TWR', 'dep');

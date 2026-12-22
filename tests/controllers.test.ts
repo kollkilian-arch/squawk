@@ -57,6 +57,26 @@ describe('unattended positions', () => {
     }
     expect(parked).toBeGreaterThan(0);
   });
+  it('spreads Munich departures over holding points and lines them up behind landing traffic', () => {
+    const w = makeWorld({ seed: 2, position: 'DEL', config: '26', spawn: true, living: true, realism: 'standard', meanInterval: 100, depInterval: 90 });
+    let queue = 0;
+    let behindLanding = 0;
+    w.onTransmission((t) => {
+      if (t.from !== 'ATC' || !t.text.includes('line up and wait')) return;
+      const runway = w.get(t.acId)!.expectedRunway;
+      if (w.aircraft.some((b) => b.expectedRunway === runway && b.local?.phase === 'ROLLOUT')) behindLanding++;
+    });
+    for (let i = 0; i < 5400; i++) {
+      w.step();
+      for (const ac of w.aircraft) if (ac.local?.phase === 'REQUEST' && ac.onFrequency && !ac.local.pending) w.issue('CLR APR', ac.id);
+      const waiting = new Map<string, number>();
+      for (const { local: f } of w.aircraft)
+        if (f && ['HOLDING', 'SHORT'].includes(f.phase) || f?.phase === 'TAXI' && f.yielding) waiting.set(f.intersection!, (waiting.get(f.intersection!) ?? 0) + 1);
+      queue = Math.max(queue, waiting.get('B13') ?? 0);
+    }
+    expect(queue).toBeLessThanOrEqual(7);
+    expect(behindLanding).toBeGreaterThan(10);
+  }, 60_000);
   it.each(['08', '26'])('takes a single Delivery handoff through every remaining station on %s', (config) => {
     const w = makeWorld({ position: 'DEL', spawn: true, meanInterval: 0, config });
     const units = new Set<string>();

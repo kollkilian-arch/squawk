@@ -140,7 +140,7 @@ export class TowerOps {
 
   eligible(ac: Aircraft) {
     return !ac.done && !ac.vfr && ac.kind === 'dep' && ac.local?.owner === 'TWR' &&
-      ['SHORT','LINED','TAXI'].includes(ac.local.phase) && ac.onFrequency && !ac.local.pending && ac.local.readyAt === undefined;
+      ['SHORT','ENTERING','LINED','TAXI'].includes(ac.local.phase) && !ac.local.takeoff && ac.onFrequency && !ac.local.pending && ac.local.readyAt === undefined;
   }
 
   cancel(key: string, reason = 'cancelled') {
