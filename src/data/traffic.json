@@ -29,7 +29,8 @@
       "types": [
         "A319",
         "A320",
-        "A320",
+        "A20N",
+        "A20N",
         "A321"
       ]
     },
@@ -48,9 +49,9 @@
       ],
       "types": [
         "A359",
+        "A359",
         "A388",
-        "B744",
-        "A333"
+        "A346"
       ]
     },
     {
@@ -167,8 +168,9 @@
         "LSZH"
       ],
       "types": [
-        "A320",
-        "A321"
+        "BCS3",
+        "BCS3",
+        "A320"
       ]
     },
     {
@@ -273,6 +275,55 @@
       "types": [
         "B789"
       ]
+    },
+    {
+      "icao": "DLA",
+      "tele": "Dolomiti",
+      "weight": 8,
+      "alnum": false,
+      "origins": [
+        "LIMC",
+        "LIRF",
+        "LIPZ",
+        "LFMN"
+      ],
+      "types": [
+        "E195"
+      ]
+    },
+    {
+      "icao": "CFG",
+      "tele": "Condor",
+      "weight": 4,
+      "alnum": false,
+      "origins": [
+        "LEPA",
+        "HEGN",
+        "LGAV"
+      ],
+      "types": [
+        "A20N",
+        "A21N",
+        "A21N",
+        "A339"
+      ]
+    },
+    {
+      "icao": "OCN",
+      "tele": "Discover",
+      "weight": 4,
+      "alnum": false,
+      "origins": [
+        "LEPA",
+        "HEGN",
+        "KLAS"
+      ],
+      "types": [
+        "A320",
+        "A320",
+        "A332",
+        "A333"
+      ]
     }
   ],
   "originEntry": {
@@ -307,7 +358,11 @@
     "LEMD": "BETOS",
     "LEBL": "BETOS",
     "LIRF": "BETOS",
-    "LIMC": "BETOS"
+    "LIMC": "BETOS",
+    "LIPZ": "BETOS",
+    "LEPA": "BETOS",
+    "HEGN": "NAPSA",
+    "KLAS": "ROKIL"
   },
   "_noteDest": "Destination -> SID exit point. Approximate flow assignment (not from the AIP): EDDM route availability is not modelled.",
   "destExit": {
@@ -342,7 +397,11 @@
     "LEMD": "OLASO",
     "LEBL": "ALG",
     "LIRF": "TULSI",
-    "LIMC": "MERSI"
+    "LIMC": "MERSI",
+    "LIPZ": "TULSI",
+    "LEPA": "ALG",
+    "HEGN": "ROTAX",
+    "KLAS": "RIDAR"
   },
   "_noteNorth": "Exits flown off the north runway (AIP: RWY 26R is to be used especially for departures to N and NE).",
   "northExits": ["GIVMI", "EVIVA", "INPUD", "ANKER", "AKINI"]

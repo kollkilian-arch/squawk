@@ -39,6 +39,8 @@ const TELEPHONY: Record<string, string> = {
   airfrans: 'air france',
   speedbird: 'speed bird',
   eurowings: 'euro wings',
+  // The model only knows the English word; "Dolomiti" would be dropped.
+  dolomiti: 'dolomite',
 };
 
 /** The game's spelling of a word where the model spells it differently (same pronunciation). */

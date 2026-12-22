@@ -53,6 +53,8 @@ const ALIASES: Record<string, string[]> = {
   qatari: ['qatar', 'cutter e', 'qatar airways'],
   emirates: ['emirate', 'emirates airline'],
   scandinavian: ['scandinavia', 'scandinavian airlines'],
+  dolomiti: ['dolomite', 'dolomites', 'dolo mighty'],
+  discover: ['discovery', 'discovered'],
 };
 
 const MIN_SCORE = 0.72;
