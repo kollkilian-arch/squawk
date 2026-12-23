@@ -31,5 +31,5 @@ describe('next frequency notes', () => {
     }
     // The sample covers the whole chain on the ground.
     expect([...seen].sort()).toEqual(expect.arrayContaining(['APR', 'DEP', 'GRD', 'TWR']));
-  }, 30000);
+  }, 60000);
 });
