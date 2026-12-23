@@ -29,7 +29,18 @@
         </div>
       </div>
       <div class="status-bar">
-        <div class="hud-group"><span class="k">ATIS</span><span id="hud-atis" class="v"></span></div>
+        <button class="hud-group" id="btn-atis" popovertarget="atis-panel" title="Airport information, forecast and runway change">ATIS <b id="hud-atis"></b> ▾</button>
+        <section id="atis-panel" popover aria-label="Airport information">
+          <button popovertarget="atis-panel" popovertargetaction="hide" aria-label="Close airport information">×</button>
+          <div id="atis-report"></div>
+          <button id="atis-play" title="Listen using browser speech. Pilot calls take priority.">Play ATIS</button>
+          <h3 id="atis-mode"></h3>
+          <div id="atis-outlook"></div>
+          <h3>Runway direction</h3>
+          <div id="atis-component"></div>
+          <p id="atis-transition"></p>
+          <button id="atis-change"></button>
+        </section>
         <div class="hud-group" id="hud-rwy"></div>
         <div class="hud-group"><span class="k">QNH</span><span id="hud-qnh" class="v"></span></div>
         <div class="hud-group"><span class="k">TL</span><span id="hud-tl" class="v"></span></div>
@@ -167,6 +178,8 @@
         <h3>Living Airspace</h3>
         <p>Beginner gives command hints and accurate readbacks. Standard and Expert crews may question the runway or mishear a heading. Reissue the correct clearance. Expert requires full Tower wording for runway, entry and transit clearances. Use the actual runway and include the assigned route for visual flights.</p>
         <p>For an emergency, select the aircraft and send <code>PRIORITY</code> and <code>SERVICES</code>. Sequence other flights around it. Give landing clearance separately. Bird strikes and hydraulic failures close the runway for inspection after touchdown. The countdown runs twice as long without services.</p>
+        <h3>Weather and runway changes</h3>
+        <p>Click ATIS in the status bar for the latest bulletin and forecast. A tailwind advisory leaves the runway decision to you. Planning a change pauses new traffic. Finish existing movements in the current direction. After 90 clear seconds the new direction opens automatically. Cancel in ATIS to resume the old flow.</p>
         <div id="local-help" hidden>
           <p><b>Taxi and transfer</b> <b>Taxi routes are yours to build.</b> Name the taxiways: <code>TAXI VIA W2 D1</code>, <code>TAXI TO HOLDING POINT A13 VIA N4 N</code>, <code>TAXI VIA D2 HOLD SHORT OF D1</code> or <code>TAXI TO STAND 212A VIA S5</code>. The pilot flies the taxiways in that order and joins them up by the shortest way where you leave a gap. The route is drawn on the map as you type or speak it, and it shows what is wrong (unknown taxiway, no connection for that aircraft). With an aircraft selected, click taxiways on the map to add them. Name the holding point's taxiway last to choose the intersection. A bare <code>TAXI</code> or the menu entry uses the standard route. For example, “Taxi to entry November four via Whiskey two, Delta one. At entry November four contact Munich Ground one two one decimal niner eight zero.” Use the entry and channel for your flight. The pilot reads back both instructions and switches at the entry.</p>
           <p>Compatible pairs include <code>CLR APR</code>, <code>ENTRY GRD</code>, <code>TAXI TWR</code>, <code>TO DEP</code>, <code>LAND GRD</code> and <code>ENTRY APR</code>. For example, “Runway two six right, cleared to land. When vacated contact Munich Ground.”</p>

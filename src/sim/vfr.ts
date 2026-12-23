@@ -158,7 +158,7 @@ export class VfrTraffic {
   constructor(
     private rng: Rng,
     private airspace: Airspace,
-    private runway: string,
+    public runway: string,
     /** Mean seconds between VFR flights (0 = none). */
     public interval: number,
     living?: { seed: number; start: number },

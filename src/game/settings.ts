@@ -16,6 +16,7 @@ export interface Settings {
   vfr: number;
   /** 'auto' or one of the airport's runway configurations. */
   rwy: string;
+  weatherMode?: import('../sim/conditions').WeatherMode;
   wx: 'live' | 'random';
   seed: number | null;
   /** Pilot voices: Kokoro neural (downloaded once), the browser's own, or none. */
@@ -106,6 +107,8 @@ export function readSettings(search: string): Settings {
     dep: num('dep', DEFAULTS.dep),
     vfr: nuremberg ? num('vfr', DEFAULTS.vfr) : 0,
     rwy: rwy && CONFIGS.includes(rwy) ? rwy : 'auto',
+    ...(q.get('evolve') === 'front' ? { weatherMode: 'front' as const }
+      : q.get('evolve') === 'dynamic' ? { weatherMode: 'dynamic' as const } : {}),
     wx: q.get('wx') === 'random' ? 'random' : 'live',
     seed: seed && /^\d+$/.test(seed) ? Number(seed) : null,
   };
@@ -113,6 +116,7 @@ export function readSettings(search: string): Settings {
 
 export function settingsQuery(s: Settings): string {
   const q = new URLSearchParams({ arr: String(s.arr), dep: String(s.dep), vfr: String(s.vfr), rwy: s.rwy, wx: s.wx, voice: s.voice, stt: s.stt });
+  if (s.weatherMode && s.weatherMode !== 'steady') q.set('evolve', s.weatherMode);
   if (s.living && s.wx === 'random' && s.startMinute !== undefined) q.set('start', String(s.startMinute));
   if (s.living) {
     q.set('living', '1');

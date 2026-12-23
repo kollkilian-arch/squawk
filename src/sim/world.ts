@@ -25,7 +25,9 @@ import {
   unableReason,
   type PilotContext,
 } from './pilot';
-import type { Metar } from './metar';
+import { AirportWeather, type WeatherMode } from './conditions';
+import { runwayStatus } from './runway-status';
+import { lowVisibility, parseMetar, type Metar } from './metar';
 import { Rng } from './rng';
 import { checkSafety } from './separation';
 import { TrafficGenerator } from './traffic';
@@ -92,6 +94,7 @@ export interface WorldOptions {
   station?: LocalStation;
   seed?: number;
   config?: string;
+  weatherMode?: WeatherMode;
   meanInterval?: number;
   /** Mean seconds between departures (0 = arrivals only). */
   depInterval?: number;
@@ -131,9 +134,34 @@ export class World implements PilotContext {
   readonly airspace: Airspace;
   readonly rng: Rng;
   readonly wind: Wind;
-  readonly qnh: number;
-  readonly atis: string;
-  readonly config: string;
+  qnh: number;
+  atis: string;
+  config: string;
+  readonly weather: AirportWeather;
+  conditions: Metar;
+
+  get lvp() {
+    return lowVisibility(this.conditions);
+  }
+
+  changeBlockers() {
+    const blocked = new Set<string>();
+    for (const ac of this.aircraft) {
+      if (ac.done) continue;
+      // Preserve every active clearance, including VFR circuits and missed approaches.
+      if (!ac.local && ac.kind === 'dep') continue;
+      if (ac.local && ['AIRBORNE', 'VFROUT', 'LEAVING', 'DONE'].includes(ac.local.phase)) continue;
+      if (ac.kind === 'arr' && ac.local && ['VACATED', 'INBOUND', 'TAXI', 'ENTRY', 'STOPPED'].includes(ac.local.phase)) continue;
+      blocked.add(ac.callsign);
+    }
+    for (const id of this.arrivalRunways) {
+      const r = this.airspace.runways.get(id)!;
+      if (this.tower.closed(id) > this.time) blocked.add(id + ' inspection');
+      if ((this.occupiedUntil.get(id) ?? 0) > this.time) blocked.add(id + ' occupied');
+      for (const a of runwayStatus(r, this.airspace.runways.get(r.opposite)!, this.aircraft).traffic) blocked.add(a.callsign);
+    }
+    return [...blocked];
+  }
   readonly living?: Rng;
   readonly ops?: Operations;
   readonly tower: TowerOps;
@@ -207,6 +235,7 @@ export class World implements PilotContext {
     this.airspace = loadAirspace(airportData);
     this.config = opts.config ?? CONFIGS[0];
     this.metar = opts.metar ?? null;
+    this.conditions = this.metar ?? parseMetar('CAVOK');
     const mw = this.metar?.wind;
     this.qnh = this.metar?.qnh ?? opts.qnh ?? this.rng.int(1003, 1023);
     // Wind from the METAR, else consistent with the runway configuration (westerly or easterly).
@@ -235,6 +264,7 @@ export class World implements PilotContext {
     }
     this.tower = new TowerOps(this, seed, opts.emergencies ?? 'auto');
     this.spawnEnabled = opts.spawn ?? true;
+    this.weather = new AirportWeather(this, opts.weatherMode ?? 'steady', seed);
   }
 
   get arrivalRunways(): string[] {
@@ -278,16 +308,17 @@ export class World implements PilotContext {
 
   step(dt = 1) {
     this.time += dt;
+    this.weather.tick();
     this.flow.tick();
     while (this.tasks.length && this.tasks[0].at <= this.time) this.tasks.shift()!.fn();
 
-    if (this.spawnEnabled) {
+    if (this.spawnEnabled && !this.weather.pending) {
       const ac = this.traffic.maybeSpawn(this.time, this.aircraft, this.qnh,
         (a) => !this.controllers || this.staffed(a) || this.controllers.canAccept(a));
       if (ac) this.local ? this.local.enter(ac) : this.addAircraft(ac);
       const dep = this.traffic.maybeSpawnDeparture(this.time, this.aircraft, this.qnh);
       if (dep) this.local ? this.local.enter(dep) : this.addAircraft(dep);
-      const vfr = this.vfr?.maybeSpawn(this.time, this.aircraft);
+      const vfr = !this.lvp && this.vfr?.maybeSpawn(this.time, this.aircraft);
       if (vfr) this.local!.enter(vfr);
     }
 

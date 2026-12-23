@@ -13,6 +13,7 @@ const seed = settings.seed ?? Math.floor(Math.random() * 1e9);
 const now = new Date();
 const session = new Session(tutorial ? lessonOptions : {
   seed,
+  weatherMode: settings.weatherMode,
   living: settings.living,
   realism: settings.realism,
   emergencies: settings.emergencies,
@@ -22,6 +23,7 @@ const session = new Session(tutorial ? lessonOptions : {
   depInterval: settings.dep,
   vfrInterval: settings.vfr,
   config,
+  metarAgeMin: weather?.ageMin,
   metar: weather?.metar ?? null,
   // With live weather the session clock starts at the real UTC time.
   startUtc: weather

@@ -1,7 +1,7 @@
 import './landing.css';
 import { positions, type Position } from './sim/controllers';
 import { DEFAULTS, RATES, VFR_RATES, defaultVoice, settingsQuery, type Settings } from './game/settings';
-import { loadLiveWeather, runwayConfigFor, type LiveWeather } from './game/weather';
+import { loadLiveWeather, refreshMetar, runwayConfigFor, type LiveWeather } from './game/weather';
 import { ceiling, lowVisibility } from './sim/metar';
 import { World } from './sim/world';
 import { hasApron } from './sim/aerodrome';
@@ -54,7 +54,10 @@ showSttNote();
 const weatherMode = $<HTMLSelectElement>('opt-wx');
 const realism = $<HTMLSelectElement>('opt-realism');
 const events = $<HTMLSelectElement>('opt-events');
-realism.addEventListener('change', updateOperations);
+realism.addEventListener('change', () => {
+  if (realism.value === 'steady') $<HTMLSelectElement>('opt-evolve').value = 'steady';
+  updateOperations();
+});
 function updateOperations() {
   const living = realism.value !== 'steady';
   $('events-row').hidden = !living || realism.value === 'beginner';
@@ -163,6 +166,7 @@ $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
     emergencies: events.value as Settings['emergencies'],
     startMinute: $('start-time').hidden ? undefined : Number($<HTMLSelectElement>('opt-start').value),
     rwy: $<HTMLSelectElement>('opt-rwy').value as Settings['rwy'],
+    weatherMode: $<HTMLSelectElement>('opt-evolve').value as Settings['weatherMode'],
     wx: $<HTMLSelectElement>('opt-wx').value as Settings['wx'],
     voice: $<HTMLSelectElement>('opt-voice').value as Settings['voice'],
     stt: $<HTMLSelectElement>('opt-stt').value as Settings['stt'],
@@ -180,20 +184,18 @@ $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
 // ---------------------------------------------------------------- live weather
 
 function showWeather(lw: LiveWeather | null) {
-  const box = $('wx');
+  const box = $<HTMLDetailsElement>('wx');
+  if (!lw || lw.ageMin > 60) box.open = true;
   const dl = $('wx-decoded');
   dl.replaceChildren();
   if (!lw) {
-    box.classList.add('off');
     $('wx-raw').textContent = 'No current METAR available. The session will use generated weather.';
-    $('wx-age').textContent = '';
-    weatherMode.value = 'random';
-    updateOperations();
+    $('wx-age').textContent = 'Unavailable';
     return;
   }
   const m = lw.metar;
   $('wx-raw').textContent = m.raw;
-  $('wx-age').textContent = lw.ageMin !== null ? `${Math.max(0, Math.round(lw.ageMin))} min ago` : '';
+  $('wx-age').textContent = `${lw.source} · ${Math.round(lw.ageMin)} min ago`;
   const row = (k: string, v: string) => {
     const dt = document.createElement('dt');
     dt.textContent = k;
@@ -256,7 +258,21 @@ function startDemo(lw: LiveWeather | null) {
   updatePlayback();
 }
 
+const refresh = $<HTMLButtonElement>('wx-refresh');
+refresh.onclick = async () => {
+  refresh.disabled = true;
+  const start = $<HTMLButtonElement>('start-session');
+  start.disabled = true;
+  $('wx-status').textContent = 'Checking observations…';
+  const weather = await refreshMetar();
+  start.disabled = false;
+  if (weather) showWeather(weather);
+  $('wx-status').textContent = weather ? 'Latest available report shown.' : 'Refresh failed. Weather selection unchanged.';
+  window.setTimeout(() => { refresh.disabled = false; }, 60000);
+};
+
 loadLiveWeather().then((lw) => {
+  refresh.disabled = false;
   showWeather(lw);
   startDemo(lw);
 });

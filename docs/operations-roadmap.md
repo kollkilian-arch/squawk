@@ -35,7 +35,7 @@ The Tower panel combines the radar arrival forecast with local IFR and VFR traff
 
 ## 5. Advanced Approach and Departure (playable)
 
-The [radar workflow](../README.md#update-5--approach-and-departure) shares sweep snapshots, plans and coordination across Radar 2. See [verification and modeling limits](update-5.md). Future disruptions can use the existing closure checks and time-limited flow restrictions. Weather changes, diversions and shift reporting remain separate work.
+The [radar workflow](../README.md#update-5--approach-and-departure) shares sweep snapshots, plans and coordination across Radar 2. See [verification and modeling limits](update-5.md). Future disruptions can use the existing closure checks and time-limited flow restrictions. Update 6 adds weather and runway changes. Diversions and shift reporting remain separate work.
 
 
 ### Procedure fidelity follow-ups
@@ -46,3 +46,9 @@ These items are deferred beyond the playable Update 5 scope.
 - [ ] Check the four Munich outbound DME gates directly against the current DFS chart sheets. The playable version uses corroborated gate values and current DFS antenna data.
 - [ ] Verify Munich’s local NTZ boundaries, monitoring limits, and runway-specific breakout instructions against the applicable publications before changing the model.
 - [ ] Add dependent parallel approaches as a separate operating mode once its procedures and separation rules are verified.
+
+## 6. Weather, runway changes and ATIS (implemented)
+
+The [player instructions](../README.md#update-6--weather-runway-changes-and-atis) cover the three weather modes and runway change procedure. The weather stream is separate from traffic generation. The original observation stays available for reference. Forecast values and the 90-second runway transition are game approximations.
+
+Regression tests in `tests/conditions.test.ts` and `tests/eddn.test.ts` cover seeded evolution, flight-level targets, ATIS rollover, the spoken bulletin, cancellation, inspection delays, new STAR and SID assignments, VFR runway selection and low-visibility recovery.

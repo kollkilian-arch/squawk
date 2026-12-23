@@ -548,3 +548,34 @@ button.rt-grid:hover { background: var(--panel2); }
 .planning-pane { position: relative; }
 .planning-pane .radar-tools { inset: 9px; width: auto; display: flex; flex-direction: column-reverse; gap: 5px; }
 .planning-pane .rt-panel { max-height: none; flex: 1 1 auto; }
+
+#btn-atis { padding: 2px 6px; color: var(--text); }
+#btn-atis b, #atis-report::first-line { color: var(--key); font-weight: bold; }
+#atis-panel {
+  inset: 84px auto auto 12px;
+  margin: 0;
+  width: min(390px, calc(100vw - 64px));
+  max-height: calc(100dvh - 136px);
+  overflow: auto;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 12px 36px #0008;
+  color: var(--text);
+  white-space: normal;
+  font: 13px/1.6 var(--mono);
+}
+#atis-panel > button:first-child { float: right; }
+#atis-report { white-space: pre-line; }
+#atis-panel h3 {
+  font: bold 11px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--dim);
+  border-top: 1px solid var(--line);
+  margin: 14px 0 5px;
+  padding-top: 12px;
+}
+#atis-transition { font: 14px/1.4 var(--sans); color: var(--dim); margin: 6px 0 12px; }
+#atis-change { color: var(--paper); border-color: var(--key); padding: 7px 12px; }
+#atis-play { margin-top: 8px; }

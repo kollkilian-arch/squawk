@@ -63,7 +63,7 @@ export class TrafficGenerator {
   constructor(
     private rng: Rng,
     private airspace: Airspace,
-    private config: string,
+    public config: string,
     /** Mean seconds between arrivals. */
     public meanInterval = 110,
     /** Mean seconds between departures (0 = no departures). */

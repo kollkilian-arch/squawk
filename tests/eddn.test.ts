@@ -326,3 +326,21 @@ it('waits for VFR startup at the stand without issuing a pushback', () => {
   expect(w.issue('PUSH', ac.id).ok).toBe(false);
   expect(w.issue('TAXI', ac.id).ok).toBe(true);
 });
+
+it('switches VFR traffic to runway 10 and suspends new VFR movements during low visibility', () => {
+  const w = new World({ station: 'TWR', meanInterval: 0, depInterval: 0, vfrInterval: 120, weatherMode: 'front' });
+  w.weather.toggleChange();
+  while (w.time < 90) w.step();
+  expect(w.aircraft[0].expectedRunway).toBe('10');
+  w.spawnEnabled = false;
+  while (w.time < 1200) w.step();
+  expect(w.lvp).toBe(true);
+  expect(w.weather.bulletin).toContain('new VFR traffic suspended');
+  const due = w.vfr!.next;
+  w.spawnEnabled = true;
+  while (w.time < 1799) w.step();
+  expect(w.vfr!.next).toBe(due);
+  w.step();
+  expect(w.lvp).toBe(false);
+  expect(w.vfr!.next).toBeGreaterThan(w.time);
+});

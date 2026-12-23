@@ -13,7 +13,7 @@ import type { Vec } from '../sim/geo';
 import type { Position } from '../sim/controllers';
 import { displayUnit, frequency, localActions, requestedEntry, nextContact, nextStation, sector, type LocalStation } from '../sim/aerodrome';
 import type { Metar } from '../sim/metar';
-import { lowVisibility } from '../sim/metar';
+import { skyReport, windText } from '../sim/conditions';
 import type { PlanClearance } from '../sim/predict';
 import type { Aircraft } from '../sim/types';
 import { World } from '../sim/world';
@@ -43,6 +43,8 @@ export interface SessionOptions {
   position?: Position;
   station?: LocalStation;
   tutorial?: boolean;
+  metarAgeMin?: number;
+  weatherMode?: import('../sim/conditions').WeatherMode;
   wind?: { dir: number; speed: number };
   qnh?: number;
   living?: boolean;
@@ -131,6 +133,7 @@ export class Session {
       depInterval: opts.depInterval ?? 0,
       vfrInterval: opts.vfrInterval,
       config: opts.config,
+      weatherMode: opts.weatherMode,
       metar: opts.metar ?? null,
       startUtc: opts.startUtc,
     });
@@ -160,11 +163,14 @@ export class Session {
     this.log.onSelect = select;
 
     this.world.onTransmission((tx) => {
+      if (this.broadcast && this.broadcast.text !== this.world.weather.spoken) this.stopBroadcast();
       const ac = this.world.get(tx.acId);
       if (ac && !this.world.staffed(ac)) return;
       this.log.transmission(tx);
-      if (!this.ptt.active && tx.from === 'PILOT' && tx.spoken && this.warp <= 2 && !this.paused)
+      if (!this.ptt.active && tx.from === 'PILOT' && tx.spoken && this.warp <= 2 && !this.paused) {
+        this.stopBroadcast();
         this.voices.speak(tx.callsign ?? '', tx.spoken);
+      }
     });
     this.world.onEvent((e) => {
       const ac = this.world.get(e.acId);
@@ -185,6 +191,32 @@ export class Session {
     }
     this.bindKeys(window);
     this.bindHud();
+    $<HTMLButtonElement>('btn-atis').disabled = !!opts.tutorial;
+    const play = $('atis-play');
+    play.hidden = !('speechSynthesis' in window && 'SpeechSynthesisUtterance' in window);
+    play.onclick = () => {
+      if (this.broadcast) return this.stopBroadcast();
+      const speech = new SpeechSynthesisUtterance(this.world.weather.spoken);
+      speech.lang = 'en-GB';
+      speech.voice = this.voices.voices[0] ?? null;
+      speech.onend = speech.onerror = () => {
+        if (this.broadcast === speech) {
+          this.broadcast = undefined;
+          play.textContent = 'Play ATIS';
+        }
+      };
+      this.broadcast = speech;
+      play.textContent = 'Stop ATIS';
+      speechSynthesis.speak(speech);
+    };
+    $('atis-panel').addEventListener('toggle', () => {
+      if (!$('atis-panel').matches(':popover-open')) this.stopBroadcast();
+      this.weatherHud();
+    });
+    $('atis-change').onclick = () => {
+      this.world.weather.toggleChange();
+      this.dynamicHud();
+    };
     this.staticHud();
     const local = this.world.local;
     if (local) {
@@ -241,8 +273,12 @@ export class Session {
     if (opts.position) parts.push('You control ' + opts.position + '. AI covers the other stations. Only your frequencies are audible.');
     if (w.traffic.meanInterval > 0) parts.push(`Arrivals ${w.arrivalRunways.join(' and ')}.`);
     if (w.traffic.depInterval > 0) parts.push(`Departures ${w.departureRunways.join(' and ')}.`);
-    if (w.metar) parts.push(`Weather from the ${w.metar.station} METAR.`);
+    if (w.metar) {
+      const age = opts.metarAgeMin;
+      parts.push(`Weather from the ${w.metar.station} METAR` + (age !== undefined ? ' · ' + Math.round(age) + ' min old.' : '.'));
+    }
     else if (opts.wantedLive) parts.push('No current METAR, using generated weather.');
+    if (w.weather.mode !== 'steady') parts.push('Simulated weather changes enabled. Click ATIS for forecast and runway changes.');
     parts.push('Press F1 for help.');
     this.log.info(parts.join(' '));
   }
@@ -422,7 +458,12 @@ export class Session {
     this.acc += jumping ? 1201 : dt * this.warp;
     let steps = 0;
     while (this.acc >= 1 && (jumping || steps < 8)) {
+      const config = this.world.config;
       this.world.step(1);
+      if (config !== this.world.config) {
+        this.staticHud();
+        for (const scope of this.scopes) if (scope.view === 'tower') scope.setMode('tower');
+      }
       this.sweepAll();
       this.acc -= 1;
       steps++;
@@ -664,6 +705,7 @@ export class Session {
     win.addEventListener('blur', () => this.ptt.cancel());
     win.addEventListener('pagehide', () => this.ptt.cancel());
     win.addEventListener('keydown', (e) => {
+      if ((e.target as HTMLElement)?.closest?.('#atis-panel, #btn-atis') && !e.ctrlKey && ['Space', 'Enter', 'Escape'].includes(e.code)) return;
       if ((e.target as HTMLElement)?.closest?.('.radar-tools, .rt-mode, .tower-tools') && !e.ctrlKey && (e.code === 'Space' || VIEW_KEYS[e.key])) return;
       if (e.key === 'F2' && this.builder && $('help').hidden) {
         e.preventDefault();
@@ -685,6 +727,7 @@ export class Session {
         e.preventDefault();
         if (e.repeat || this.ptt.active) return;
         const selected = this.selectedId;
+        this.stopBroadcast();
         this.voices.stop();
         this.ptt.start(
           (message) => {
@@ -749,7 +792,7 @@ export class Session {
     this.paused = !this.paused;
     $('btn-pause').classList.toggle('on', this.paused);
     $('btn-pause').textContent = this.paused ? 'RESUME' : 'PAUSE';
-    if (this.paused) this.voices.stop();
+    if (this.paused) { this.stopBroadcast(); this.voices.stop(); }
   }
 
   // ------------------------------------------------------------ pop-out windows
@@ -925,7 +968,7 @@ export class Session {
       b.onclick = () => {
         this.warp = Number(b.dataset.warp);
         document.querySelectorAll('[data-warp]').forEach((x) => setPressed(x, x === b));
-        if (this.warp > 2) this.voices.stop();
+        if (this.warp > 2) { this.stopBroadcast(); this.voices.stop(); }
       };
     });
     const tts = $('btn-tts');
@@ -933,7 +976,7 @@ export class Session {
     tts.onclick = () => {
       this.voices.enabled = !this.voices.enabled;
       setPressed(tts, this.voices.enabled);
-      if (!this.voices.enabled) this.voices.stop();
+      if (!this.voices.enabled) { this.stopBroadcast(); this.voices.stop(); }
     };
     const voiceTitle = () => {
       tts.title = `Pilot voices: ${this.voices.describe()}`;
@@ -994,24 +1037,47 @@ export class Session {
     }
     $('hud-freq').innerHTML = freqs.join('');
     this.freqCard();
-    $('hud-atis').textContent = w.atis;
+
     const rwy: string[] = [];
     if (arrs) rwy.push(kv('ARR', w.arrivalRunways.join(' ')));
     if (deps) rwy.push(kv('DEP', w.departureRunways.join(' ')));
     $('hud-rwy').innerHTML = rwy.join('');
-    $('hud-qnh').textContent = String(w.qnh);
-    $('hud-tl').textContent = `FL${String(w.transitionLevel).padStart(3, '0')}`;
-    const sw = w.wind.at(0);
-    const mw = w.metar?.wind;
-    const dir = mw && mw.dir === null ? 'VRB' : String(Math.round(sw.dir)).padStart(3, '0');
-    $('hud-wind').textContent = `${dir}/${String(Math.round(sw.speed)).padStart(2, '0')}${mw?.gust ? `G${mw.gust}` : ''}KT`;
-    if (w.metar) {
-      $('hud-wx').hidden = false;
-      $('hud-metar').textContent = w.metar.raw.replace(/^[A-Z]{4}\s+/, '');
-      $('hud-wx').title = `METAR ${w.metar.raw}`;
-      if (lowVisibility(w.metar)) $('hud-wx-k').textContent = 'LVP';
-    }
     this.dynamicHud();
+  }
+
+  private broadcast?: SpeechSynthesisUtterance;
+
+  private stopBroadcast() {
+    if (!this.broadcast) return;
+    this.broadcast = undefined;
+    $('atis-play').textContent = 'Play ATIS';
+    speechSynthesis.cancel();
+  }
+
+  private weatherHud() {
+    const w = this.world, wx = w.weather;
+    $('hud-atis').textContent = w.atis;
+    $('hud-qnh').textContent = String(w.qnh);
+    $('hud-tl').textContent = 'FL' + String(w.transitionLevel).padStart(3, '0');
+    $('hud-wind').textContent = windText(w);
+    const simulated = wx.mode !== 'steady' && w.conditions !== w.metar;
+    $('hud-wx').hidden = !w.metar && !simulated;
+    $('hud-wx-k').textContent = w.lvp ? 'LVP' : simulated ? 'SIM WX' : 'METAR';
+    $('hud-metar').textContent = simulated ? skyReport(w) : w.conditions.raw.replace(/^[A-Z]{4}\s+/, '');
+    $('hud-wx').title = w.metar ? 'Initial METAR ' + w.metar.raw : 'Generated weather';
+    const panel = $('atis-panel');
+    if (!panel.matches(':popover-open')) return;
+    $('atis-report').textContent = wx.bulletin;
+    $('atis-mode').textContent = wx.mode === 'steady' ? 'Conditions' : 'Simulated forecast · ' + wx.mode;
+    $('atis-outlook').textContent = wx.outlook;
+    $('atis-component').textContent = 'RWY ' + w.config + ' · ' + Math.round(Math.abs(wx.component)) +
+      (wx.component < 0 ? ' kt tailwind' : ' kt headwind');
+    const blockers = wx.pending ? w.changeBlockers() : [];
+    $('atis-transition').textContent = !wx.pending
+      ? 'Pause new traffic and finish current movements. The new direction opens after 90 clear seconds.'
+      : blockers.length ? 'Waiting for ' + blockers.join(', ')
+      : 'New traffic paused · switch in ' + Math.ceil(90 - (w.time - (wx.clearSince ?? w.time))) + ' s';
+    $('atis-change').textContent = wx.pending ? 'Cancel change to ' + wx.pending : 'Plan change to ' + wx.opposite;
   }
 
   private lastAlert = '';
@@ -1021,6 +1087,8 @@ export class Session {
     const emergency = flight?.emergency;
     const actions = flight ? assistance(flight) : [];
     const lines: string[] = [];
+    if (w.weather.pending) lines.push('RWY ' + w.config + ' → ' + w.weather.pending + ' · new traffic paused · see ATIS');
+    else if (w.weather.advisory) lines.push(w.weather.advisory + ' · see ATIS');
     if (emergency && flight) lines.push([
       emergency.severity, flight.callsign, emergency.reason.toUpperCase(), emergency.priority && 'PRIORITY ✓',
       emergency.services && 'SERVICES ✓',
@@ -1042,6 +1110,7 @@ export class Session {
   }
 
   private dynamicHud() {
+    this.weatherHud();
     this.operationsAlert();
     const s = this.world.score;
     $('hud-score').textContent = String(s.points);

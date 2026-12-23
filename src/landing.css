@@ -118,3 +118,7 @@ button span { float: right }
   #guides a { grid-template-columns: 76px 1fr auto; padding-inline: 5px; font-size: 11px }
   #guides span { font-size: 14px }
 }
+.wx-refresh { padding: 0 0 12px; font-size: 13px }
+#wx-refresh { width: auto; margin: 0 8px 6px 0; padding: 7px 10px; font-size: 13px }
+#wx-refresh:disabled { opacity: .6; cursor: default }
+.wx-refresh small { display: block; font-size: 12px; color: #475559 }

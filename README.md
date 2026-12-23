@@ -4,6 +4,20 @@
 
 A browser air traffic control game focused on realism. Work all stations at **Munich (EDDM)** or **Nuremberg (EDDN)** in one continuous session or practise a single position. Radar procedures are digitised from the German AIP.
 
+## Update 6 · Weather, runway changes and ATIS
+
+Open **More settings → Weather changes**. Live METAR or generated weather supplies the starting conditions. All subsequent changes are simulated. The runway selector sets the initial direction.
+
+- **Dynamic** is the default for new sessions. Wind and pressure evolve toward seeded ten-minute forecasts. Visibility, rain and clouds can change at each forecast boundary.
+- **Front** turns the wind toward the opposite runway heading and brings rain at minute 10, low visibility at minute 20 and improvement at minute 30. Dynamic weather continues afterward. Try Nuremberg Tower with light traffic, generated weather and runway 28.
+- **Steady** keeps weather fixed. The tutorial and older links without an `evolve` parameter use steady weather. Share `evolve=dynamic` or `evolve=front` with a seed and generated weather to repeat a scenario.
+
+Click **ATIS** in the status bar for the latest bulletin, forecast and current wind component. **Play ATIS** uses browser speech where available. Pilot calls take priority. Pause first to hear the full report. The live wind can differ from the last bulletin. New information letters appear in the radio log and subsequent pilot information reports. Changes in QNH, sky conditions, runway plans, inspections, wind direction of 30° or speed of 5 kt trigger a new bulletin. Evolving weather also refreshes it after five minutes.
+
+At 5 kt of tailwind the simulator suggests a change. Select **Plan change** in ATIS to stop new traffic at the airport. Keep working the listed aircraft under their existing clearances. After 90 uninterrupted seconds clear of outstanding movements and inspections, new arrivals, departures and VFR traffic use the opposite direction. Munich switches both parallels together. **Cancel change** restores the old flow before the switch. A held arrival or departure awaiting clearance can delay the switch indefinitely.
+
+Visibility below 1,500 m or a ceiling below 300 ft activates the game's low-visibility mode. It suspends new VFR traffic and prompts AI Approach to plan wider gaps. Existing traffic continues. In Living Airport, wet conditions affect runway performance and low visibility slows runway entry and exit. The weather model covers the airport as a whole. It does not simulate individual storm cells, snow removal or de-icing.
+
 **Clearance Builder 2.0** — Select a flight and press **F2** or **BUILD** in free play. Choose a clearance, optionally include a frequency change, and review the full radio wording before clicking **Transmit**. Leave Via blank for standard taxi routing or click taxiways on Surface. Radar supports combined vectors, levels, speeds, approaches and transfers. Switching flights or closing the panel discards the draft. Traffic separation and runway occupancy remain your responsibility.
 
 You can draft while the selected frequency is busy. The builder waits for a free channel and any pending readback before enabling **Transmit**. Nothing sends automatically. Compare the pilot’s actual response with the instruction in the radio log. Typed commands and quick actions retain their existing timing.
@@ -247,9 +261,12 @@ Run `node scripts/import-eddm-surface.mjs` to refresh from the OSM map API, or p
 
 ## Live weather
 
-The game starts with the current EDDM METAR: wind, QNH, visibility, cloud and the runway direction follow it (`src/sim/metar.ts`).
+The airport METAR sets initial wind, pressure, visibility and cloud. **From the wind** also sets the initial runway direction. Open the METAR on the start page to see the source and age. The panel opens automatically if the report is missing or over an hour old.
 
-aviationweather.gov does not allow browser requests from other sites, so the METAR is fetched at build time instead: `scripts/fetch-metar.mjs` writes `public/weather/metar.json`, which is served from the game's own domain. The deploy workflow runs on a schedule (minute 27 and 57 of every hour) to keep it current. If the file is missing or older than twelve hours (GitHub often runs the schedule hours late), the game falls back to random weather and says so.
+**Refresh via MET Norway** requests observations for the selected airport directly from [MET Norway](https://api.met.no/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), decoded for simulation). Only this button contacts MET Norway. The newest valid report is stored per airport in this tab and reused when starting with **Live METAR**. Reports older than 12 hours are discarded. If no usable report is available at startup the game announces generated weather.
+
+Run `npm run metar` with Node 24 to refresh the two files in `public/weather/`. The deploy workflow requests a refresh at minutes 27 and 57, but scheduled runs can be delayed. The script queries NOAA Aviation Weather for both airports and checks the NOAA station text feed for missing or older reports. It compares observation times with local copies and can recover the deployed files on a fresh CI runner. Browser requests for the hosted files time out after two seconds, with one retry for transient failures when no tab copy is available.
+
 
 ## Pilot voices
 

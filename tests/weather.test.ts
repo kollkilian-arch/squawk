@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadLiveWeather } from '../src/game/weather';
+import { loadLiveWeather, refreshMetar } from '../src/game/weather';
 import { ceiling, configForWind, lowVisibility, parseMetar } from '../src/sim/metar';
 import { readSettings, settingsQuery, DEFAULTS } from '../src/game/settings';
 import { makeWorld } from './helpers';
@@ -77,5 +77,49 @@ describe('live weather age', () => {
     const observed = new Date(Date.now() - age * 60000).toISOString();
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ raw: 'EDDM 191220Z 06005KT 6000 SCT001 01/00 Q0998', observed })));
     expect((await loadLiveWeather()) !== null).toBe(used);
+  });
+});
+
+describe('METAR recovery', () => {
+  const raw = 'EDDM 010020Z 26009KT CAVOK Q1011';
+  const observed = '2027-01-01T00:20:00Z';
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('retries transient errors and uses the tab copy if the game request fails', async () => {
+    vi.useFakeTimers().setSystemTime(new Date('2027-01-01T00:30:00Z'));
+    const storage = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) });
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockResolvedValueOnce(Response.json({ raw, observed })).mockRejectedValue(new Error('offline'));
+    vi.stubGlobal('fetch', fetch);
+    expect((await loadLiveWeather())?.metar.raw).toBe(raw);
+    expect((await loadLiveWeather())?.ageMin).toBe(10);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    vi.advanceTimersByTime(12 * 3600000);
+    expect(await loadLiveWeather()).toBeNull();
+  });
+
+  it('uses the newest valid direct report even when the hosted file is older', async () => {
+    vi.useFakeTimers().setSystemTime(new Date('2027-01-01T00:30:00Z'));
+    const storage = new Map<string, string>();
+    vi.stubGlobal('sessionStorage', { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) });
+    const older = raw.replace('010020', '312350');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response([
+      raw + '=', older, raw.replace('EDDM', 'EDDN'), raw.replace('0020', '0120'),
+    ].join('\n'))).mockResolvedValueOnce(Response.json({ raw: older, observed: '2026-12-31T23:50:00Z' })));
+    expect((await refreshMetar())?.metar.raw).toBe(raw);
+    expect((await loadLiveWeather())?.source).toBe('MET Norway');
+  });
+
+  it.each([
+    { raw, observed: 'invalid' }, { raw, observed: '2027-01-01T01:20:00Z' },
+    { raw: 'EDDM 010020Z NIL', observed }, { raw: raw.replace('EDDM', 'EDDN'), observed },
+  ])('rejects unusable reports', async data => {
+    vi.useFakeTimers().setSystemTime(new Date('2027-01-01T00:30:00Z'));
+    vi.stubGlobal('fetch', async () => Response.json(data));
+    expect(await loadLiveWeather()).toBeNull();
   });
 });

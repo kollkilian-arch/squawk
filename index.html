@@ -33,6 +33,13 @@
           <summary class="wx-head"><span class="k" id="wx-title">Munich METAR</span><span id="wx-age" class="age"></span></summary>
           <code id="wx-raw">Loading the latest Munich METAR</code>
           <dl id="wx-decoded"></dl>
+          <div class="wx-refresh">
+            <button type="button" id="wx-refresh" disabled>Refresh via MET Norway</button>
+            <span id="wx-status" role="status"></span>
+            <small>Optional direct request to api.met.no. MET Norway receives your IP address and airport code.
+              <a href="https://api.met.no/" rel="noopener">MET Norway</a> ·
+              <a href="https://creativecommons.org/licenses/by/4.0/" rel="noopener">CC BY 4.0</a> · decoded for simulation.</small>
+          </div>
         </details>
       </section>
 
@@ -75,18 +82,25 @@
         <details class="advanced">
           <summary>More settings</summary>
           <h3>Airport conditions</h3>
-          <label>Runways
+          <label>Initial runways
             <select id="opt-rwy">
               <option value="auto">From the wind</option>
             </select>
           </label>
-          <label>Weather
+          <label>Initial weather
             <select id="opt-wx">
               <option value="live">Live METAR</option>
               <option value="random">Generated</option>
             </select>
           </label>
 
+          <label>Weather changes
+            <select id="opt-evolve">
+              <option value="steady">Steady</option>
+              <option value="dynamic" selected>Dynamic</option>
+              <option value="front">Front · wind reversal in 10 min</option>
+            </select>
+          </label>
           <label id="start-time" hidden>Start UTC
             <select id="opt-start">
               <option value="330">05:30 Morning departures</option>
@@ -132,7 +146,7 @@
           </p>
           <label>Seed <input id="opt-seed" type="text" inputmode="numeric" pattern="\d*" placeholder="random" /></label>
         </details>
-        <button type="submit" class="btn primary wide">Start session <span aria-hidden="true">→</span></button>
+        <button id="start-session" type="submit" class="btn primary wide">Start session <span aria-hidden="true">→</span></button>
       </form>
 
       <section id="guides">
@@ -150,7 +164,7 @@
           Runways, procedures, waypoints and airspace come from <a href="https://aip.dfs.de/BasicIFR/" rel="noopener">AIP Germany</a>
           published by DFS Deutsche Flugsicherung. Waypoint coordinates were cross-checked against
           <a href="https://github.com/openscope/openscope" rel="noopener">openscope</a> (MIT licence). Weather is the latest METAR from
-          <a href="https://aviationweather.gov/" rel="noopener">aviationweather.gov</a>, refreshed every 30 minutes. The airport map is ©
+          <a href="https://aviationweather.gov/" rel="noopener">aviationweather.gov</a>, with scheduled updates. The airport map is ©
           <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap contributors</a> (ODbL 1.0). Neural pilot voices use
           the open Kokoro-82M model (Apache-2.0); local speech recognition uses Vosk (Apache-2.0). More in the <a href="impressum.html">legal notice</a>.
         </p>

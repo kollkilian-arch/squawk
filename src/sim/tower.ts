@@ -2,7 +2,6 @@ import { simultaneousMissed } from './parallel';
 import { runwayFrame } from './airspace';
 import { airborne } from './aerodrome';
 import { dirVec, dist, type Vec } from './geo';
-import { lowVisibility } from './metar';
 import { callsignPhrase } from './pilot';
 import { join, spellChars } from './phraseology';
 import { Rng } from './rng';
@@ -65,8 +64,8 @@ export class TowerOps {
     const wind = this.w.wind.vector(r.elevation);
     const u = dirVec(r.course);
     const tail = Math.max(-18, Math.min(12, wind.x * u.x + wind.y * u.y));
-    const wet = this.w.metar?.weather.some(code => /RA|SN|DZ/.test(code));
-    const slow = this.w.metar && lowVisibility(this.w.metar);
+    const wet = this.w.conditions.weather.some(code => /RA|SN|DZ/.test(code));
+    const slow = this.w.lvp;
     const crew = ac.crew?.delay ?? 2;
     const speed = ac.vfr ? ac.type.app : ac.type.wtc === 'L' ? 125 : 155;
     const rotation = this.w.living ? Math.round(speed + tail * 0.6) : ac.vfr ? speed : 155;

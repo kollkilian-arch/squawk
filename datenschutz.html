@@ -23,8 +23,7 @@
       <p>
         SQUAWK ist eine statische Webseite. Es gibt kein Benutzerkonto, keine Cookies, keine Werbung und keine Reichweitenmessung.
         Spielstand, Einstellungen und das Sprachprotokoll (Abschnitt 6) verlassen Ihren Browser nicht. Personenbezogene Daten
-        entstehen nur beim Abruf der Seite (Hosting) und, nur auf Ihren Wunsch, bei der Sprachausgabe mit Neural-Stimmen und bei der
-        Spracheingabe.
+        entstehen nur beim Abruf der Seite (Hosting) und, nur auf Ihren Wunsch, bei der manuellen Wetterabfrage, bei der Sprachausgabe mit Neural-Stimmen und bei der Spracheingabe.
       </p>
 
       <h2>3. Hosting (Firebase Hosting)</h2>
@@ -41,8 +40,13 @@
       <h2>4. Keine Cookies, kein Tracking</h2>
       <p>
         Die Seite setzt keine Cookies und verwendet weder Analyse- noch Werbedienste, noch eingebettete Inhalte Dritter (Schriften,
-        Karten, Videos). Karten- und Verfahrensdaten sowie das Wetter werden von der eigenen Domain geladen; das Wetter wird beim
-        Veröffentlichen der Seite abgerufen, nicht bei Ihrem Besuch.
+        Karten, Videos). Karten- und Verfahrensdaten sowie die regulären Wetterberichte werden von der eigenen Domain geladen.
+        Der letzte Wetterbericht je Flughafen wird für die Dauer des Tabs im Sitzungsspeicher (sessionStorage) gespeichert.
+      </p>
+      <p>
+        Nur mit „Refresh via MET Norway“ ruft Ihr Browser einmalig Wetterdaten von api.met.no ab.
+        Das norwegische Meteorologische Institut erhält dabei Ihre IP-Adresse und die Flughafenkennung (EDDM oder EDDN).
+        <a href="https://api.met.no/doc/TermsOfService">Hinweise von MET Norway</a>.
       </p>
 
       <h2>5. Sprachausgabe</h2>
@@ -112,6 +116,11 @@
         <strong>Hosting:</strong> the site is served by Firebase Hosting (Google). Google processes technical connection data such as
         your IP address, the requested file, time, referrer and browser details (Art. 6(1)(f) GDPR); transfers to the USA are covered by
         the EU-US Data Privacy Framework and standard contractual clauses. We do not access or use these logs.
+      </p>
+      <p>
+        <strong>Weather</strong> normally loads from our own domain. The latest report for each airport is kept in this tab’s
+        session storage. Only when you click “Refresh via MET Norway” does your browser send a request to api.met.no,
+        which receives your IP address and the selected airport code.
       </p>
       <p>
         <strong>Voices:</strong> by default pilots speak through your browser&rsquo;s speech synthesis (some browsers use online voices run by

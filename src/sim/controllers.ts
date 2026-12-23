@@ -487,7 +487,7 @@ export class Controllers {
         waiting++;
       }
     }
-    if (this.w.flow.active('gap', runway) || this.w.tower.tickets.get('spacing' + runway)?.state === 'approved') return 18;
+    if (this.w.lvp || this.w.flow.active('gap', runway) || this.w.tower.tickets.get('spacing' + runway)?.state === 'approved') return 18;
     if (!waiting) return 0;
     // At roughly 180 kt allow 2 minutes for rollout, vacation and radio
     // calls, then up to two extra minutes for a second release.

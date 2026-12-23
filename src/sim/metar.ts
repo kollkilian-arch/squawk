@@ -131,3 +131,30 @@ export function lowVisibility(m: Metar): boolean {
   const c = ceiling(m);
   return (m.visibility !== null && m.visibility < 1500) || (c !== null && c < 300);
 }
+
+/** METARs omit the month. Check adjacent UTC months without rolling an invalid day into another month. */
+export function observationTime(m: Metar, now = Date.now()): number | null {
+  if (!m.time) return null;
+  const { day, hour, minute } = m.time;
+  if (!day || day > 31 || hour > 23 || minute > 59) return null;
+  const date = new Date(now);
+  for (const offset of [1, 0, -1]) {
+    const t = Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + offset, day, hour, minute);
+    if (new Date(t).getUTCDate() === day && validAge(t, now)) return t;
+  }
+  return null;
+}
+
+export function validAge(observed: number, now = Date.now()) {
+  return observed >= now - 12 * 3600000 && observed <= now + 5 * 60000;
+}
+
+/** Never mix stations, accept NIL reports or fill missing live wind/pressure with random data. */
+export function stationReport(raw: unknown, station: string) {
+  if (typeof raw !== 'string' || raw.length > 1024) return null;
+  const m = parseMetar(raw.trim().replace(/^(METAR|SPECI)\s+/, '').replace(/=$/, ''));
+  if (m.station !== station || !m.time || !m.time.day || m.time.day > 31 ||
+      m.time.hour > 23 || m.time.minute > 59 || !m.wind || (m.wind.dir ?? 0) > 360 ||
+      m.wind.speed > 200 || m.qnh === null || m.qnh < 850 || m.qnh > 1100) return null;
+  return m;
+}
