@@ -31,6 +31,7 @@ interface Request {
 /** Plans are annotations. Only accepted coordination can constrain another station. */
 export class Flow {
   revision = 0;
+  remoteRevision?: number;
   private offered = new WeakSet<Aircraft>();
   order: string[] = [];
   readonly plans = new Map<string, { runway?: string; target?: number; slot?: boolean }>();
@@ -146,7 +147,7 @@ export class Flow {
   }
 
   tick() {
-    const positions = this.w.controllers?.position.split('/');
+    const positions = this.w.controllers?.desks;
     if (positions?.includes('DEP') || positions?.includes('APP')) {
       for (const a of this.w.aircraft) {
         if (this.offered.has(a) || a.vfr) continue;
@@ -185,7 +186,7 @@ export class Flow {
         this.cancel(key);
       } else if (q.state === 'pending') {
         if (w.time >= q.deadline) this.cancel(key);
-        else if (w.time >= q.created + 6 && !w.controllers?.position.split('/').includes(q.to))
+        else if (w.time >= q.created + 6 && !w.controllers?.desks.includes(q.to))
           this.decide(key, !aircraft?.alerts.los && !aircraft?.alerts.stca);
       }
     }

@@ -83,7 +83,7 @@ export class TowerOps {
     if (!w.ops || ac.vfr || ac.kind !== 'dep' || this.offered.has(ac) || this.closed(ac.expectedRunway)) return;
     if (!upstream && (f.owner !== 'GRD' || !ac.onFrequency || f.pending || f.readyAt !== undefined ||
         !(f.phase === 'READY' || f.phase === 'ENTRY' || (f.phase === 'TAXI' && f.remaining)))) return;
-    if (!w.staffed(ac) && w.controllers?.position !== 'TWR') return;
+    if (!w.staffed(ac) && !w.controllers?.desks.includes('TWR')) return;
     this.offered.add(ac);
     if (this.rng.next() > (this.rate > 0.1 ? 1 : 0.36)) return;
     const r = this.runway(ac);
@@ -128,7 +128,7 @@ export class TowerOps {
   request(kind: Ticket['kind'], id: string, ac?: Aircraft) {
     const w = this.w;
     if (kind === 'spacing') ac = undefined;
-    if (!w.controllers?.position.split('/').includes('TWR') || this.closed(id) || !w.departureRunways.includes(id)) return;
+    if (!w.controllers?.desks.includes('TWR') || this.closed(id) || !w.departureRunways.includes(id)) return;
     if (kind === 'release' && (!ac || ac.expectedRunway !== id || !this.eligible(ac))) return;
     const key = kind + id;
     if (this.tickets.has(key)) return;

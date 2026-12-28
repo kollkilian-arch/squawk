@@ -579,3 +579,30 @@ button.rt-grid:hover { background: var(--panel2); }
 #atis-transition { font: 14px/1.4 var(--sans); color: var(--dim); margin: 6px 0 12px; }
 #atis-change { color: var(--paper); border-color: var(--key); padding: 7px 12px; }
 #atis-play { margin-top: 8px; }
+
+#crew-toggle { border-color: var(--ink); background: var(--ink); color: var(--paper); font-weight: bold }
+#crew-toggle.unread, #crew-toggle.request { background: var(--key); color: var(--ink) }
+#crew-panel {
+  inset: 52px 14px auto auto; margin: 0; width: min(354px, calc(100vw - 64px));
+  max-height: calc(100dvh - 106px); padding: 16px; overflow: auto;
+  color: var(--text); background: var(--panel); border: 1px solid var(--line);
+  box-shadow: 0 14px 48px #0009; font: 13px/1.5 var(--mono);
+}
+.crew-heading, #crew-chat { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+#crew-code { font-size: 24px; letter-spacing: .12em; color: var(--key) }
+#crew-status { color: var(--dim); font: 14px/1.4 var(--sans); margin: 8px 0 14px }
+#crew-roster, #lobby-seats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px }
+#crew-roster div, #lobby-seats button { padding: 8px; background: var(--panel2); text-align: left }
+#crew-roster .vacant { color: var(--dim); background: var(--ink) }
+#crew-requests div { margin-top: 6px; padding: 6px; color: var(--key); background: var(--ink) }
+#crew-requests button { margin-left: 6px }
+#crew-panel h3 { font: bold 12px var(--mono); text-transform: uppercase; margin: 18px 0 6px }
+#crew-messages { height: 126px; background: var(--ink); overflow: auto; padding: 8px; overflow-wrap: anywhere }
+#crew-messages:empty::after { content: 'Messages are shared only with this room.'; color: var(--dim) }
+#crew-messages b, #lobby-error { color: var(--key) }
+#crew-chat { margin: 6px 0 14px }
+#crew-text { flex: 1; min-width: 0; background: var(--ink); color: var(--text); padding: 7px; border: 1px solid var(--line) }
+#crew-panel a, #crew-lobby a { color: var(--text) }
+#lobby-seats button { padding: 14px }
+#lobby-seats button:hover:enabled { border-color: var(--key) }
+#lobby-seats button:disabled { opacity: .5 }

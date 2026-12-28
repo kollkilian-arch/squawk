@@ -51,8 +51,17 @@
             <label><input type="radio" name="mode" value="continuous" checked />Continuous</label>
             <label><input type="radio" name="mode" value="staffed" />With AI</label>
             <label><input type="radio" name="mode" value="practice" />Practice</label>
+            <label id="coop-mode" hidden><input type="radio" name="mode" value="coop" />Co-op</label>
           </div>
           <p id="mode-note" aria-live="polite"></p>
+          <div id="crew-join" hidden>
+            <div class="code-row">
+              <input id="room-code" maxlength="8" placeholder="Room code" autocomplete="off" aria-label="Private room code" />
+              <button id="join-room" type="button">Join room</button>
+            </div>
+            <p id="join-error" role="alert" hidden></p>
+            <h3>Or host a new room</h3>
+          </div>
           <label id="position" hidden>Position <select id="opt-station"></select></label>
         </fieldset>
         <fieldset>

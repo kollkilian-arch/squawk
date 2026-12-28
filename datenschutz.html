@@ -21,9 +21,9 @@
 
       <h2>2. Kurzfassung</h2>
       <p>
-        SQUAWK ist eine statische Webseite. Es gibt kein Benutzerkonto, keine Cookies, keine Werbung und keine Reichweitenmessung.
-        Spielstand, Einstellungen und das Sprachprotokoll (Abschnitt 6) verlassen Ihren Browser nicht. Personenbezogene Daten
-        entstehen nur beim Abruf der Seite (Hosting) und, nur auf Ihren Wunsch, bei der manuellen Wetterabfrage, bei der Sprachausgabe mit Neural-Stimmen und bei der Spracheingabe.
+        SQUAWK unterstützt Einzelspieler und optional private Mehrspielerräume. Es gibt kein Benutzerkonto, keine Cookies, keine Werbung und keine Reichweitenmessung.
+        Im Einzelspiel bleiben Spielstand und Einstellungen im Browser. Das Sprachprotokoll (Abschnitt 6) bleibt auch im Mehrspielermodus lokal. Personenbezogene Daten
+        entstehen nur beim Abruf der Seite (Hosting) und, nur auf Ihren Wunsch, im Mehrspielermodus, bei der manuellen Wetterabfrage, bei der Sprachausgabe mit Neural-Stimmen und bei der Spracheingabe.
       </p>
 
       <h2>3. Hosting (Firebase Hosting)</h2>
@@ -47,6 +47,23 @@
         Nur mit „Refresh via MET Norway“ ruft Ihr Browser einmalig Wetterdaten von api.met.no ab.
         Das norwegische Meteorologische Institut erhält dabei Ihre IP-Adresse und die Flughafenkennung (EDDM oder EDDN).
         <a href="https://api.met.no/doc/TermsOfService">Hinweise von MET Norway</a>.
+      </p>
+
+      <h3>Private Mehrspielerräume (Co-op)</h3>
+      <p>
+        Wenn Sie einen Raum erstellen oder ihm beitreten, nutzt SQUAWK Cloud Firestore und Firebase Authentication von Google
+        (Anbieter und Datenübermittlung in die USA siehe Abschnitt 3). Google erhält dabei Ihre IP-Adresse und Browserangaben.
+        Firebase Authentication legt eine zufällige, anonyme Nutzerkennung ohne Namen oder E-Mail-Adresse an; sie bleibt dort
+        gespeichert, bis wir sie löschen. Ihr Browser hält sie für die Dauer des Tabs im Sitzungsspeicher (sessionStorage).
+      </p>
+      <p>
+        In Firestore werden Raumcode, Positionen, Spielstand, erteilte Anweisungen und Chatnachrichten gespeichert. Auch per Sprache
+        erteilte Anweisungen werden als Text übertragen, Mikrofonaufnahmen nicht. Teilnehmer sehen die Positionen, den gemeinsamen
+        Spielstand und bis zu 50 aktuelle Nachrichten. Wer den Code kennt, kann eine freie Position übernehmen. Die Simulation läuft im
+        Browser des Gastgebers. Beim Schließen der Seite werden die Raumdaten gelöscht. Nach einem Absturz können sie bestehen bleiben,
+        bis der Gastgeber einen neuen Raum erstellt, jemand die alte Einladung öffnet oder wir sie löschen. Der Browser des Gastgebers
+        speichert dafür den letzten Raumcode lokal (localStorage). Rechtsgrundlage ist die Bereitstellung der von Ihnen gewünschten
+        Funktion (Art. 6 Abs. 1 lit. b DSGVO).
       </p>
 
       <h2>5. Sprachausgabe</h2>
@@ -75,7 +92,7 @@
         Nur wenn Sie die Leertaste gedrückt halten und Ihr Browser dies zulässt, nutzt SQUAWK die Spracherkennung Ihres Browsers (Web
         Speech API). Den Zugriff auf das Mikrofon erlauben Sie ausdrücklich im Browser. Viele Browser (z. B. Chrome mit Google, Safari
         mit Apple) senden die Aufnahme zur Erkennung an den Server ihres Herstellers; dort gelten deren Datenschutzbestimmungen. SQUAWK
-        selbst speichert und übermittelt keine Audiodaten; nur der erkannte Text wird lokal im Spiel ausgewertet. Rechtsgrundlage ist
+        selbst speichert und übermittelt keine Audiodaten; die erkannten Befehle werden im Mehrspielermodus als Text über Cloud Firestore übertragen. Rechtsgrundlage ist
         Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO). Ohne Spracheingabe lässt sich das Spiel vollständig über Tastatur und Maus bedienen.
       </p>
       <p>
@@ -109,8 +126,17 @@
       <p class="lang">English</p>
       <h2>Privacy policy (summary)</h2>
       <p>
-        <strong>Controller:</strong> see section 1. SQUAWK is a static website with no accounts, cookies, analytics, advertising or
-        third-party embeds. Game settings stay in your browser.
+        <strong>Controller:</strong> see section 1. SQUAWK has no accounts, cookies, analytics, advertising or
+        third-party embeds. Solo game settings stay in your browser.
+      </p>
+      <p>
+        <strong>Private co-op rooms.</strong> When you create or join a room, SQUAWK uses Google's Cloud Firestore and Firebase
+        Authentication. Google receives your IP address and browser details. A random anonymous user ID without name or email is
+        created; it stays there until we delete it, and in this tab's session storage. Firestore stores the room code, positions,
+        game state, commands and chat messages. Spoken commands are sent as text, never as audio. Anyone with the code can take an
+        open position, see shared simulation data and read the last 50 messages. Room data is deleted when the page closes. After a
+        crash it can remain until the host creates another room, someone opens the old invite or we delete it. The host's browser
+        keeps the last room code in local storage for this (Art. 6(1)(b) GDPR).
       </p>
       <p>
         <strong>Hosting:</strong> the site is served by Firebase Hosting (Google). Google processes technical connection data such as

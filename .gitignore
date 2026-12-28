@@ -2,6 +2,6 @@ node_modules
 dist
 .DS_Store
 .firebase
-firebase-debug.log
+*-debug.log
 public/weather/
 public/models/

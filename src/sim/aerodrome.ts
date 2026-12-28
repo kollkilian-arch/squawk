@@ -804,12 +804,13 @@ export class Aerodrome {
     return { instruction, cmd, follow, plan, leader };
   }
 
-  issue(input: string, selected: string | null, controller = false) {
+  issue(input: string, selected: string | null, controller = false, desk?: string) {
     const tokens = input.trim().toUpperCase().split(/\s+/);
     const result = CALLSIGN_RE.test(tokens[0]) ? this.w.resolveCallsign(tokens.shift()!) : { ac: this.w.get(selected) };
     const ac = result.ac;
     const fail = (error: string) => ({ ok: false, error, acId: ac?.id });
     if (!ac?.local) return fail(result.error ?? 'Select a flight first');
+    if (desk && unitOf(ac) !== desk) return fail('Flight belongs to ' + unitOf(ac));
     if (!ac.onFrequency) return fail(ac.control === 'transferred' ? 'Flight transferred' : 'Wait for check-in');
     const f = ac.local;
     if (tokens.length) {

@@ -39,8 +39,15 @@ export class Controllers {
     readonly position: Position,
   ) {}
 
+  // The co-op room covers the union of occupied desks. A player's display represents only its own desk.
+  crew?: string[];
+
+  get desks() {
+    return this.crew ?? this.position.split('/');
+  }
+
   staffed(ac: Aircraft) {
-    return this.position.split('/').includes(unitOf(ac));
+    return this.desks.includes(unitOf(ac));
   }
 
   // Meter Center releases by estimated arrival at the shared downwind.

@@ -1,3 +1,5 @@
+import type { Crew } from '../multi/client';
+import { applySnapshot } from '../multi/state';
 import { TowerTools } from '../ui/radar/tower-tools';
 import { RadarTools, type Panel as RadarPanel } from '../ui/radar/tools';
 import { ClearanceBuilder } from '../ui/builder';
@@ -108,7 +110,7 @@ export class Session {
   private miniOn = true;
   private freqOn = true;
 
-  constructor(opts: SessionOptions) {
+  constructor(opts: SessionOptions, private crew?: Crew) {
     this.voices = new PilotVoices(opts.voice ?? 'browser');
     this.stt = opts.stt ?? 'browser';
     if (this.stt === 'local') {
@@ -138,7 +140,7 @@ export class Session {
       startUtc: opts.startUtc,
     });
     // Populate upstream traffic before opening the position, stopping at its first handoff.
-    if (opts.position) {
+    if (opts.position && !crew) {
       const w = this.world;
       while (w.time < 1800 && !w.aircraft.some((ac) => w.staffed(ac))) w.step();
       w.score.points = 0;
@@ -165,7 +167,7 @@ export class Session {
     this.world.onTransmission((tx) => {
       if (this.broadcast && this.broadcast.text !== this.world.weather.spoken) this.stopBroadcast();
       const ac = this.world.get(tx.acId);
-      if (ac && !this.world.staffed(ac)) return;
+      if (!crew && ac && !this.world.staffed(ac)) return;
       this.log.transmission(tx);
       if (!this.ptt.active && tx.from === 'PILOT' && tx.spoken && this.warp <= 2 && !this.paused) {
         this.stopBroadcast();
@@ -188,6 +190,25 @@ export class Session {
         () => this.radar.forecast, view => {
           for (const scope of this.scopes) scope.guidance = view;
         });
+    }
+    if (crew) {
+      crew.bind(this.world);
+      crew.notice = text => this.log.info(text);
+      crew.error = text => {
+        this.lines[0].err.textContent = text;
+        this.log.error(text);
+      };
+      crew.accepted = id => this.select(id);
+      crew.update = (state, speed, paused) => {
+        const config = this.world.config;
+        if (state.time !== this.world.time) this.last = performance.now();
+        if (this.paused !== paused) this.setPaused(paused);
+        if (this.warp !== speed) this.setSpeed(speed);
+        applySnapshot(this.world, state);
+        if (config !== this.world.config) this.runwayChanged();
+        this.sweepAll();
+        this.refresh();
+      };
     }
     this.bindKeys(window);
     this.bindHud();
@@ -270,7 +291,8 @@ export class Session {
       parts.push(w.ops.realism === 'beginner' ? 'Select an aircraft for a clearance example.' :
         'Check heading and runway readbacks. Coordinate emergency calls with PRIORITY and SERVICES.');
     }
-    if (opts.position) parts.push('You control ' + opts.position + '. AI covers the other stations. Only your frequencies are audible.');
+    if (this.crew) parts.push('You control ' + this.crew.desk + '. Open CREW for positions, invites and chat.');
+    else if (opts.position) parts.push('You control ' + opts.position + '. AI covers the other stations. Only your frequencies are audible.');
     if (w.traffic.meanInterval > 0) parts.push(`Arrivals ${w.arrivalRunways.join(' and ')}.`);
     if (w.traffic.depInterval > 0) parts.push(`Departures ${w.departureRunways.join(' and ')}.`);
     if (w.metar) {
@@ -435,7 +457,7 @@ export class Session {
         this.lastUnit = unit;
         $('hud-station').textContent = ICAO + ' ' + (unit || role);
       } else $('hud-station').textContent = ICAO + ' ' + role;
-      $('hud-freq').textContent = own ? frequency(ac, this.world).freq : 'AI CREW';
+      $('hud-freq').textContent = own ? frequency(ac, this.world).freq : ac ? this.world.otherController(ac) : this.crew ? 'CO-OP' : 'AI CREW';
       return;
     }
     const unit = ac ? displayUnit(ac) : '';
@@ -449,6 +471,7 @@ export class Session {
   }
 
   private tick(skipWait = false) {
+    if (this.crew) return;
     const now = performance.now();
     const dt = Math.min(1.5, (now - this.last) / 1000);
     this.last = now;
@@ -460,10 +483,7 @@ export class Session {
     while (this.acc >= 1 && (jumping || steps < 8)) {
       const config = this.world.config;
       this.world.step(1);
-      if (config !== this.world.config) {
-        this.staticHud();
-        for (const scope of this.scopes) if (scope.view === 'tower') scope.setMode('tower');
-      }
+      if (config !== this.world.config) this.runwayChanged();
       this.sweepAll();
       this.acc -= 1;
       steps++;
@@ -477,14 +497,21 @@ export class Session {
         }
       }
     }
-    if (steps) {
-      this.follow(this.world.get(this.selectedId));
-      if (this.lesson && !this.lesson.waiting) renderLesson(this.lesson);
-      this.strips.update();
-      this.dynamicHud();
-      this.freqNotes();
-      if (this.selectedId && !this.world.get(this.selectedId)) this.select(null);
-    }
+    if (steps) this.refresh();
+  }
+
+  private runwayChanged() {
+    this.staticHud();
+    for (const scope of this.scopes) if (scope.view === 'tower') scope.setMode('tower');
+  }
+
+  private refresh() {
+    this.follow(this.world.get(this.selectedId));
+    if (this.lesson && !this.lesson.waiting) renderLesson(this.lesson);
+    this.strips.update();
+    this.dynamicHud();
+    this.freqNotes();
+    if (this.selectedId && !this.world.get(this.selectedId)) this.select(null);
   }
 
   private sweepAll() {
@@ -599,7 +626,7 @@ export class Session {
     if (!ac) return;
     const doc = (e.target as Node).ownerDocument ?? document;
     if (!this.world.staffed(ac)) {
-      this.menu.open(doc, e.clientX, e.clientY, ac.callsign, [{ label: 'AI · ' + displayUnit(ac), disabled: true }]);
+      this.menu.open(doc, e.clientX, e.clientY, ac.callsign, [{ label: this.world.otherController(ac), disabled: true }]);
       return;
     }
     if (this.lesson) return;
@@ -705,6 +732,7 @@ export class Session {
     win.addEventListener('blur', () => this.ptt.cancel());
     win.addEventListener('pagehide', () => this.ptt.cancel());
     win.addEventListener('keydown', (e) => {
+      if ((e.target as HTMLElement)?.closest?.('#crew-panel, #crew-toggle')) return;
       if ((e.target as HTMLElement)?.closest?.('#atis-panel, #btn-atis') && !e.ctrlKey && ['Space', 'Enter', 'Escape'].includes(e.code)) return;
       if ((e.target as HTMLElement)?.closest?.('.radar-tools, .rt-mode, .tower-tools') && !e.ctrlKey && (e.code === 'Space' || VIEW_KEYS[e.key])) return;
       if (e.key === 'F2' && this.builder && $('help').hidden) {
@@ -789,7 +817,15 @@ export class Session {
   }
 
   private togglePause() {
-    this.paused = !this.paused;
+    if (this.crew) {
+      if (this.crew.host) this.crew.send({ type: 'clock', paused: !this.paused });
+      return;
+    }
+    this.setPaused(!this.paused);
+  }
+
+  private setPaused(paused: boolean) {
+    this.paused = paused;
     $('btn-pause').classList.toggle('on', this.paused);
     $('btn-pause').textContent = this.paused ? 'RESUME' : 'PAUSE';
     if (this.paused) { this.stopBroadcast(); this.voices.stop(); }
@@ -959,6 +995,12 @@ export class Session {
       setPressed($('btn-' + id), enabled);
   }
 
+  private setSpeed(speed: number) {
+    this.warp = speed;
+    for (const x of document.querySelectorAll('[data-warp]')) setPressed(x, Number(x.getAttribute('data-warp')) === speed);
+    if (speed > 2) { this.stopBroadcast(); this.voices.stop(); }
+  }
+
   private bindHud() {
     $('btn-pause').onclick = () => this.togglePause();
     $('btn-transcripts').onclick = () => this.transcripts.download();
@@ -966,9 +1008,9 @@ export class Session {
     document.querySelectorAll<HTMLButtonElement>('[data-warp]').forEach((b) => {
       setPressed(b, Number(b.dataset.warp) === this.warp);
       b.onclick = () => {
-        this.warp = Number(b.dataset.warp);
-        document.querySelectorAll('[data-warp]').forEach((x) => setPressed(x, x === b));
-        if (this.warp > 2) { this.stopBroadcast(); this.voices.stop(); }
+        const speed = Number(b.dataset.warp);
+        if (this.crew) this.crew.send({ type: 'clock', speed });
+        else this.setSpeed(speed);
       };
     });
     const tts = $('btn-tts');

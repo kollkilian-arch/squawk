@@ -12,7 +12,9 @@
     "deploy": "firebase deploy --only hosting",
     "deploy:preview": "firebase hosting:channel:deploy preview --expires 7d",
     "metar": "node scripts/fetch-metar.mjs",
-    "vosk-model": "node scripts/fetch-vosk-model.mjs"
+    "vosk-model": "node scripts/fetch-vosk-model.mjs",
+    "coop": "firebase emulators:exec --only auth,firestore --project demo-squawk \"vite\"",
+    "test:coop": "firebase emulators:exec --only auth,firestore --project demo-squawk \"vitest run tests/firestore.test.ts\""
   },
   "devDependencies": {
     "firebase-tools": "^16.0.1",
@@ -22,6 +24,7 @@
   },
   "dependencies": {
     "@huggingface/transformers": "^3.8.1",
+    "firebase": "^13.5.1",
     "kokoro-js": "^1.2.1",
     "vosk-browser": "^0.0.8"
   }

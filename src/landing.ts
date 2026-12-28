@@ -80,14 +80,42 @@ const names: Record<Position, string> = {
   'APR/GRD/TWR': 'Apron / Ground / Tower',
 };
 const modes = document.querySelectorAll<HTMLInputElement>('input[name="mode"]');
+const coop = () => document.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value === 'coop';
+if (import.meta.env.DEV) $('coop-mode').hidden = false;
+else fetch('/crew/status.json').then(r => r.ok ? r.json() : null).then(data => {
+  if (data?.available) $('coop-mode').hidden = false;
+}).catch(() => { /* Co-op stays hidden. */ });
+
+const code = $<HTMLInputElement>('room-code');
+$('join-room').onclick = () => {
+  const room = code.value.trim().toUpperCase();
+  if (!/^[MN][A-HJ-NP-Z2-9]{7}$/.test(room)) {
+    $('join-error').hidden = false;
+    $('join-error').textContent = 'Enter the eight characters from the host’s room panel.';
+    code.focus();
+    return;
+  }
+  const params = new URLSearchParams({ apt: room[0] === 'N' ? 'EDDN' : 'EDDM',
+    voice: $<HTMLSelectElement>('opt-voice').value, stt: sttSelect.value });
+  location.href = 'play?' + params + '#room=' + room;
+};
+code.onkeydown = e => {
+  if (e.key === 'Enter') { e.preventDefault(); $('join-room').click(); }
+};
 function updateMode() {
   const mode = Array.from(modes).find(input => input.checked)!.value;
   const previous = station.value.replace(/^AI-/, '') || 'APP/DEP';
   station.replaceChildren();
+  $('crew-join').hidden = !coop();
+  $('start-session').firstChild!.textContent = coop() ? 'Create private room ' : 'Start session ';
   $('position').hidden = mode === 'continuous';
   if (mode === 'continuous') {
     station.add(new Option('All stations', 'ALL'));
     $('mode-note').textContent = 'Run every station from the gate to the airspace boundary.';
+  } else if (mode === 'coop') {
+    $('mode-note').textContent = '2–4 controllers · Join with a code or host using the settings below. AI covers open positions.';
+    for (const id of positions) if (!id.includes('/') && (hasApron || id !== 'APR'))
+      station.add(new Option(names[id], 'AI-' + id, false, id === 'TWR'));
   } else if (mode === 'staffed') {
     $('mode-note').textContent = 'Choose your position. AI controllers work the other stations.';
     for (const id of positions) if (hasApron || id !== 'APR') station.add(new Option(names[id], 'AI-' + id, false, previous === id));
@@ -136,7 +164,7 @@ function updateTraffic() {
   } else if (!delivery && arrivals.disabled) {
     arrivals.value = previousArrivals;
   }
-  const supportsVfr = ['ALL', 'TWR', 'AI-TWR', 'AI-APR/GRD/TWR'].includes(station.value);
+  const supportsVfr = coop() || ['ALL', 'TWR', 'AI-TWR', 'AI-APR/GRD/TWR'].includes(station.value);
   vfrSelect.disabled = !DEFAULTS.vfr || !supportsVfr;
   $('vfr-rate').hidden = !DEFAULTS.vfr || !supportsVfr;
   const needsDep = delivery || ['AI-DEL', 'AI-DEP'].includes(station.value);
@@ -178,7 +206,7 @@ $<HTMLFormElement>('setup').addEventListener('submit', (e) => {
     arrivals.setCustomValidity('');
     return;
   }
-  location.href = `play?${settingsQuery(s)}`;
+  location.href = `play?${settingsQuery(s)}${coop() ? "&coop=create" : ""}`;
 });
 
 // ---------------------------------------------------------------- live weather

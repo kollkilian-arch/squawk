@@ -104,7 +104,10 @@ export class AirportWeather {
     };
   }
 
+  remoteOutlook?: string;
+
   get outlook() {
+    if (this.remoteOutlook) return this.remoteOutlook;
     if (this.mode === 'steady') return 'Steady weather';
     const minutes = Math.ceil(((this.segment + 1) * PERIOD - this.w.time) / 60);
     return 'In ' + minutes + ' min · ' + String(Math.round(this.to.dir) % 360).padStart(3, '0') +

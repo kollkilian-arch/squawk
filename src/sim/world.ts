@@ -625,6 +625,11 @@ export class World implements PilotContext {
     }
   }
 
+  receive(tx: Transmission[], events: GameEvent[]) {
+    for (const t of tx) for (const fn of this.txListeners) fn(t);
+    for (const e of events) for (const fn of this.evListeners) fn(e);
+  }
+
   private emitTx(t: Transmission) {
     const ac = this.get(t.acId);
     if (ac) t.unit = unitOf(ac);
@@ -648,6 +653,10 @@ export class World implements PilotContext {
     return { error: `Unknown callsign ${token}` };
   }
 
+  otherController(ac: Aircraft) {
+    return unitOf(ac) + ' · AI';
+  }
+
   staffed(ac: Aircraft) {
     return this.controllers?.staffed(ac) ?? true;
   }
@@ -663,12 +672,13 @@ export class World implements PilotContext {
       ac.control = 'assumed';
   }
 
-  issue(input: string, selectedId: string | null): { ok: boolean; error?: string; acId?: string } {
+  issue(input: string, selectedId: string | null, desk?: string): { ok: boolean; error?: string; acId?: string } {
     const text = input.trim().toUpperCase().replace(/,/g, '');
     const response = text.match(/^(?:(\S+) )?(PRIORITY|SERVICES|ROGER YOU HAVE PRIORITY|EMERGENCY SERVICES STANDING BY)$/);
     if (response && this.ops) {
       const ac = response[1] ? this.resolveCallsign(response[1]).ac : this.get(selectedId);
       if (!ac) return { ok: false, error: 'Select the aircraft requesting assistance' };
+      if (desk && unitOf(ac) !== desk) return { ok: false, error: 'Flight belongs to ' + unitOf(ac) };
       return this.ops.respond(this, ac, response[2].includes('PRIORITY') ? 'PRIORITY' : 'SERVICES');
     }
     const converted = typedClearance(this, input, selectedId);
@@ -677,20 +687,21 @@ export class World implements PilotContext {
       if (CALLSIGN_RE.test(words[0]) || this.aircraft.some(a => a.callsign === words[0])) words.shift();
       if (fullTowerClearance(words[0]) && !(words[0] === 'CROSS' && words[1] === 'CONTROL' && words[2] === 'ZONE')) return { ok: false, error: 'Expert Tower · use full clearance with runway or route' };
     }
-    const result = this.dispatch(converted, selectedId, false);
+    const result = this.dispatch(converted, selectedId, false, desk);
     const ac = result.ok && this.get(result.acId ?? null);
     if (ac) this.worked.add(ac);
     return result;
   }
 
-  private dispatch(input: string, selectedId: string | null, automatic: boolean): { ok: boolean; error?: string; acId?: string } {
+  private dispatch(input: string, selectedId: string | null, automatic: boolean, desk?: string): { ok: boolean; error?: string; acId?: string } {
     if (this.local && !this.local.linked) return this.local.issue(input, selectedId, automatic);
     const parsed = parseCommand(input);
     if (this.local) {
       const target = parsed.callsign ? this.resolveCallsign(parsed.callsign) : { ac: this.get(selectedId) };
       if (target.error) return { ok: false, error: target.error };
+      if (desk && target.ac && unitOf(target.ac) !== desk) return { ok: false, error: 'Flight belongs to ' + unitOf(target.ac) };
       if (target.ac && !automatic && !this.staffed(target.ac)) return { ok: false, error: unitOf(target.ac) + ' is staffed by AI' };
-      if (target.ac?.local) return this.local.issue(input, selectedId, automatic);
+      if (target.ac?.local) return this.local.issue(input, selectedId, automatic, desk);
       if (target.ac && (!target.ac.onFrequency || this.radarTransfers.has(target.ac.id)))
         return { ok: false, error: 'Wait for check-in or transfer' };
     }

@@ -20,6 +20,7 @@
         </div>
         <div class="hud-group clock"><span class="k">UTC</span><span id="hud-utc" class="v big"></span></div>
         <div class="hud-group controls">
+          <button id="crew-toggle" hidden popovertarget="crew-panel">CREW</button>
           <button id="btn-pause" title="Pause (Ctrl+Space)">PAUSE</button>
           <button data-warp="1" class="on" title="Real time">1×</button>
           <button data-warp="2" title="Double speed">2×</button>
@@ -51,6 +52,17 @@
       <div id="ops-alert" role="status" hidden></div>
     </header>
 
+    <section id="crew-panel" popover aria-label="Private room">
+      <div class="crew-heading"><strong>PRIVATE ROOM</strong><button popovertarget="crew-panel" popovertargetaction="hide" aria-label="Close room panel">×</button></div>
+      <div class="crew-heading"><b id="crew-code"></b><button id="crew-copy">Copy invite link</button></div>
+      <p id="crew-status"></p>
+      <div id="crew-roster"></div>
+      <div id="crew-requests" aria-live="polite"></div>
+      <h3>Controller chat</h3>
+      <div id="crew-messages" role="log"></div>
+      <form id="crew-chat"><input id="crew-text" maxlength="240" autocomplete="off" aria-label="Controller message" placeholder="Message the other controllers" /><button>Send</button></form>
+      <a href="./" id="crew-leave">Leave room</a>
+    </section>
     <main>
       <section class="workstation" aria-label="Traffic display">
         <div class="scope-tools" role="group" aria-label="Display controls">
@@ -178,6 +190,8 @@
         <h3>Living Airspace</h3>
         <p>Beginner gives command hints and accurate readbacks. Standard and Expert crews may question the runway or mishear a heading. Reissue the correct clearance. Expert requires full Tower wording for runway, entry and transit clearances. Use the actual runway and include the assigned route for visual flights.</p>
         <p>For an emergency, select the aircraft and send <code>PRIORITY</code> and <code>SERVICES</code>. Sequence other flights around it. Give landing clearance separately. Bird strikes and hydraulic failures close the runway for inspection after touchdown. The countdown runs twice as long without services.</p>
+        <h3>Private co-op</h3>
+        <p>Open CREW to share your invite, check positions, answer coordination requests and chat. The star marks the host, who controls pause, speed and runway changes. The room ends when the host closes the page. Unoccupied positions are worked by AI. Use normal frequency transfers to hand off a flight. Its strip moves to the receiving controller after readback.</p>
         <h3>Weather and runway changes</h3>
         <p>Click ATIS in the status bar for the latest bulletin and forecast. A tailwind advisory leaves the runway decision to you. Planning a change pauses new traffic. Finish existing movements in the current direction. After 90 clear seconds the new direction opens automatically. Cancel in ATIS to resume the old flow.</p>
         <div id="local-help" hidden>
@@ -259,7 +273,15 @@
       </div>
     </div>
 
-    <div id="boot" class="overlay"><div class="panel boot">Opening position</div></div>
+    <div id="boot" class="overlay"><div class="panel boot">
+      <div id="boot-message">Opening position</div>
+      <div id="crew-lobby" hidden>
+        <h3 id="lobby-title">Private room</h3>
+        <div id="lobby-seats"></div>
+        <p>Anyone with the code can join an open position and read recent chat. Keep the invite private.</p>
+        <a href="./">Back to session setup</a>
+      </div>
+    </div></div>
 
     <script type="module" src="/src/play.ts"></script>
   </body>

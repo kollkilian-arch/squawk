@@ -4,6 +4,32 @@
 
 A browser air traffic control game focused on realism. Work all stations at **Munich (EDDM)** or **Nuremberg (EDDN)** in one continuous session or practise a single position. Radar procedures are digitised from the German AIP.
 
+## Update 7 · Private co-op alpha
+
+Choose **Co-op**. Pick an airport, your position, traffic and weather, then select **Create private room**. The room starts paused. Open **CREW** to copy the invite link or share the eight-character code privately. Guests can follow the link or enter the code under **Co-op → Join room**. Choose a free position. The host presses **Resume** when everyone is ready.
+
+- Two to four people can work one position each. The host can also run alone while waiting. Choose Delivery, Apron (Munich), Ground, Tower, Approach or Departure. AI handles the remaining positions. Traffic starts at the beginning of the shift, so Tower may have to wait for the first arrival or departure.
+- The host (★) controls pause, speed and runway changes. All controllers share the same flights, clock, ATIS, weather and score. Each sees their own strips and radio calls. Map preferences, strip order and planning annotations are local.
+- Use ordinary handoff commands. The receiving controller gets the strip after readback and waits for check-in. Use **CREW** for text chat and incoming coordination requests. A highlighted CREW button signals an unread message or a pending decision. Microphone input still issues commands to simulated pilots. There is no player voice chat.
+- Anyone with the code can join an available position and read the last 50 messages. Leaving returns the desk to AI. To rejoin, open the invite again and choose a free position. Seats are not reserved.
+- The simulation runs in the host's browser. **The room ends when the host closes or reloads the page.** The host's computer must stay awake. The game tab may be in the background.
+
+**First exercise.** Choose Nuremberg, Delivery and Ground. Have Delivery issue `CLR GRD` on a departure after check-in. Check the readback on Delivery, then watch the same callsign appear on Ground. Wait for the crew to finish preparation before approving pushback.
+
+### How rooms work
+
+Rooms use Cloud Firestore and anonymous sign-in on Firebase's free Spark plan. The host writes the compressed state to `rooms/{code}` at most once per second while guests are connected. Each guest writes commands and a 30-second heartbeat to `rooms/{code}/members/{id}`. [firestore.rules](firestore.rules) lets only the host publish and read commands. Rooms cannot be listed. Closing the page deletes its documents. After a crash the room stays until that host creates another one or someone opens the old invite.
+
+The free quota of 20,000 writes and 50,000 reads a day allows roughly 4–5 hours of running co-op a day, shared by all rooms. After that co-op stops until the daily reset. Solo play is unaffected.
+
+To try it locally, install Java 21 or newer and run `npm run coop`. This starts Vite with the Firebase emulators. Open two tabs. `npm run test:coop` checks the access rules. Development builds never contact the real project.
+
+To enable it on the live site:
+
+1. In the Firebase console create a Firestore database in an EU region (production mode) and enable **Authentication → Anonymous**.
+2. Run `npx firebase deploy --only firestore:rules`.
+3. Set `available` to `true` in [public/crew/status.json](public/crew/status.json) and deploy. Until then the Co-op option stays hidden.
+
 ## Update 6 · Weather, runway changes and ATIS
 
 Open **More settings → Weather changes**. Live METAR or generated weather supplies the starting conditions. All subsequent changes are simulated. The runway selector sets the initial direction.
@@ -280,7 +306,7 @@ By default the pilots speak with **Kokoro-82M**, an open neural text-to-speech m
 
 ## Hosting (Firebase)
 
-The game is a static site, deployed to Firebase Hosting from `dist/` (`firebase.json`; the build runs automatically before each deploy).
+The browser client is a static site, deployed to Firebase Hosting from `dist/` (`firebase.json`; the build runs automatically before each deploy).
 
 ```bash
 npx firebase login                      # once, opens the browser

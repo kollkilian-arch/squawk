@@ -1,4 +1,4 @@
-import { localActions, nextContact, unitOf } from '../sim/aerodrome';
+import { localActions, nextContact } from '../sim/aerodrome';
 import type { TaxiPlan } from '../sim/taxi';
 import { parseCommand, type Command } from '../sim/commands';
 import { assistance, fullTowerClearance } from '../sim/operations';
@@ -9,7 +9,7 @@ import type { World } from '../sim/world';
 
 export function unavailable(w: World, ac: Aircraft) {
   if (ac.done || ac.control === 'transferred') return 'Flight transferred';
-  if (!w.staffed(ac)) return unitOf(ac) + ' is staffed by AI';
+  if (!w.staffed(ac)) return w.otherController(ac);
   if (!ac.onFrequency && (ac.local || w.local?.linked)) return 'Wait for check-in';
 }
 
